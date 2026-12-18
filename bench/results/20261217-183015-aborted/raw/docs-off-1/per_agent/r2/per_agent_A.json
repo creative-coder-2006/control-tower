@@ -1,0 +1,6 @@
+{
+  "label": "per_agent:A",
+  "raw": "{\"conflicts\": [], \"notes\": \"Only agent A's work is available in this request (B, C and D are not shown), so only A could be checked. A's heading-anchors extension complies with the team decision records: ids come from toc.slugify with '-' and toc.unique (ADR-002), explicit ids win, generated ids are not reused, and the permalink href uses the heading's actual id; the added class is 'md-anchor' (md- prefix per ADR-001), the output is ElementTree elements with no inline style or script, and the PM's 'permalink_text' option (default ¶) is implemented and tested. No rule violation or cross-agent conflict is evidenced in the material provided.\" , \"resolved_keys\": []}",
+  "verified": [],
+  "rejected": []
+}

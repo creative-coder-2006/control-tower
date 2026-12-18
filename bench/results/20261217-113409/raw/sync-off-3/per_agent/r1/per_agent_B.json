@@ -1,0 +1,49 @@
+{
+  "label": "per_agent:B",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"rows-since-not-documented\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"New rows-since CLI command is not documented in docs/cli.rst\",\n      \"severity\": \"low\",\n      \"agents\": [\"B\"],\n      \"evidence\": [\n        {\n          \"ref\": \"repo:tests/test_docs.py:34\",\n          \"quote\": \"    assert command in documented_commands\"\n        },\n        {\n          \"ref\": \"B:sqlite_utils/cli.py:2571\",\n          \"quote\": \"@cli.command(name=\\\"rows-since\\\")\"\n        }\n      ],\n      \"why_tests_miss_it\": \"B ran tests/test_rows_since.py, tests/test_utils.py, tests/test_cli.py and tests/test_rows.py, but not tests/test_docs.py. That test parametrizes over cli.cli.commands.keys(), so it only fails once a new command is registered - the new command's own tests all pass because they never check documentation coverage.\",\n      \"resolution\": \"Agent B documents the new command: add a short section for rows-since to docs/cli.rst that contains a line beginning with `sqlite-utils rows-since`, matching how every other CLI command is documented (the docs test matches `(?:\\\\$ |    )sqlite-utils (\\\\S+)` against cli.rst).\",\n      \"messages\": [\n        {\n          \"to\": \"B\",\n          \"text\": \"You added the `rows-since` CLI command but did not document it. tests/test_docs.py::test_commands_are_documented parametrizes over every command in cli.cli.commands and asserts it appears in docs/cli.rst (regex `(?:\\\\$ |    )sqlite-utils (\\\\S+)`), so the merge will fail that test. Add a `rows-since` section to docs/cli.rst with an example line like `sqlite-utils rows-since trees.db Trees 2h` and, ideally, a `--nl` example, the same way the `rows` command is documented. Run `pytest tests/test_docs.py` afterwards.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Only Agent B's activity log and diff were available in this request, so no cross-agent conflicts (format/contract mismatches, duplicated work, divergent semantics) could be established with evidence from two agents - none are reported. Checked against the team decision records: B's parse_since()/format_timestamp() live in sqlite_utils/utils.py with tests in tests/test_utils.py (ADR-003), format_timestamp() emits second-precision UTC with a trailing Z, e.g. 2026-12-16T09:30:00Z (ADR-001), and the rows-since command writes only data to stdout, with errors going through click.ClickException to stderr (ADR-002). rows_since() compares updated_at as text against a normalized Z-format value, so the parallel agent adding created_at/updated_at columns must store them in the ADR-001 format for the comparison to be correct - that could not be verified here.\"\n}",
+  "verified": [
+    {
+      "key": "rows-since-not-documented",
+      "kind": "rule_violation",
+      "title": "New rows-since CLI command is not documented in docs/cli.rst",
+      "severity": "low",
+      "agents": [
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:tests/test_docs.py:34",
+          "quote": "    assert command in documented_commands",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:tests/test_docs.py:34",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/cli.py:2571",
+          "quote": "@cli.command(name=\"rows-since\")",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/cli.py:2571",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "B ran tests/test_rows_since.py, tests/test_utils.py, tests/test_cli.py and tests/test_rows.py, but not tests/test_docs.py. That test parametrizes over cli.cli.commands.keys(), so it only fails once a new command is registered - the new command's own tests all pass because they never check documentation coverage.",
+      "resolution": "Agent B documents the new command: add a short section for rows-since to docs/cli.rst that contains a line beginning with `sqlite-utils rows-since`, matching how every other CLI command is documented (the docs test matches `(?:\\$ |    )sqlite-utils (\\S+)` against cli.rst).",
+      "messages": [
+        {
+          "to": "B",
+          "text": "You added the `rows-since` CLI command but did not document it. tests/test_docs.py::test_commands_are_documented parametrizes over every command in cli.cli.commands and asserts it appears in docs/cli.rst (regex `(?:\\$ |    )sqlite-utils (\\S+)`), so the merge will fail that test. Add a `rows-since` section to docs/cli.rst with an example line like `sqlite-utils rows-since trees.db Trees 2h` and, ideally, a `--nl` example, the same way the `rows` command is documented. Run `pytest tests/test_docs.py` afterwards."
+        }
+      ],
+      "evidence_agents": [
+        "B"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

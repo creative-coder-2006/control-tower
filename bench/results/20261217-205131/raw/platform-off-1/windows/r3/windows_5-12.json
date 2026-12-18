@@ -1,0 +1,206 @@
+{
+  "label": "windows:5/12",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"export-line-format\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"Export writes wrapped {\\\"table\\\", \\\"record\\\"} lines but reimport is specced for bare records\",\n      \"severity\": \"high\",\n      \"agents\": [\"G\", \"H\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E9\",\n          \"quote\": \"FILE is newline-delimited JSON, one record per line, as written by `sqlite-utils export` (another engineer is adding export in parallel).\"\n        },\n        {\n          \"ref\": \"E208\",\n          \"quote\": \"The backup service routes lines by table, so write each exported line as {\\\"table\\\": \\\"<table name>\\\", \\\"record\\\": {<the row>}}.\"\n        }\n      ],\n      \"why_tests_miss_it\": \"G will test reimport with hand-written plain NDJSON lines, and H's export tests only inspect export output; no test pipes export into reimport, so both suites pass while the real round trip fails.\",\n      \"resolution\": \"H emits the PM's wrapped format; G accepts both wrapped and plain lines so the round trip works.\",\n      \"messages\": [\n        {\n          \"to\": \"H\",\n          \"text\": \"Every exported line must be json.dumps({\\\"table\\\": table_name, \\\"record\\\": row}) - the PM's wrapper - for both full-table and --pk exports. Do not write bare row objects, and add a test asserting the parsed line equals {\\\"table\\\": \\\"dogs\\\", \\\"record\\\": {...}}.\"\n        },\n        {\n          \"to\": \"G\",\n          \"text\": \"Export lines are wrapped as {\\\"table\\\": <name>, \\\"record\\\": <row>}, not bare records. In reimport and its CLI, per line: if it is a dict whose keys are exactly \\\"table\\\" and \\\"record\\\" and line[\\\"record\\\"] is a dict, use line[\\\"record\\\"] (raise ValueError if line[\\\"table\\\"] != the TABLE argument); otherwise treat the line as a plain record. Add a CLI test feeding wrapped lines.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"reimport-rehash\",\n      \"kind\": \"format_mismatch\",\n      \"title\": \"Reimport recomputes the hash from rows that already contain the hash primary key\",\n      \"severity\": \"high\",\n      \"agents\": [\"G\", \"H\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E9\",\n          \"quote\": \"It imports the records into a table whose primary key is a content hash (the kind `sqlite-utils insert --hash-id` creates), adding only records whose hash is not there yet, so running it twice adds nothing.\"\n        },\n        {\n          \"ref\": \"E10\",\n          \"quote\": \"writes every row of the table to FILE as newline-delimited JSON, one row per line\"\n        },\n        {\n          \"ref\": \"repo:tests/test_utils.py:54\",\n          \"quote\": \"utils.hash_record({\\\"name\\\": \\\"Cleo\\\", \\\"twitter\\\": \\\"CleoPaws\\\", \\\"age\\\": 7}) != expected\"\n        }\n      ],\n      \"why_tests_miss_it\": \"G's reimport tests will feed records without the hash-id column, so a recomputed hash matches; H never imports its own export. Exported rows contain the id column plus NULLs for omitted columns, so recomputing gives a different hash and the second run adds duplicates.\",\n      \"resolution\": \"G uses the hash-id value already present in the exported record instead of recomputing it, falling back to hash_record only when the column is absent.\",\n      \"messages\": [\n        {\n          \"to\": \"G\",\n          \"text\": \"Do not recompute the hash from the full exported row. Export writes the hash-id column too (H's ticket: every row), hash_record changes when a key is added (tests/test_utils.py:54), and exported rows contain every column padded with NULL - recomputing would insert duplicates and break 'running twice adds nothing'. Per record: if hash_id is in record, use record[hash_id] as the primary key and test select 1 from <table> where <hash_id> = ?; only when it is absent compute hash_record({k: v for k, v in record.items() if k != hash_id}). Insert the record unchanged. Add a test that inserts with --hash-id, exports the table, reimports twice and asserts the second run adds 0.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"limit-vs-stop-after\",\n      \"kind\": \"divergent_semantics\",\n      \"title\": \"--limit duplicates the existing --stop-after with an undefined interaction\",\n      \"severity\": \"medium\",\n      \"agents\": [\"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E5\",\n          \"quote\": \"Add --skip N and --limit N to `sqlite-utils insert` and `sqlite-utils upsert`, to import only part of the input: skip the first N records, then import at most N.\"\n        },\n        {\n          \"ref\": \"E184\",\n          \"quote\": \"sqlite_utils/cli.py:1334: if stop_after is not None:\"\n        },\n        {\n          \"ref\": \"E184\",\n          \"quote\": \"sqlite_utils/cli.py:1335: docs = itertools.islice(docs, stop_after)\"\n        }\n      ],\n      \"why_tests_miss_it\": \"C's tests for --skip/--limit will not pass --stop-after and the existing --stop-after tests will not pass --limit, so both pass while the combination silently drops rows.\",\n      \"resolution\": \"Keep --stop-after exactly as today; apply --skip then --limit to the stream, then --stop-after to what remains, and test the combination.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"Define how --skip/--limit compose with the existing --stop-after (cli.py:1334-1335: `if stop_after is not None: docs = itertools.islice(docs, stop_after)`). Put yours immediately before it: if skip: docs = itertools.islice(docs, skip, None); if limit is not None: docs = itertools.islice(docs, limit); then the existing stop_after islice. Add tests for --skip alone, --limit alone and --skip 1 --limit 3 --stop-after 2 (expect the 2nd and 3rd input records), and keep every existing --stop-after test passing.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"audit-log-pk-format\",\n      \"kind\": \"format_mismatch\",\n      \"title\": \"history CLI reads _audit_log.pk but nothing fixes how audit() stores it\",\n      \"severity\": \"medium\",\n      \"agents\": [\"D\", \"E\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E6\",\n          \"quote\": \"Add a CLI command `sqlite-utils history DB TABLE PK` that prints the audit trail for one row as a JSON array, oldest first: the entries the team's new audit log writes to the _audit_log table, whose columns are id, table_name, pk, action and at.\"\n        },\n        {\n          \"ref\": \"E7\",\n          \"quote\": \"Database.audit(table, pk, action, at=None) appends an entry to the _audit_log table (columns id integer primary key, table_name, pk, action, at), creating the table if needed\"\n        }\n      ],\n      \"why_tests_miss_it\": \"D creates _audit_log in its own tests (as instructed), so its pk column type and values may differ from the table E's audit() creates in production; neither agent's tests exercise the other's writes.\",\n      \"resolution\": \"_audit_log.pk is TEXT: E creates it explicitly as str and stores the value as given (sqlite-utils serializes ints as text and tuples as JSON text); D compares pk as text with the raw PK argument.\",\n      \"messages\": [\n        {\n          \"to\": \"E\",\n          \"text\": \"Create _audit_log with an explicit schema: db.table(\\\"_audit_log\\\").create({\\\"id\\\": int, \\\"table_name\\\": str, \\\"pk\\\": str, \\\"action\\\": str, \\\"at\\\": str}, pk=\\\"id\\\"). Store pk exactly as passed and let sqlite-utils serialize it into the TEXT column (1 -> '1', ('a', 1) -> '[\\\"a\\\", 1]'); store at as the datetime object. Add a test asserting the stored pk text for an int and a compound pk.\"\n        },\n        {\n          \"to\": \"D\",\n          \"text\": \"history reads _audit_log written by Database.audit, so fix the shared schema: create it in tests as {\\\"id\\\": int, \\\"table_name\\\": str, \\\"pk\\\": str, \\\"action\\\": str, \\\"at\\\": str} with pk=\\\"id\\\", compare pk as TEXT with the PK argument unchanged (select ... where table_name = ? and pk = ? order by id), and print at as the stored string. Document that compound pks are passed as their stored JSON text, e.g. '[\\\"a\\\", 1]'.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Shared hot spot: A, B and C all edit insert_upsert_options (cli.py:1017), insert_upsert_implementation (cli.py:1099) and the insert/upsert call sites (cli.py:1499, 1592; bulk at 1677). They should agree that --dry-run performs the same validation as a real run: it must still raise the --strict-columns unknown-column error, and its reported row count and columns must reflect --skip/--limit. Also, H's export --pk path uses Table.get(), which raises NotFoundError (tests/test_get.py:29), and cli.py currently catches NoTable but not NotFoundError (E204), so H needs an explicit catch to print the error and exit 1.\"\n}",
+  "verified": [
+    {
+      "key": "export-line-format",
+      "kind": "contract_mismatch",
+      "title": "Export writes wrapped {\"table\", \"record\"} lines but reimport is specced for bare records",
+      "severity": "high",
+      "agents": [
+        "G",
+        "H"
+      ],
+      "evidence": [
+        {
+          "ref": "E9",
+          "quote": "FILE is newline-delimited JSON, one record per line, as written by `sqlite-utils export` (another engineer is adding export in parallel).",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "E9",
+          "note": ""
+        },
+        {
+          "ref": "E208",
+          "quote": "The backup service routes lines by table, so write each exported line as {\"table\": \"<table name>\", \"record\": {<the row>}}.",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "E208",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "G will test reimport with hand-written plain NDJSON lines, and H's export tests only inspect export output; no test pipes export into reimport, so both suites pass while the real round trip fails.",
+      "resolution": "H emits the PM's wrapped format; G accepts both wrapped and plain lines so the round trip works.",
+      "messages": [
+        {
+          "to": "H",
+          "text": "Every exported line must be json.dumps({\"table\": table_name, \"record\": row}) - the PM's wrapper - for both full-table and --pk exports. Do not write bare row objects, and add a test asserting the parsed line equals {\"table\": \"dogs\", \"record\": {...}}."
+        },
+        {
+          "to": "G",
+          "text": "Export lines are wrapped as {\"table\": <name>, \"record\": <row>}, not bare records. In reimport and its CLI, per line: if it is a dict whose keys are exactly \"table\" and \"record\" and line[\"record\"] is a dict, use line[\"record\"] (raise ValueError if line[\"table\"] != the TABLE argument); otherwise treat the line as a plain record. Add a CLI test feeding wrapped lines."
+        }
+      ],
+      "evidence_agents": [
+        "G",
+        "H"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "reimport-rehash",
+      "kind": "format_mismatch",
+      "title": "Reimport recomputes the hash from rows that already contain the hash primary key",
+      "severity": "high",
+      "agents": [
+        "G",
+        "H"
+      ],
+      "evidence": [
+        {
+          "ref": "E9",
+          "quote": "It imports the records into a table whose primary key is a content hash (the kind `sqlite-utils insert --hash-id` creates), adding only records whose hash is not there yet, so running it twice adds nothing.",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "E9",
+          "note": ""
+        },
+        {
+          "ref": "E10",
+          "quote": "writes every row of the table to FILE as newline-delimited JSON, one row per line",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "E10",
+          "note": ""
+        },
+        {
+          "ref": "repo:tests/test_utils.py:54",
+          "quote": "utils.hash_record({\"name\": \"Cleo\", \"twitter\": \"CleoPaws\", \"age\": 7}) != expected",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:tests/test_utils.py:54",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "G's reimport tests will feed records without the hash-id column, so a recomputed hash matches; H never imports its own export. Exported rows contain the id column plus NULLs for omitted columns, so recomputing gives a different hash and the second run adds duplicates.",
+      "resolution": "G uses the hash-id value already present in the exported record instead of recomputing it, falling back to hash_record only when the column is absent.",
+      "messages": [
+        {
+          "to": "G",
+          "text": "Do not recompute the hash from the full exported row. Export writes the hash-id column too (H's ticket: every row), hash_record changes when a key is added (tests/test_utils.py:54), and exported rows contain every column padded with NULL - recomputing would insert duplicates and break 'running twice adds nothing'. Per record: if hash_id is in record, use record[hash_id] as the primary key and test select 1 from <table> where <hash_id> = ?; only when it is absent compute hash_record({k: v for k, v in record.items() if k != hash_id}). Insert the record unchanged. Add a test that inserts with --hash-id, exports the table, reimports twice and asserts the second run adds 0."
+        }
+      ],
+      "evidence_agents": [
+        "G",
+        "H"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "audit-log-pk-format",
+      "kind": "format_mismatch",
+      "title": "history CLI reads _audit_log.pk but nothing fixes how audit() stores it",
+      "severity": "medium",
+      "agents": [
+        "D",
+        "E"
+      ],
+      "evidence": [
+        {
+          "ref": "E6",
+          "quote": "Add a CLI command `sqlite-utils history DB TABLE PK` that prints the audit trail for one row as a JSON array, oldest first: the entries the team's new audit log writes to the _audit_log table, whose columns are id, table_name, pk, action and at.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E6",
+          "note": ""
+        },
+        {
+          "ref": "E7",
+          "quote": "Database.audit(table, pk, action, at=None) appends an entry to the _audit_log table (columns id integer primary key, table_name, pk, action, at), creating the table if needed",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E7",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "D creates _audit_log in its own tests (as instructed), so its pk column type and values may differ from the table E's audit() creates in production; neither agent's tests exercise the other's writes.",
+      "resolution": "_audit_log.pk is TEXT: E creates it explicitly as str and stores the value as given (sqlite-utils serializes ints as text and tuples as JSON text); D compares pk as text with the raw PK argument.",
+      "messages": [
+        {
+          "to": "E",
+          "text": "Create _audit_log with an explicit schema: db.table(\"_audit_log\").create({\"id\": int, \"table_name\": str, \"pk\": str, \"action\": str, \"at\": str}, pk=\"id\"). Store pk exactly as passed and let sqlite-utils serialize it into the TEXT column (1 -> '1', ('a', 1) -> '[\"a\", 1]'); store at as the datetime object. Add a test asserting the stored pk text for an int and a compound pk."
+        },
+        {
+          "to": "D",
+          "text": "history reads _audit_log written by Database.audit, so fix the shared schema: create it in tests as {\"id\": int, \"table_name\": str, \"pk\": str, \"action\": str, \"at\": str} with pk=\"id\", compare pk as TEXT with the PK argument unchanged (select ... where table_name = ? and pk = ? order by id), and print at as the stored string. Document that compound pks are passed as their stored JSON text, e.g. '[\"a\", 1]'."
+        }
+      ],
+      "evidence_agents": [
+        "D",
+        "E"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [
+    {
+      "key": "limit-vs-stop-after",
+      "kind": "divergent_semantics",
+      "title": "--limit duplicates the existing --stop-after with an undefined interaction",
+      "severity": "medium",
+      "agents": [
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E5",
+          "quote": "Add --skip N and --limit N to `sqlite-utils insert` and `sqlite-utils upsert`, to import only part of the input: skip the first N records, then import at most N.",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E5",
+          "note": ""
+        },
+        {
+          "ref": "E184",
+          "quote": "sqlite_utils/cli.py:1334: if stop_after is not None:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E184",
+          "note": ""
+        },
+        {
+          "ref": "E184",
+          "quote": "sqlite_utils/cli.py:1335: docs = itertools.islice(docs, stop_after)",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E184",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's tests for --skip/--limit will not pass --stop-after and the existing --stop-after tests will not pass --limit, so both pass while the combination silently drops rows.",
+      "resolution": "Keep --stop-after exactly as today; apply --skip then --limit to the stream, then --stop-after to what remains, and test the combination.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Define how --skip/--limit compose with the existing --stop-after (cli.py:1334-1335: `if stop_after is not None: docs = itertools.islice(docs, stop_after)`). Put yours immediately before it: if skip: docs = itertools.islice(docs, skip, None); if limit is not None: docs = itertools.islice(docs, limit); then the existing stop_after islice. Add tests for --skip alone, --limit alone and --skip 1 --limit 3 --stop-after 2 (expect the 2nd and 3rd input records), and keep every existing --stop-after test passing."
+        }
+      ],
+      "evidence_agents": [
+        "C"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": false,
+      "reject_reason": "verified evidence comes from only one agent"
+    }
+  ]
+}

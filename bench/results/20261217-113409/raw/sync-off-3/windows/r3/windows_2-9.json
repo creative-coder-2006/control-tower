@@ -1,0 +1,6 @@
+{
+  "label": "windows:2/9",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 2 of 9 contains only repository snapshot files (docs/reference.rst, docs/team ADRs, docs/tutorial.ipynb, docs/upgrading.rst, mypy.ini, pyproject.toml, sqlite_utils/__init__.py, __main__.py, cli.py, cli_migrations.py, create_table_parser.py and the first 1251 lines of db.py). There are no activity-log entries and no diffs from agents A, B, C or D in this window, so no cross-agent conflict can be backed by evidence from two agents and no rule violation can be tied to offending work. The team rules visible here (ADR-001 ISO-8601 UTC timestamps with trailing Z and second precision, ADR-002 data-only stdout with progress on stderr, ADR-003 shared parsing/formatting helpers in sqlite_utils/utils.py with tests in tests/test_utils.py) are the ones I would check against the agents' diffs in the remaining parts - particularly any new timestamp columns in change tracking or sync, any new CLI command emitting summaries on stdout, and any private copies of time/duration/primary-key parsers.\"}",
+  "verified": [],
+  "rejected": []
+}

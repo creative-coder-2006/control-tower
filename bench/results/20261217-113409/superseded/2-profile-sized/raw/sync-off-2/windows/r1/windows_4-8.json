@@ -1,0 +1,6 @@
+{
+  "label": "windows:4/8",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 4 of 8 contains only the repository snapshot (test files under repo:tests/...). No agent diffs, activity-log entries, tickets or messages appear in this window, so there is no cross-agent evidence to quote and no coordination problem I can support from this part. Nothing reported rather than inventing issues; later parts with the agents' work should be reviewed for the real findings.\"}",
+  "verified": [],
+  "rejected": []
+}

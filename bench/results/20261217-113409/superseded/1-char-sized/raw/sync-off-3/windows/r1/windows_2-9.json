@@ -1,0 +1,6 @@
+{
+  "label": "windows:2/9",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 2 contains only the repository snapshot (docs, CLI source excerpt, config files, and the team ADRs). There is no activity log, no agent diffs, and no tickets or messages from agents A, B, C or D in this window, so there is no evidence of a coordination problem between agents. The team ADRs are present as rules (ISO-8601 UTC timestamps with trailing Z, data-only stdout, shared helpers in sqlite_utils/utils.py), but a rule alone is not a violation; I'll check the remaining parts for work that breaks them or that disagrees across agents.\"}",
+  "verified": [],
+  "rejected": []
+}

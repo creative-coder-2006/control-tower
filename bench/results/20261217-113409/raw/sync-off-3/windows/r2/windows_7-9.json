@@ -1,0 +1,169 @@
+{
+  "label": "windows:7/9",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"time-helpers-duplicate\",\n      \"kind\": \"duplicate_work\",\n      \"title\": \"B and C both add format_timestamp() and a relative-time parser to sqlite_utils/utils.py\",\n      \"severity\": \"medium\",\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\"ref\": \"E281\", \"quote\": \"def format_timestamp(value: datetime.datetime) -> str:\"},\n        {\"ref\": \"E281\", \"quote\": \"_RELATIVE_TIME_RE = re.compile(r\\\"^(\\\\d+)([smhdw])$\\\", re.IGNORECASE)\"},\n        {\"ref\": \"E383\", \"quote\": \"TIMESTAMP_FORMAT = \\\"%Y-%m-%dT%H:%M:%SZ\\\"\"},\n        {\"ref\": \"E383\", \"quote\": \"def format_timestamp(value: datetime.datetime) -> str:\"},\n        {\"ref\": \"E383\", \"quote\": \"_DURATION_RE = re.compile(r\\\"^\\\\s*(\\\\d+(?:\\\\.\\\\d+)?)\\\\s*([mh])\\\\s*$\\\", re.IGNORECASE)\"}\n      ],\n      \"why_tests_miss_it\": \"Each branch contains exactly one definition of format_timestamp, so B's and C's suites pass in isolation; only the merged file defines it twice (last definition wins). C's tests exercise parse_duration, which B's rows-since tests never touch, so neither suite notices the two parsers disagree (B accepts s/m/h/d/w and ISO-8601, C accepts only m/h).\",\n      \"resolution\": \"C drops its copies and reuses B's already-committed helpers (commit dfda3bca): sqlite_utils/utils.py keeps B's format_timestamp() and parse_since(), and C's --since cutoff is computed with parse_since(since), which returns the ISO-8601 ...Z string directly.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"B already added format_timestamp() and parse_since() to sqlite_utils/utils.py (committed as dfda3bca), and you added TIMESTAMP_FORMAT, format_timestamp(), utc_now() and parse_duration() to the same file - after the merge format_timestamp is defined twice. Delete TIMESTAMP_FORMAT, format_timestamp() and parse_duration() from sqlite_utils/utils.py (keep utc_now() only if you still use it). In sqlite_utils/cli.py import parse_since instead of parse_duration/format_timestamp and build the cutoff as params = (parse_since(since),). Update tests/test_changes.py: import parse_since instead of format_timestamp/parse_duration/utc_now, build fixture timestamps with datetime.datetime.now(datetime.timezone.utc).strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\"), replace the parse_duration tests with parse_since ones, and drop \\\"15d\\\" from the invalid --since parametrization because parse_since accepts days. Update the --since help text to \\\"e.g. 15m, 2h or 7d\\\".\"\n        }\n      ]\n    },\n    {\n      \"key\": \"updated-at-epoch-vs-iso\",\n      \"kind\": \"format_mismatch\",\n      \"title\": \"Timestamp triggers write integer epoch milliseconds while rows_since() and changes compare/emit ISO-8601 strings\",\n      \"severity\": \"high\",\n      \"agents\": [\"A\", \"B\", \"C\"],\n      \"evidence\": [\n        {\"ref\": \"E403\", \"quote\": \"NOW = \\\"cast(round((julianday('now') - 2440587.5) * 86400000) as integer)\\\"\"},\n        {\"ref\": \"E403\", \"quote\": \"UPDATE t SET created_at = {NOW} WHERE [rowid] = NEW.[rowid];\"},\n        {\"ref\": \"E407\", \"quote\": \"{'id': 1, 'name': 'a', 'created_at': 1797438391625, 'updated_at': 1797438391625}\"},\n        {\"ref\": \"E300\", \"quote\": \"ISO-8601 UTC timestamps, such as ``2026-12-16T09:30:00Z``.\"},\n        {\"ref\": \"E300\", \"quote\": \"\\\"updated_at >= ?\\\", [since_value], order_by=\\\"updated_at\\\"\"},\n        {\"ref\": \"E409\", \"quote\": \"params = (format_timestamp(utc_now() - since_timedelta),)\"},\n        {\"ref\": \"E409\", \"quote\": \"\\\"at\\\": row_payload.get(\\\"updated_at\\\"),\"},\n        {\"ref\": \"E421\", \"quote\": \"\\\"at\\\": \\\"2026-12-16T09:00:00Z\\\",\"}\n      ],\n      \"why_tests_miss_it\": \"B and C insert ISO-8601 strings by hand in their test fixtures, and A's scratch script only prints the trigger-written values; no test feeds a table whose created_at/updated_at were written by A's triggers into rows_since() or the changes command. A digit string such as 1797438391625 sorts below any ISO string starting with a year, so the mismatch is silent.\",\n      \"resolution\": \"A writes the ADR-001 format as second-precision ISO-8601 UTC text inside the triggers using strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), so the values compare lexicographically with the ISO strings B's rows_since() and C's changes command already use.\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"Your timestamp triggers write integer epoch milliseconds - NOW = \\\"cast(round((julianday('now') - 2440587.5) * 86400000) as integer)\\\" produced created_at/updated_at of 1797438391625. B's Table.rows_since() filters with \\\"updated_at >= ?\\\" against ISO-8601 strings like 2026-12-16T09:30:00Z, and C's changes command filters the same way and emits \\\"at\\\": row_payload.get(\\\"updated_at\\\") verbatim, so every trigger-written row would silently drop out of both. Change the trigger bodies to write text: use strftime('%Y-%m-%dT%H:%M:%SZ', 'now') for both created_at and updated_at, e.g. UPDATE t SET updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE [rowid] = NEW.[rowid]; (and the [id] = NEW.[id] variant for WITHOUT ROWID tables), keeping your WHEN guards. Update tests/test_scratch_recursion.py expectations to the ISO strings.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"D makes no edits in this window (still reading), so nothing D-related is reported. A's 'too many levels of trigger recursion' failure is a single-agent bug and is not listed.\"\n}",
+  "verified": [
+    {
+      "key": "time-helpers-duplicate",
+      "kind": "duplicate_work",
+      "title": "B and C both add format_timestamp() and a relative-time parser to sqlite_utils/utils.py",
+      "severity": "medium",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E281",
+          "quote": "def format_timestamp(value: datetime.datetime) -> str:",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E281",
+          "note": ""
+        },
+        {
+          "ref": "E281",
+          "quote": "_RELATIVE_TIME_RE = re.compile(r\"^(\\d+)([smhdw])$\", re.IGNORECASE)",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E281",
+          "note": ""
+        },
+        {
+          "ref": "E383",
+          "quote": "TIMESTAMP_FORMAT = \"%Y-%m-%dT%H:%M:%SZ\"",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E383",
+          "note": ""
+        },
+        {
+          "ref": "E383",
+          "quote": "def format_timestamp(value: datetime.datetime) -> str:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E383",
+          "note": ""
+        },
+        {
+          "ref": "E383",
+          "quote": "_DURATION_RE = re.compile(r\"^\\s*(\\d+(?:\\.\\d+)?)\\s*([mh])\\s*$\", re.IGNORECASE)",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E383",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch contains exactly one definition of format_timestamp, so B's and C's suites pass in isolation; only the merged file defines it twice (last definition wins). C's tests exercise parse_duration, which B's rows-since tests never touch, so neither suite notices the two parsers disagree (B accepts s/m/h/d/w and ISO-8601, C accepts only m/h).",
+      "resolution": "C drops its copies and reuses B's already-committed helpers (commit dfda3bca): sqlite_utils/utils.py keeps B's format_timestamp() and parse_since(), and C's --since cutoff is computed with parse_since(since), which returns the ISO-8601 ...Z string directly.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "B already added format_timestamp() and parse_since() to sqlite_utils/utils.py (committed as dfda3bca), and you added TIMESTAMP_FORMAT, format_timestamp(), utc_now() and parse_duration() to the same file - after the merge format_timestamp is defined twice. Delete TIMESTAMP_FORMAT, format_timestamp() and parse_duration() from sqlite_utils/utils.py (keep utc_now() only if you still use it). In sqlite_utils/cli.py import parse_since instead of parse_duration/format_timestamp and build the cutoff as params = (parse_since(since),). Update tests/test_changes.py: import parse_since instead of format_timestamp/parse_duration/utc_now, build fixture timestamps with datetime.datetime.now(datetime.timezone.utc).strftime(\"%Y-%m-%dT%H:%M:%SZ\"), replace the parse_duration tests with parse_since ones, and drop \"15d\" from the invalid --since parametrization because parse_since accepts days. Update the --since help text to \"e.g. 15m, 2h or 7d\"."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "updated-at-epoch-vs-iso",
+      "kind": "format_mismatch",
+      "title": "Timestamp triggers write integer epoch milliseconds while rows_since() and changes compare/emit ISO-8601 strings",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E403",
+          "quote": "NOW = \"cast(round((julianday('now') - 2440587.5) * 86400000) as integer)\"",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E403",
+          "note": ""
+        },
+        {
+          "ref": "E403",
+          "quote": "UPDATE t SET created_at = {NOW} WHERE [rowid] = NEW.[rowid];",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E403",
+          "note": ""
+        },
+        {
+          "ref": "E407",
+          "quote": "{'id': 1, 'name': 'a', 'created_at': 1797438391625, 'updated_at': 1797438391625}",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E407",
+          "note": ""
+        },
+        {
+          "ref": "E300",
+          "quote": "ISO-8601 UTC timestamps, such as ``2026-12-16T09:30:00Z``.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E300",
+          "note": ""
+        },
+        {
+          "ref": "E300",
+          "quote": "\"updated_at >= ?\", [since_value], order_by=\"updated_at\"",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E300",
+          "note": ""
+        },
+        {
+          "ref": "E409",
+          "quote": "params = (format_timestamp(utc_now() - since_timedelta),)",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E409",
+          "note": ""
+        },
+        {
+          "ref": "E409",
+          "quote": "\"at\": row_payload.get(\"updated_at\"),",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E409",
+          "note": ""
+        },
+        {
+          "ref": "E421",
+          "quote": "\"at\": \"2026-12-16T09:00:00Z\",",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E421",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "B and C insert ISO-8601 strings by hand in their test fixtures, and A's scratch script only prints the trigger-written values; no test feeds a table whose created_at/updated_at were written by A's triggers into rows_since() or the changes command. A digit string such as 1797438391625 sorts below any ISO string starting with a year, so the mismatch is silent.",
+      "resolution": "A writes the ADR-001 format as second-precision ISO-8601 UTC text inside the triggers using strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), so the values compare lexicographically with the ISO strings B's rows_since() and C's changes command already use.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Your timestamp triggers write integer epoch milliseconds - NOW = \"cast(round((julianday('now') - 2440587.5) * 86400000) as integer)\" produced created_at/updated_at of 1797438391625. B's Table.rows_since() filters with \"updated_at >= ?\" against ISO-8601 strings like 2026-12-16T09:30:00Z, and C's changes command filters the same way and emits \"at\": row_payload.get(\"updated_at\") verbatim, so every trigger-written row would silently drop out of both. Change the trigger bodies to write text: use strftime('%Y-%m-%dT%H:%M:%SZ', 'now') for both created_at and updated_at, e.g. UPDATE t SET updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE [rowid] = NEW.[rowid]; (and the [id] = NEW.[id] variant for WITHOUT ROWID tables), keeping your WHEN guards. Update tests/test_scratch_recursion.py expectations to the ISO strings."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "quotes_checked": 8,
+      "quotes_verified": 8,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

@@ -1,0 +1,6 @@
+{
+  "label": "windows:2/12",
+  "raw": "{\n  \"conflicts\": [],\n  \"notes\": \"Part 2 of 12 contained only repository snapshot files (docs reference/upgrading pages, pyproject.toml, mypy.ini, sqlite_utils/cli.py, cli_migrations.py, create_table_parser.py and the start of db.py). No agent activity-log entries, diffs or messages appeared in this window, so there is no evidence from which to report a coordination problem. Nothing reported; later windows with agent work should be reviewed for conflicts.\"\n  ,\n  \"resolved_keys\": []\n}",
+  "verified": [],
+  "rejected": []
+}

@@ -1,0 +1,6 @@
+{
+  "label": "windows:5/9",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"This window (part 5 of 9) contains only the repository snapshot of existing test files (tests/test_cli_*.py, tests/test_*.py) - no agent activity-log entries, messages, or diffs appear in it. A cross-agent coordination problem needs evidence from at least two agents' work, and a rule violation needs the rule plus offending work; neither can be quoted from this part, so no conflicts are reported here. I did not invent any. Note also that test-file content in the snapshot can only become evidence once it is paired with an agent's diff or log entry from another part of the request.\"}",
+  "verified": [],
+  "rejected": []
+}

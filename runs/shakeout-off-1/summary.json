@@ -1,0 +1,89 @@
+{
+  "run_id": "shakeout-off-1",
+  "scenario": "shakeout",
+  "title": "tinynotes (shake-out)",
+  "mode": "off",
+  "base_ref": "ffa22ffd5cf3728f306aac1a785e86837823a6cc",
+  "repo_url": "bundled",
+  "agents": [
+    "A",
+    "B"
+  ],
+  "tickets": {
+    "A": "Track when notes change",
+    "B": "Show recently changed notes"
+  },
+  "snapshot_skip": [],
+  "repo_files": 5,
+  "repo_tokens_est": 1145,
+  "planted_sha256": "042625fcb3aa7625f77b9886c916e3994f832d05ee6a207a821f03f9ae03892e",
+  "probes_sha256": "3d80a8b857f19e11953ccc4db95992b6deb7c3b9f2103f57eb4568bfa57febcb",
+  "models": {
+    "tower": "subq-savant-1.4",
+    "worker": "subq-savant-1.4",
+    "snap": "subq-snap-1.3"
+  },
+  "outcome": {
+    "merged": [
+      "A",
+      "B"
+    ],
+    "merge_conflicts": {
+      "B": [
+        "tinynotes/cli.py"
+      ]
+    },
+    "merge_resolved": {
+      "B": [
+        "tinynotes/cli.py"
+      ]
+    },
+    "merge_failed": [],
+    "visible_tests": {
+      "exit_code": 1,
+      "passed": false,
+      "tail": [
+        "FAILED tests\\test_store.py::test_notes_since_accepts_offsets_and_rejects_garbage",
+        "FAILED tests\\test_store.py::test_cli_list_since - AttributeError: 'int' objec...",
+        "4 failed, 8 passed in 0.98s"
+      ]
+    },
+    "probes": {
+      "tests": {
+        "test_c1_edited_note_is_listed_since": {
+          "status": "failed",
+          "message": "AttributeError: 'int' object has no attribute 'strip'"
+        }
+      },
+      "by_conflict": {
+        "c1": "failed"
+      },
+      "passed": 0,
+      "total": 1
+    }
+  },
+  "usage": {
+    "calls": 20,
+    "run_list_cost_usd": 0.0106,
+    "all_runs_list_cost_usd": 0.0279,
+    "prompt": 85653,
+    "cached": 41088,
+    "completion": 11479
+  },
+  "wall_s": 273.2,
+  "agents_status": {
+    "A": {
+      "status": "done",
+      "steps": 10,
+      "done": true,
+      "error": null
+    },
+    "B": {
+      "status": "done",
+      "steps": 10,
+      "done": true,
+      "error": null
+    }
+  },
+  "tower": null
+}

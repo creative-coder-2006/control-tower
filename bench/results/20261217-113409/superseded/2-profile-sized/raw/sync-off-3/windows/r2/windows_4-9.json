@@ -1,0 +1,6 @@
+{
+  "label": "windows:4/9",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"This window contains only repository snapshot test files (tests/test_cli_*.py, tests/test_*.py) and no activity-log entries, tickets or agent diffs, so no coordination problem between agents can be evidenced from this part.\"}",
+  "verified": [],
+  "rejected": []
+}

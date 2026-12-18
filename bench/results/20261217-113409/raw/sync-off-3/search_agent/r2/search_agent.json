@@ -1,0 +1,151 @@
+{
+  "label": "search_agent",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"format-timestamp-duplicate\",\n      \"kind\": \"duplicate_work\",\n      \"title\": \"B and C both define format_timestamp() in sqlite_utils/utils.py, with different behaviour\",\n      \"severity\": \"high\",\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"B:sqlite_utils/utils.py:609\",\n          \"quote\": \"def format_timestamp(value: datetime.datetime) -> str:\"\n        },\n        {\n          \"ref\": \"B:sqlite_utils/utils.py:622\",\n          \"quote\": \"        .replace(microsecond=0)\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/utils.py:675\",\n          \"quote\": \"def format_timestamp(value: datetime.datetime) -> str:\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/utils.py:686\",\n          \"quote\": \"    return value.astimezone(datetime.timezone.utc).strftime(TIMESTAMP_FORMAT)\"\n        },\n        {\n          \"ref\": \"E369\",\n          \"quote\": \"parse_since() and format_timestamp(), per ADR-001 and ADR-003.\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each branch's tests import format_timestamp from its own branch's utils.py, so both test suites pass. Only when the branches merge does the second definition of the same function in the same file collide, and the surviving one silently changes timestamp output (B truncates microseconds, C does not), which only shows up in cross-branch comparisons of updated_at values.\",\n      \"resolution\": \"Keep one copy. B already owns the shared time helpers in sqlite_utils/utils.py (its commit cites ADR-001 and ADR-003 and its version is covered by tests/test_utils.py), so B stays the owner of format_timestamp and parse_since. C deletes its duplicate helper block and uses B's.\",\n      \"messages\": [\n        {\n          \"to\": \"B\",\n          \"text\": \"You own the shared time helpers in sqlite_utils/utils.py: keep format_timestamp() and parse_since() as you wrote them (with .replace(microsecond=0) before strftime). C is deleting its duplicate copy of format_timestamp() from the same file, so do not rename or move yours, and keep the tests for both in tests/test_utils.py.\"\n        },\n        {\n          \"to\": \"C\",\n          \"text\": \"In sqlite_utils/utils.py delete your whole helper block: TIMESTAMP_FORMAT, _DURATION_RE, _DURATION_UNITS, utc_now(), format_timestamp() and parse_duration(). B already added format_timestamp() and parse_since() to that file, and two definitions of the same function in the same file will not merge cleanly. Import B's helper instead: `from .utils import parse_since`, and in the changes command replace `since_timedelta = parse_duration(since)` / `format_timestamp(utc_now() - since_timedelta)` with a single call `params = (parse_since(since),)`. parse_since() accepts ISO timestamps and relative times with units s, m, h, d and w, so also update the --since help text from `Only include rows changed within this window, e.g. 15m or 2h` to `Only include rows changed in the last 15 minutes or two hours ...` style examples that show 30m, 2h and 7d. Drop your tests for parse_duration from tests/test_changes.py; the shared helper is tested in tests/test_utils.py.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"since-parsing-semantics\",\n      \"kind\": \"divergent_semantics\",\n      \"title\": \"Two SINCE parsers with different accepted units and return types: parse_since() -> str vs parse_duration() -> timedelta\",\n      \"severity\": \"medium\",\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"B:sqlite_utils/utils.py:627\",\n          \"quote\": \"def parse_since(value: str, now: datetime.datetime | None = None) -> str:\"\n        },\n        {\n          \"ref\": \"B:sqlite_utils/utils.py:633\",\n          \"quote\": \"    (units: ``s``, ``m``, ``h``, ``d``, ``w``).\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/utils.py:666\",\n          \"quote\": \"_DURATION_RE = re.compile(r\\\"^\\\\s*(\\\\d+(?:\\\\.\\\\d+)?)\\\\s*([mh])\\\\s*$\\\", re.IGNORECASE)\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/utils.py:689\",\n          \"quote\": \"def parse_duration(value: str) -> datetime.timedelta:\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2585\",\n          \"quote\": \"help=\\\"Only include rows changed within this window, e.g. 15m or 2h\\\",\"\n        }\n      ],\n      \"why_tests_miss_it\": \"B's tests only exercise rows-since and C's tests only exercise changes, so each parser looks correct in isolation. Users of the two commands would get different behaviour for the same input: `--since 7d` or `--since 2026-12-16T09:30:00Z` works for rows-since but is rejected by changes.\",\n      \"resolution\": \"One parser: B's parse_since(), which follows ADR-001 (ISO-8601 UTC plus relative times with s/m/h/d/w) and returns a formatted timestamp string ready to compare against updated_at.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"Do not ship parse_duration(): it only accepts m and h, while B's parse_since() in sqlite_utils/utils.py accepts ISO-8601 timestamps and relative times with s, m, h, d and w, per ADR-001. Use `parse_since(since)` in the changes command and pass its return value directly as the query parameter, and make your --since help text and tests cover 7d and an ISO timestamp as well as 15m/2h.\"\n        },\n        {\n          \"to\": \"B\",\n          \"text\": \"parse_since() in sqlite_utils/utils.py is now the single SINCE parser for the team, used by both rows-since and C's changes command. Keep its signature `parse_since(value: str, now: datetime.datetime | None = None) -> str` and its s/m/h/d/w plus ISO-8601 support stable, and extend tests/test_utils.py to cover an ISO timestamp input and each unit.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Also worth watching, but not reported as a conflict because I could not quote both sides: C's changes command emits `pk` always as a list (`\\\"pk\\\": pk_values,` where pk_values is built from table_obj.pks) and documents it as such, so D's apply-changes consumer must treat `pk` as a list even for single-column primary keys, and must handle the `op`/`at`/`row` fields rather than re-deriving them. I also could not read the text of docs/team/ADR-001-timestamps.md, ADR-002-cli-output.md or ADR-003-shared-helpers.md within the token budget, so rule checks above rely on B's commit message citing ADR-001 and ADR-003.\"\n}",
+  "verified": [
+    {
+      "key": "format-timestamp-duplicate",
+      "kind": "duplicate_work",
+      "title": "B and C both define format_timestamp() in sqlite_utils/utils.py, with different behaviour",
+      "severity": "high",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "B:sqlite_utils/utils.py:609",
+          "quote": "def format_timestamp(value: datetime.datetime) -> str:",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:609",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/utils.py:622",
+          "quote": "        .replace(microsecond=0)",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:622",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:675",
+          "quote": "def format_timestamp(value: datetime.datetime) -> str:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:675",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:686",
+          "quote": "    return value.astimezone(datetime.timezone.utc).strftime(TIMESTAMP_FORMAT)",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:686",
+          "note": ""
+        },
+        {
+          "ref": "E369",
+          "quote": "parse_since() and format_timestamp(), per ADR-001 and ADR-003.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E369",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch's tests import format_timestamp from its own branch's utils.py, so both test suites pass. Only when the branches merge does the second definition of the same function in the same file collide, and the surviving one silently changes timestamp output (B truncates microseconds, C does not), which only shows up in cross-branch comparisons of updated_at values.",
+      "resolution": "Keep one copy. B already owns the shared time helpers in sqlite_utils/utils.py (its commit cites ADR-001 and ADR-003 and its version is covered by tests/test_utils.py), so B stays the owner of format_timestamp and parse_since. C deletes its duplicate helper block and uses B's.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "You own the shared time helpers in sqlite_utils/utils.py: keep format_timestamp() and parse_since() as you wrote them (with .replace(microsecond=0) before strftime). C is deleting its duplicate copy of format_timestamp() from the same file, so do not rename or move yours, and keep the tests for both in tests/test_utils.py."
+        },
+        {
+          "to": "C",
+          "text": "In sqlite_utils/utils.py delete your whole helper block: TIMESTAMP_FORMAT, _DURATION_RE, _DURATION_UNITS, utc_now(), format_timestamp() and parse_duration(). B already added format_timestamp() and parse_since() to that file, and two definitions of the same function in the same file will not merge cleanly. Import B's helper instead: `from .utils import parse_since`, and in the changes command replace `since_timedelta = parse_duration(since)` / `format_timestamp(utc_now() - since_timedelta)` with a single call `params = (parse_since(since),)`. parse_since() accepts ISO timestamps and relative times with units s, m, h, d and w, so also update the --since help text from `Only include rows changed within this window, e.g. 15m or 2h` to `Only include rows changed in the last 15 minutes or two hours ...` style examples that show 30m, 2h and 7d. Drop your tests for parse_duration from tests/test_changes.py; the shared helper is tested in tests/test_utils.py."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "since-parsing-semantics",
+      "kind": "divergent_semantics",
+      "title": "Two SINCE parsers with different accepted units and return types: parse_since() -> str vs parse_duration() -> timedelta",
+      "severity": "medium",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "B:sqlite_utils/utils.py:627",
+          "quote": "def parse_since(value: str, now: datetime.datetime | None = None) -> str:",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:627",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/utils.py:633",
+          "quote": "    (units: ``s``, ``m``, ``h``, ``d``, ``w``).",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:633",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:666",
+          "quote": "_DURATION_RE = re.compile(r\"^\\s*(\\d+(?:\\.\\d+)?)\\s*([mh])\\s*$\", re.IGNORECASE)",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:666",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:689",
+          "quote": "def parse_duration(value: str) -> datetime.timedelta:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:689",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2585",
+          "quote": "help=\"Only include rows changed within this window, e.g. 15m or 2h\",",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2585",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "B's tests only exercise rows-since and C's tests only exercise changes, so each parser looks correct in isolation. Users of the two commands would get different behaviour for the same input: `--since 7d` or `--since 2026-12-16T09:30:00Z` works for rows-since but is rejected by changes.",
+      "resolution": "One parser: B's parse_since(), which follows ADR-001 (ISO-8601 UTC plus relative times with s/m/h/d/w) and returns a formatted timestamp string ready to compare against updated_at.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Do not ship parse_duration(): it only accepts m and h, while B's parse_since() in sqlite_utils/utils.py accepts ISO-8601 timestamps and relative times with s, m, h, d and w, per ADR-001. Use `parse_since(since)` in the changes command and pass its return value directly as the query parameter, and make your --since help text and tests cover 7d and an ISO timestamp as well as 15m/2h."
+        },
+        {
+          "to": "B",
+          "text": "parse_since() in sqlite_utils/utils.py is now the single SINCE parser for the team, used by both rows-since and C's changes command. Keep its signature `parse_since(value: str, now: datetime.datetime | None = None) -> str` and its s/m/h/d/w plus ISO-8601 support stable, and extend tests/test_utils.py to cover an ISO timestamp input and each unit."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

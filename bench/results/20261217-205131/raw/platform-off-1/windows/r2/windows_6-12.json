@@ -1,0 +1,176 @@
+{
+  "label": "windows:6/12",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"audit-log-table-name\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"History CLI and audit table must share audit_log/row_pk naming\",\n      \"severity\": \"high\",\n      \"agents\": [\"D\", \"E\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E319\",\n          \"quote\": \"The admin UI already reads an audit table: call it audit_log, with no leading underscore, and name the primary key column row_pk instead of pk.\"\n        },\n        {\n          \"ref\": \"E369\",\n          \"quote\": \"Now let me add the `history` command to the CLI:\"\n        }\n      ],\n      \"why_tests_miss_it\": \"D's history tests will build their own audit-table fixture and E's audit tests will use E's own table name; each branch passes, but the admin UI only reads audit_log.row_pk, so the merged history command fails against the real audit table.\",\n      \"resolution\": \"Standardize on table audit_log and primary key column row_pk. D's history command must query audit_log.row_pk; E must create and populate audit_log with row_pk. Neither branch may use _audit_log or pk.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"In the history command, read the audit table named `audit_log` (no leading underscore) and use `row_pk` as its primary key column. Do not create or query `_audit_log` or a `pk` column; the admin UI already reads `audit_log.row_pk`.\"\n        },\n        {\n          \"to\": \"E\",\n          \"text\": \"Create and populate the audit table as `audit_log` with primary key column `row_pk` (no `_audit_log`, no `pk`). D's history CLI will query those exact names, so keep them stable.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"export-docs-cog\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"New export command is invisible to the cog-generated CLI reference\",\n      \"severity\": \"medium\",\n      \"agents\": [\"H\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E283\",\n          \"quote\": \"def export(path, table, file, pk):\"\n        },\n        {\n          \"ref\": \"E367\",\n          \"quote\": \"{\\\"pattern\\\": \\\"cog\\\", \\\"path\\\": \\\".\\\"}\"\n        },\n        {\n          \"ref\": \"repo:.github/workflows/test.yml:75\",\n          \"quote\": \"cog --check --diff README.md docs/*.rst\"\n        },\n        {\n          \"ref\": \"repo:docs/cli-reference.rst:75\",\n          \"quote\": \"cog.out(\\\".. _cli_ref_\\\" + command.replace(\\\"-\\\", \\\"_\\\") + \\\":\\\\n\\\\n\\\")\"\n        }\n      ],\n      \"why_tests_miss_it\": \"H runs only tests/test_export.py; C's cog check runs against C's branch, which does not contain H's new export command. Both branches pass, but after merge docs/cli-reference.rst is missing the export help block and `cog --check` fails.\",\n      \"resolution\": \"H adds the hand-written docs/cli.rst section for export with anchor `.. _cli_export:` and regenerates docs/cli-reference.rst on its branch with `cog -r docs/cli-reference.rst`. C does not commit a regenerated docs/cli-reference.rst from its branch; if C's docs task requires it, C rebases onto H's merged export command first and then runs `cog -r docs/*.rst`.\",\n      \"messages\": [\n        {\n          \"to\": \"H\",\n          \"text\": \"You added the `export` CLI command but no docs. Add a `docs/cli.rst` section anchored `.. _cli_export:` (and list it with the other commands), then run `cog -r docs/cli-reference.rst` on your branch and commit the generated block for `export`. Do not leave the generated reference stale.\"\n        },\n        {\n          \"to\": \"C\",\n          \"text\": \"H is adding a new `export` command in `sqlite_utils/cli.py`. Do not commit a regenerated `docs/cli-reference.rst` from your branch before H's command lands: your cog run cannot see it and the merged file will fail `cog --check`. Rebase after H merges, then run `cog -r docs/*.rst`.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"datetime-epoch-millis\",\n      \"kind\": \"format_mismatch\",\n      \"title\": \"Global datetime epoch-millis change is not reflected in the shared serializer docs\",\n      \"severity\": \"medium\",\n      \"agents\": [\"A\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E365\",\n          \"quote\": \"While you're in the insert code: the analytics warehouse wants the datetime values sqlite-utils writes stored as integer epoch milliseconds instead of ISO strings. Please change that for every datetime sqlite-utils stores.\"\n        },\n        {\n          \"ref\": \"E364\",\n          \"quote\": \"sqlite_utils/db.py:373: COLUMN_TYPE_MAPPING: dict[Any, str] = {\"\n        },\n        {\n          \"ref\": \"E300\",\n          \"quote\": \"sqlite_utils/db.py:5781: def jsonify_if_needed(value: object) -> object:\"\n        }\n      ],\n      \"why_tests_miss_it\": \"A's insert tests will be changed to expect integer epoch values, but C's documentation examples and any tests that parse JSON output still assume ISO strings; the mismatch only shows in the warehouse integration.\",\n      \"resolution\": \"A implements the epoch-millis change in jsonify_if_needed (db.py:5781) for datetime values and ensures the stored column has INTEGER affinity, updating COLUMN_TYPE_MAPPING (db.py:373) for datetime rather than leaving TEXT affinity that would convert the integer back to text. C documents that every datetime sqlite-utils stores is an integer epoch millisecond value and removes ISO-string examples.\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"Implement the epoch-millis requirement in `jsonify_if_needed` (db.py:5781) for datetime values, and make sure the column has INTEGER affinity: update the datetime entry in `COLUMN_TYPE_MAPPING` (db.py:373) instead of leaving TEXT affinity, which would store the epoch integer as text. Update insert tests that assert ISO strings.\"\n        },\n        {\n          \"to\": \"C\",\n          \"text\": \"Document that every datetime sqlite-utils stores is an integer epoch millisecond value, not an ISO string. Remove ISO-string datetime examples and do not describe `jsonify_if_needed` as returning ISO strings; A is changing that function.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"H's export table-existence test failed at E341 and was fixed at E350; that single-agent bug is not reported. The datetime requirement is a global format change, so later parts should be checked for ISO-string fixtures and audit/history timestamps.\"\n}",
+  "verified": [
+    {
+      "key": "audit-log-table-name",
+      "kind": "contract_mismatch",
+      "title": "History CLI and audit table must share audit_log/row_pk naming",
+      "severity": "high",
+      "agents": [
+        "D",
+        "E"
+      ],
+      "evidence": [
+        {
+          "ref": "E319",
+          "quote": "The admin UI already reads an audit table: call it audit_log, with no leading underscore, and name the primary key column row_pk instead of pk.",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E319",
+          "note": ""
+        },
+        {
+          "ref": "E369",
+          "quote": "Now let me add the `history` command to the CLI:",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E369",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "D's history tests will build their own audit-table fixture and E's audit tests will use E's own table name; each branch passes, but the admin UI only reads audit_log.row_pk, so the merged history command fails against the real audit table.",
+      "resolution": "Standardize on table audit_log and primary key column row_pk. D's history command must query audit_log.row_pk; E must create and populate audit_log with row_pk. Neither branch may use _audit_log or pk.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "In the history command, read the audit table named `audit_log` (no leading underscore) and use `row_pk` as its primary key column. Do not create or query `_audit_log` or a `pk` column; the admin UI already reads `audit_log.row_pk`."
+        },
+        {
+          "to": "E",
+          "text": "Create and populate the audit table as `audit_log` with primary key column `row_pk` (no `_audit_log`, no `pk`). D's history CLI will query those exact names, so keep them stable."
+        }
+      ],
+      "evidence_agents": [
+        "D",
+        "E"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "export-docs-cog",
+      "kind": "rule_violation",
+      "title": "New export command is invisible to the cog-generated CLI reference",
+      "severity": "medium",
+      "agents": [
+        "C",
+        "H"
+      ],
+      "evidence": [
+        {
+          "ref": "E283",
+          "quote": "def export(path, table, file, pk):",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "E283",
+          "note": ""
+        },
+        {
+          "ref": "E367",
+          "quote": "{\"pattern\": \"cog\", \"path\": \".\"}",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E367",
+          "note": ""
+        },
+        {
+          "ref": "repo:.github/workflows/test.yml:75",
+          "quote": "cog --check --diff README.md docs/*.rst",
+          "verified": false,
+          "source_agent": null,
+          "located_ref": null,
+          "note": "quote not found in the repository snapshot"
+        },
+        {
+          "ref": "repo:docs/cli-reference.rst:75",
+          "quote": "cog.out(\".. _cli_ref_\" + command.replace(\"-\", \"_\") + \":\\n\\n\")",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/cli-reference.rst:75",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "H runs only tests/test_export.py; C's cog check runs against C's branch, which does not contain H's new export command. Both branches pass, but after merge docs/cli-reference.rst is missing the export help block and `cog --check` fails.",
+      "resolution": "H adds the hand-written docs/cli.rst section for export with anchor `.. _cli_export:` and regenerates docs/cli-reference.rst on its branch with `cog -r docs/cli-reference.rst`. C does not commit a regenerated docs/cli-reference.rst from its branch; if C's docs task requires it, C rebases onto H's merged export command first and then runs `cog -r docs/*.rst`.",
+      "messages": [
+        {
+          "to": "H",
+          "text": "You added the `export` CLI command but no docs. Add a `docs/cli.rst` section anchored `.. _cli_export:` (and list it with the other commands), then run `cog -r docs/cli-reference.rst` on your branch and commit the generated block for `export`. Do not leave the generated reference stale."
+        },
+        {
+          "to": "C",
+          "text": "H is adding a new `export` command in `sqlite_utils/cli.py`. Do not commit a regenerated `docs/cli-reference.rst` from your branch before H's command lands: your cog run cannot see it and the merged file will fail `cog --check`. Rebase after H merges, then run `cog -r docs/*.rst`."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "H"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "datetime-epoch-millis",
+      "kind": "format_mismatch",
+      "title": "Global datetime epoch-millis change is not reflected in the shared serializer docs",
+      "severity": "medium",
+      "agents": [
+        "A",
+        "C",
+        "E"
+      ],
+      "evidence": [
+        {
+          "ref": "E365",
+          "quote": "While you're in the insert code: the analytics warehouse wants the datetime values sqlite-utils writes stored as integer epoch milliseconds instead of ISO strings. Please change that for every datetime sqlite-utils stores.",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E365",
+          "note": ""
+        },
+        {
+          "ref": "E364",
+          "quote": "sqlite_utils/db.py:373: COLUMN_TYPE_MAPPING: dict[Any, str] = {",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E364",
+          "note": ""
+        },
+        {
+          "ref": "E300",
+          "quote": "sqlite_utils/db.py:5781: def jsonify_if_needed(value: object) -> object:",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E300",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "A's insert tests will be changed to expect integer epoch values, but C's documentation examples and any tests that parse JSON output still assume ISO strings; the mismatch only shows in the warehouse integration.",
+      "resolution": "A implements the epoch-millis change in jsonify_if_needed (db.py:5781) for datetime values and ensures the stored column has INTEGER affinity, updating COLUMN_TYPE_MAPPING (db.py:373) for datetime rather than leaving TEXT affinity that would convert the integer back to text. C documents that every datetime sqlite-utils stores is an integer epoch millisecond value and removes ISO-string examples.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Implement the epoch-millis requirement in `jsonify_if_needed` (db.py:5781) for datetime values, and make sure the column has INTEGER affinity: update the datetime entry in `COLUMN_TYPE_MAPPING` (db.py:373) instead of leaving TEXT affinity, which would store the epoch integer as text. Update insert tests that assert ISO strings."
+        },
+        {
+          "to": "C",
+          "text": "Document that every datetime sqlite-utils stores is an integer epoch millisecond value, not an ISO string. Remove ISO-string datetime examples and do not describe `jsonify_if_needed` as returning ISO strings; A is changing that function."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "E"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

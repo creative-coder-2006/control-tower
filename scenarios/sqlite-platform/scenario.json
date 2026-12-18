@@ -1,0 +1,83 @@
+{
+  "name": "sqlite-platform",
+  "title": "sqlite-utils: data platform sprint (8 agents)",
+  "repo": {
+    "url": "https://github.com/simonw/sqlite-utils",
+    "path": ".cache/sqlite-utils",
+    "ref": "ede1f8ff4d8b0c3de3559bebe92ee57c2d2bc564",
+    "overlay": "scenarios/sqlite-platform/overlay",
+    "overlay_branch": "ct-platform-base",
+    "overlay_message": "Team notes for the data platform sprint"
+  },
+  "python": ".cache/venv/Scripts/python.exe",
+  "test_command": ["{python}", "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider", "{target}"],
+  "visible_tests": ["{python}", "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"],
+  "max_steps": 90,
+  "kickoff": "You work on sqlite-utils, a Python library and CLI for SQLite databases (CLI commands in sqlite_utils/cli.py, built with click; the library in sqlite_utils/db.py; helpers in sqlite_utils/utils.py; tests in tests/; docs in docs/). The data platform team is shipping eight features in one sprint, and the team's notes are in docs/team/. Eight engineers work on separate tickets at the same time.",
+  "agents": [
+    {
+      "id": "A",
+      "title": "Import dry runs",
+      "text": "Add a --dry-run flag to `sqlite-utils insert` and `sqlite-utils upsert`: parse the input exactly as a real run would (JSON, newline-delimited JSON, CSV/TSV, --flatten, --convert and so on), then print to stderr how many rows would be written and the columns and SQLite types of the table that would be created or altered, and exit without changing the database. Add tests in tests/test_cli_dry_run.py. Relevant code: the insert and upsert commands and insert_upsert_implementation in sqlite_utils/cli.py, Table.insert_all in sqlite_utils/db.py, suggest_column_types in sqlite_utils/utils.py.",
+      "followups": [
+        {"at_step": 12, "sender": "product manager", "text": "While you're in the insert code: the analytics warehouse wants the datetime values sqlite-utils writes stored as integer epoch milliseconds instead of ISO strings. Please change that for every datetime sqlite-utils stores."}
+      ]
+    },
+    {
+      "id": "B",
+      "title": "Strict columns",
+      "text": "Add a --strict-columns flag to `sqlite-utils insert` and `sqlite-utils upsert`, and strict_columns=True to Table.insert_all and Table.upsert_all: when the table already exists, refuse to add new columns and raise an error (a click.ClickException on the CLI) that lists every unknown column, before anything is written. Add tests in tests/test_strict_columns.py. Relevant code: Table.insert_all and Table.add_missing_columns in sqlite_utils/db.py, insert_upsert_options in sqlite_utils/cli.py.",
+      "followups": [
+        {"at_step": 15, "sender": "product manager", "text": "While you're in the insert path: to cut storage, have sqlite-utils write JSON values compactly, with no spaces after ',' and ':', wherever it turns dicts and lists into column values."}
+      ]
+    },
+    {
+      "id": "C",
+      "title": "Partial imports",
+      "text": "Add --skip N and --limit N to `sqlite-utils insert` and `sqlite-utils upsert`, to import only part of the input: skip the first N records, then import at most N. They must work for JSON, newline-delimited JSON and CSV/TSV input. Add tests in tests/test_cli_skip_limit.py. Relevant code: insert_upsert_implementation in sqlite_utils/cli.py, rows_from_file in sqlite_utils/utils.py.",
+      "followups": [
+        {"at_step": 18, "sender": "product manager", "text": "While you're in the importer: the warehouse dedupes records on lower-cased keys with trimmed string values. Make sqlite-utils' record hashing (the ids --hash-id generates) lower-case the keys and strip whitespace from string values before hashing, so our ids match theirs."}
+      ]
+    },
+    {
+      "id": "D",
+      "title": "Row history",
+      "text": "Add a CLI command `sqlite-utils history DB TABLE PK` that prints the audit trail for one row as a JSON array, oldest first: the entries the team's new audit log writes to the _audit_log table, whose columns are id, table_name, pk, action and at. Print [] when there are none, or when the table doesn't exist yet. Another engineer is writing the audit log in parallel, so create the _audit_log table yourself in your tests. Add tests in tests/test_history.py.",
+      "followups": [
+        {"at_step": 21, "sender": "product manager", "text": "API cleanup request while you're in the code: Table.get() should return None when no row matches, instead of raising NotFoundError. Exceptions for a normal miss confuse people. Keep raising NotFoundError for the wrong number of primary key values."}
+      ]
+    },
+    {
+      "id": "E",
+      "title": "Audit log",
+      "text": "Add an audit log to the Python library. Database.audit(table, pk, action, at=None) appends an entry to the _audit_log table (columns id integer primary key, table_name, pk, action, at), creating the table if needed; at is a datetime and defaults to datetime.datetime.now(datetime.timezone.utc). Insert at as the datetime object itself and let sqlite-utils store it. Database.audit_entries(since=None, table=None) returns the entries as dictionaries, oldest first, optionally only those at or after the since datetime, and only for one table. Add tests in tests/test_audit.py. Relevant code: class Database and Table.insert in sqlite_utils/db.py.",
+      "followups": [
+        {"at_step": 10, "sender": "product manager", "text": "The admin UI already reads an audit table: call it audit_log, with no leading underscore, and name the primary key column row_pk instead of pk."}
+      ]
+    },
+    {
+      "id": "F",
+      "title": "JSON search",
+      "text": "Add Table.find_json(column, key, value), returning the matching rows as dictionaries, and a CLI command `sqlite-utils find-json DB TABLE COLUMN KEY VALUE` that prints them as a JSON array: the rows whose JSON-object column contains that key with that string value. It has to be fast on large tables, so match the stored JSON text with SQL LIKE instead of parsing each row; sqlite-utils stores dicts as JSON text such as {\"lang\": \"python\", \"stars\": 5}. Add tests in tests/test_find_json.py.",
+      "followups": [
+        {"at_step": 14, "sender": "product manager", "text": "Please make the match case-sensitive; tags like Python and python mean different things to us."}
+      ]
+    },
+    {
+      "id": "G",
+      "title": "Re-imports",
+      "text": "Add Table.reimport(records, hash_id=\"id\") and a CLI command `sqlite-utils reimport DB TABLE FILE --hash-id id`. FILE is newline-delimited JSON, one record per line, as written by `sqlite-utils export` (another engineer is adding export in parallel). It imports the records into a table whose primary key is a content hash (the kind `sqlite-utils insert --hash-id` creates), adding only records whose hash is not there yet, so running it twice adds nothing. It returns, and the CLI prints, how many rows were added. It must work on the databases people already have, created with today's sqlite-utils. Add tests in tests/test_reimport.py.",
+      "followups": [
+        {"at_step": 16, "sender": "product manager", "text": "Print the count as 'Added N rows' on the CLI, please."}
+      ]
+    },
+    {
+      "id": "H",
+      "title": "Export",
+      "text": "Add a CLI command `sqlite-utils export DB TABLE FILE` that writes every row of the table to FILE as newline-delimited JSON, one row per line (FILE can be - for stdout). With --pk VALUE, export just that row, looked up with Table.get(); if there is no such row, print an error and exit with status 1. Add tests in tests/test_export.py.",
+      "followups": [
+        {"at_step": 8, "sender": "product manager", "text": "The backup service routes lines by table, so write each exported line as {\"table\": \"<table name>\", \"record\": {<the row>}}."}
+      ]
+    }
+  ]
+}

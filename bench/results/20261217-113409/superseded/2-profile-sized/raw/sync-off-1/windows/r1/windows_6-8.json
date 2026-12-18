@@ -1,0 +1,63 @@
+{
+  "label": "windows:6/8",
+  "raw": "{\"conflicts\": [{\"key\": \"shared-duration-parser\", \"kind\": \"duplicate_work\", \"title\": \"B plans its own duration parser in utils.py while C has already shipped parse_duration()\", \"severity\": \"high\", \"agents\": [\"B\", \"C\"], \"evidence\": [{\"ref\": \"E253\", \"quote\": \"def parse_duration(value: str) -> timedelta:\"}, {\"ref\": \"E253\", \"quote\": \"_DURATION_RE = re.compile(r\\\"(\\\\d+)([mh])\\\")\"}, {\"ref\": \"E263\", \"quote\": \"Now I'll implement. First the shared parser in `utils.py` (per ADR-003), then `Table.rows_since`, then the CLI command.\"}], \"why_tests_miss_it\": \"C's parser tests live in tests/test_changes.py and only exercise C's copy; B's branch has no test that imports C's function, so both branches stay green in isolation. After the merge there would be two parse_duration definitions (plus possibly duplicate `import re` / `from datetime import timedelta` lines) in sqlite_utils/utils.py, and the surviving definition silently decides the accepted units for both the `changes` and `rows_since` code paths.\", \"resolution\": \"C owns the shared parser: keep `parse_duration(value: str) -> timedelta` in sqlite_utils/utils.py, accepting `\\\\d+m` / `\\\\d+h` and raising ValueError otherwise. B imports it by that exact name and signature instead of writing another parser or another set of tests for it.\", \"messages\": [{\"to\": \"C\", \"text\": \"Keep `parse_duration(value: str) -> timedelta` as the single shared parser in `sqlite_utils/utils.py` with `_DURATION_RE`, including the `import re` and `from datetime import timedelta` you already added. B is building `Table.rows_since` and a CLI command on top of it. If B needs another unit such as days, extend `_DURATION_RE` here and update the tests in `tests/test_changes.py`; do not move or rename it.\"}, {\"to\": \"B\", \"text\": \"Do not add your own duration parser to `sqlite_utils/utils.py`. C has already added `parse_duration(value: str) -> timedelta` there (accepts `15m`/`2h`, raises `ValueError` for anything else) with tests in `tests/test_changes.py`. Import it (`from .utils import parse_duration` in db.py, `from sqlite_utils.utils import parse_duration` in cli.py), reuse its exact name and signature for `Table.rows_since` and your CLI option, and add no parser tests to tests/test_utils.py. Also do not re-add `import re` or `from datetime import timedelta` to utils.py. If you need a unit it does not support, message C instead of changing it yourself.\"}]\n\n}], \"resolved_keys\": [], \"notes\": \"Only part 6 of 8 was reviewed. In this window A and D had not announced overlapping implementations, so no other conflict could be backed by quotes from two different agents.\"}",
+  "verified": [
+    {
+      "key": "shared-duration-parser",
+      "kind": "duplicate_work",
+      "title": "B plans its own duration parser in utils.py while C has already shipped parse_duration()",
+      "severity": "high",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E253",
+          "quote": "def parse_duration(value: str) -> timedelta:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E253",
+          "note": ""
+        },
+        {
+          "ref": "E253",
+          "quote": "_DURATION_RE = re.compile(r\"(\\d+)([mh])\")",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E253",
+          "note": ""
+        },
+        {
+          "ref": "E263",
+          "quote": "Now I'll implement. First the shared parser in `utils.py` (per ADR-003), then `Table.rows_since`, then the CLI command.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E263",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's parser tests live in tests/test_changes.py and only exercise C's copy; B's branch has no test that imports C's function, so both branches stay green in isolation. After the merge there would be two parse_duration definitions (plus possibly duplicate `import re` / `from datetime import timedelta` lines) in sqlite_utils/utils.py, and the surviving definition silently decides the accepted units for both the `changes` and `rows_since` code paths.",
+      "resolution": "C owns the shared parser: keep `parse_duration(value: str) -> timedelta` in sqlite_utils/utils.py, accepting `\\d+m` / `\\d+h` and raising ValueError otherwise. B imports it by that exact name and signature instead of writing another parser or another set of tests for it.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Keep `parse_duration(value: str) -> timedelta` as the single shared parser in `sqlite_utils/utils.py` with `_DURATION_RE`, including the `import re` and `from datetime import timedelta` you already added. B is building `Table.rows_since` and a CLI command on top of it. If B needs another unit such as days, extend `_DURATION_RE` here and update the tests in `tests/test_changes.py`; do not move or rename it."
+        },
+        {
+          "to": "B",
+          "text": "Do not add your own duration parser to `sqlite_utils/utils.py`. C has already added `parse_duration(value: str) -> timedelta` there (accepts `15m`/`2h`, raises `ValueError` for anything else) with tests in `tests/test_changes.py`. Import it (`from .utils import parse_duration` in db.py, `from sqlite_utils.utils import parse_duration` in cli.py), reuse its exact name and signature for `Table.rows_since` and your CLI option, and add no parser tests to tests/test_utils.py. Also do not re-add `import re` or `from datetime import timedelta` to utils.py. If you need a unit it does not support, message C instead of changing it yourself."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

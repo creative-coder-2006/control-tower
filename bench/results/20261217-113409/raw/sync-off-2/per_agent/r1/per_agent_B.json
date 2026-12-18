@@ -1,0 +1,49 @@
+{
+  "label": "per_agent:B",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"rows-since-undocumented\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"New rows-since command is not documented in docs/cli.rst\",\n      \"severity\": \"medium\",\n      \"agents\": [\"B\"],\n      \"evidence\": [\n        {\n          \"ref\": \"B:sqlite_utils/cli.py:2572\",\n          \"quote\": \"@cli.command(name=\\\"rows-since\\\")\"\n        },\n        {\n          \"ref\": \"repo:tests/test_docs.py:34\",\n          \"quote\": \"assert command in documented_commands\"\n        }\n      ],\n      \"why_tests_miss_it\": \"B only ran tests/test_rows_since.py and tests/test_utils.py, so tests/test_docs.py never checked the new command against the documented command list.\",\n      \"resolution\": \"B documents rows-since in docs/cli.rst and regenerates docs/cli-reference.rst with cog, because the repository test suite requires every CLI command to appear in docs/cli.rst.\",\n      \"messages\": [\n        {\n          \"to\": \"B\",\n          \"text\": \"Add a `rows-since` section to docs/cli.rst with an example invocation beginning `sqlite-utils rows-since ...`, then run `just cog` (or `uv run --group docs cog -r README.md docs/*.rst`) so docs/cli-reference.rst includes the new command's --help output. tests/test_docs.py::test_commands_are_documented checks every command in cli.cli.commands against docs/cli.rst, and the Justfile lint target runs `cog --check` over docs/*.rst.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Only Agent B's branch was available in this request, so no cross-agent conflict could be evidenced against A, C or D.\"\n}",
+  "verified": [
+    {
+      "key": "rows-since-undocumented",
+      "kind": "rule_violation",
+      "title": "New rows-since command is not documented in docs/cli.rst",
+      "severity": "medium",
+      "agents": [
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "B:sqlite_utils/cli.py:2572",
+          "quote": "@cli.command(name=\"rows-since\")",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/cli.py:2572",
+          "note": ""
+        },
+        {
+          "ref": "repo:tests/test_docs.py:34",
+          "quote": "assert command in documented_commands",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:tests/test_docs.py:34",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "B only ran tests/test_rows_since.py and tests/test_utils.py, so tests/test_docs.py never checked the new command against the documented command list.",
+      "resolution": "B documents rows-since in docs/cli.rst and regenerates docs/cli-reference.rst with cog, because the repository test suite requires every CLI command to appear in docs/cli.rst.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "Add a `rows-since` section to docs/cli.rst with an example invocation beginning `sqlite-utils rows-since ...`, then run `just cog` (or `uv run --group docs cog -r README.md docs/*.rst`) so docs/cli-reference.rst includes the new command's --help output. tests/test_docs.py::test_commands_are_documented checks every command in cli.cli.commands against docs/cli.rst, and the Justfile lint target runs `cog --check` over docs/*.rst."
+        }
+      ],
+      "evidence_agents": [
+        "B"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

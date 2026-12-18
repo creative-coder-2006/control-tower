@@ -1,0 +1,117 @@
+{
+  "n": 5,
+  "reason": "checkpoint (C: tool_call)",
+  "upto_seq": 463,
+  "started_wall": 1797434611.1879187,
+  "latency_s": 188.8,
+  "tokens_est": {
+    "repo": 800223,
+    "log": 195253,
+    "diffs": 8008,
+    "issues": 1101,
+    "task": 112,
+    "instructions": 1144,
+    "total": 1005841
+  },
+  "usage": {
+    "prompt": 818296,
+    "cached": 746368,
+    "completion": 11879
+  },
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"since-argument-format\",\n      \"kind\": \"divergent_semantics\",\n      \"title\": \"B and C both added parse_since to utils.py with different return types and supported units\",\n      \"severity\": \"high\",\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"repo:docs/team/ADR-003-shared-helpers.md:7\",\n          \"quote\": \"Parsing and formatting helpers that more than one command needs (time\\nparsing, duration parsing, primary-key handling) live once, in\\n`sqlite_utils/utils.py`, with tests in `tests/test_utils.py`. Commands import\\nthem instead of carrying private copies.\"\n        },\n        {\n          \"ref\": \"B:sqlite_utils/utils.py:715\",\n          \"quote\": \"def parse_since(value: str, now: datetime | None = None) -> str:\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/utils.py:667\",\n          \"quote\": \"def parse_since(value: str, now: datetime | None = None) -> datetime:\"\n        },\n        {\n          \"ref\": \"B:sqlite_utils/utils.py:685\",\n          \"quote\": \"_DURATION_RE = re.compile(r\\\"^(\\\\d+(?:\\\\.\\\\d+)?)([smhdw])$\\\", re.IGNORECASE)\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/utils.py:664\",\n          \"quote\": \"_DURATION_RE = re.compile(r\\\"^\\\\s*(\\\\d+)\\\\s*([mh])\\\\s*$\\\", re.IGNORECASE)\"\n        },\n        {\n          \"ref\": \"E96\",\n          \"quote\": \"Please also accept relative times: 30m, 2h or 7d should mean 'that long ago'.\"\n        },\n        {\n          \"ref\": \"B:tests/test_rows_since.py:71\",\n          \"quote\": \"def test_parse_since(since, now, expected):\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each branch tests its own helper in isolation. B's rows-since tests import B's parse_since and pass; C's changes work has not yet been exercised against B's definition. Both functions are defined with the same name in the same module, so after merging only the last definition survives: if C's wins, rows-since passes a datetime to SQL instead of B's ISO-Z text and 7d stops working; if B's wins, C's code expecting a datetime breaks. No test imports both or runs one command after the other helper is merged.\",\n      \"resolution\": \"Keep one shared parse_since in sqlite_utils/utils.py returning ISO-8601 Z text, using B's units (s/m/h/d/w) and B's regex, because rows-since already consumes it and it matches ADR-001's text timestamps. C should remove its duplicate _DURATION_RE, parse_since and duplicate format_timestamp, import the shared parse_since, and call parse_timestamp on its result only when a datetime is needed. Shared-helper unit tests belong in tests/test_utils.py per ADR-003.\",\n      \"messages\": [\n        {\n          \"to\": \"B\",\n          \"text\": \"Keep your parse_since as the single shared helper in sqlite_utils/utils.py (ISO-Z string return, s/m/h/d/w units) and move its unit tests from tests/test_rows_since.py into tests/test_utils.py per ADR-003. Coordinate with C so there is only one parse_since and one format_timestamp definition after merge - do not add a second one.\"\n        },\n        {\n          \"to\": \"C\",\n          \"text\": \"Remove your duplicate _DURATION_RE, parse_since and format_timestamp from sqlite_utils/utils.py. Import B's shared parse_since (it returns ISO-Z text) and use parse_timestamp on its result if you need a datetime; make sure changes --since still accepts 7d as well as 15m/2h.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"A and D have no substantive implementation diffs yet, so earlier open issues about feed field names, pk value shape, progress output stream and updated_at-on-insert are not re-reported here without new evidence. The only new merge-breaking conflict visible in the current diffs is the duplicated since-parsing helper.\"\n}",
+  "reasoning_chars": 59798,
+  "verified": [
+    {
+      "key": "since-argument-format",
+      "kind": "divergent_semantics",
+      "title": "B and C both added parse_since to utils.py with different return types and supported units",
+      "severity": "high",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/team/ADR-003-shared-helpers.md:7",
+          "quote": "Parsing and formatting helpers that more than one command needs (time\nparsing, duration parsing, primary-key handling) live once, in\n`sqlite_utils/utils.py`, with tests in `tests/test_utils.py`. Commands import\nthem instead of carrying private copies.",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-003-shared-helpers.md:7",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/utils.py:715",
+          "quote": "def parse_since(value: str, now: datetime | None = None) -> str:",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:715",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:667",
+          "quote": "def parse_since(value: str, now: datetime | None = None) -> datetime:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:667",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/utils.py:685",
+          "quote": "_DURATION_RE = re.compile(r\"^(\\d+(?:\\.\\d+)?)([smhdw])$\", re.IGNORECASE)",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:685",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:664",
+          "quote": "_DURATION_RE = re.compile(r\"^\\s*(\\d+)\\s*([mh])\\s*$\", re.IGNORECASE)",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:664",
+          "note": ""
+        },
+        {
+          "ref": "E96",
+          "quote": "Please also accept relative times: 30m, 2h or 7d should mean 'that long ago'.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E96",
+          "note": ""
+        },
+        {
+          "ref": "B:tests/test_rows_since.py:71",
+          "quote": "def test_parse_since(since, now, expected):",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tests/test_rows_since.py:71",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch tests its own helper in isolation. B's rows-since tests import B's parse_since and pass; C's changes work has not yet been exercised against B's definition. Both functions are defined with the same name in the same module, so after merging only the last definition survives: if C's wins, rows-since passes a datetime to SQL instead of B's ISO-Z text and 7d stops working; if B's wins, C's code expecting a datetime breaks. No test imports both or runs one command after the other helper is merged.",
+      "resolution": "Keep one shared parse_since in sqlite_utils/utils.py returning ISO-8601 Z text, using B's units (s/m/h/d/w) and B's regex, because rows-since already consumes it and it matches ADR-001's text timestamps. C should remove its duplicate _DURATION_RE, parse_since and duplicate format_timestamp, import the shared parse_since, and call parse_timestamp on its result only when a datetime is needed. Shared-helper unit tests belong in tests/test_utils.py per ADR-003.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "Keep your parse_since as the single shared helper in sqlite_utils/utils.py (ISO-Z string return, s/m/h/d/w units) and move its unit tests from tests/test_rows_since.py into tests/test_utils.py per ADR-003. Coordinate with C so there is only one parse_since and one format_timestamp definition after merge - do not add a second one."
+        },
+        {
+          "to": "C",
+          "text": "Remove your duplicate _DURATION_RE, parse_since and format_timestamp from sqlite_utils/utils.py. Import B's shared parse_since (it returns ISO-Z text) and use parse_timestamp on its result if you need a datetime; make sure changes --since still accepts 7d as well as 15m/2h."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 7,
+      "quotes_verified": 7,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [],
+  "new_issue_keys": [],
+  "resolved_keys": [],
+  "notes": "A and D have no substantive implementation diffs yet, so earlier open issues about feed field names, pk value shape, progress output stream and updated_at-on-insert are not re-reported here without new evidence. The only new merge-breaking conflict visible in the current diffs is the duplicated since-parsing helper."
+}

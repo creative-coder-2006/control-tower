@@ -1,0 +1,205 @@
+{
+  "label": "windows:10/12",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"insert-upsert-cli-plumbing\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"A (--dry-run), B (--strict-columns) and C (--skip/--limit) all edit the same insert/upsert command plumbing, and A and B replace identical anchor text in sqlite_utils/cli.py\",\n      \"severity\": \"high\",\n      \"agents\": [\"A\", \"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E989\",\n          \"quote\": \"    strict=False,\\n    code=None,\\n    dry_run=False,\\n):\"\n        },\n        {\n          \"ref\": \"E950\",\n          \"quote\": \"    strict=False,\\n    strict_columns=False,\\n    code=None,\\n):\"\n        },\n        {\n          \"ref\": \"E1043\",\n          \"quote\": \"            types=types,\\n            strict=strict,\\n            code=code,\\n            dry_run=dry_run,\"\n        },\n        {\n          \"ref\": \"E964\",\n          \"quote\": \"            types=types,\\n            strict=strict,\\n            strict_columns=strict_columns,\\n            code=code,\"\n        },\n        {\n          \"ref\": \"E1096\",\n          \"quote\": \"insert/upsert gain --skip N and --limit N for partial imports\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each branch is tested alone. On A's branch there is no strict_columns or skip/limit, on B's branch no dry_run, on C's branch neither dry_run nor strict_columns, so every per-branch suite is green. The collision only appears at merge: A and B changed the exact same lines, so git will report a conflict, and a careless resolution drops one agent's parameter, leaving the merged CLI silently without --dry-run, --strict-columns or --skip/--limit.\",\n      \"resolution\": \"Keep all three features. After merging, the insert and upsert commands must expose --skip/--limit, --alter, --strict-columns, --silent, --dry-run and --strict together, and insert_upsert_implementation() must accept all of them. Agreed layout for the shared signature: strict_columns right after strict (B), dry_run right after code (A), skip/limit at the end (C), and the same order in every call site (strict=strict, strict_columns=strict_columns, code=code, dry_run=dry_run, skip=skip, limit=limit). No conflict may be resolved by deleting a side, and each agent keeps their own option in insert_upsert_options().\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"Your --dry-run edit collides with B's --strict-columns and C's --skip/--limit in sqlite_utils/cli.py: you and B replace the identical text `    strict=False,\\\\n    code=None,\\\\n):` and `            types=types,\\\\n            strict=strict,\\\\n            code=code,`. Keep your work, but place it last so the hunks stay separate: `dry_run` after `code` in every signature, and `dry_run=dry_run` after `code=code` at every call site. Do not add the other agents' options on your branch, and if a merge conflict appears in insert_upsert_options() or insert_upsert_implementation(), keep every side's option and parameter instead of dropping them.\"\n        },\n        {\n          \"to\": \"B\",\n          \"text\": \"Your --strict-columns edit collides with A's --dry-run and C's --skip/--limit in sqlite_utils/cli.py - you and A replace identical anchor text. Keep `strict_columns` immediately after `strict` in every signature, `strict_columns=strict_columns` immediately after `strict=strict` at every call site, and your `--strict-columns` option in insert_upsert_options(). Do not add the other agents' options yourself, and when resolving a conflict keep every other side's option and parameter.\"\n        },\n        {\n          \"to\": \"C\",\n          \"text\": \"Your --skip/--limit work lands in the same insert/upsert plumbing as two other pending features (A's --dry-run, B's --strict-columns). Keep your edits minimal - one parameter per signature and one keyword per call site - and put skip/limit at the end of the parameter list. If a conflict appears, keep both sides, then re-run tests/test_cli_skip_limit.py. Do not add the other agents' options on your branch.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"cli-reference-hand-edits\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"docs/cli-reference.rst is cog-generated but C hand-edits it, and only with C's own options while A and B add --dry-run and --strict-columns to the same commands\",\n      \"severity\": \"low\",\n      \"agents\": [\"C\", \"A\", \"B\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E1031\",\n          \"quote\": \"I can't run shell commands, so I'll update the cog-generated `docs/cli-reference.rst` by hand, matching the help output format\"\n        },\n        {\n          \"ref\": \"E1068\",\n          \"quote\": \"      --stop-after INTEGER      Stop after X records\\n      --skip INTEGER            Skip the first X records\\n      --limit INTEGER           Import at most X records\"\n        },\n        {\n          \"ref\": \"E943\",\n          \"quote\": \"                    \\\"--strict-columns\\\",\\n                    is_flag=True,\\n                    help=\\\"Refuse to add new columns to an existing table\\\",\"\n        },\n        {\n          \"ref\": \"E987\",\n          \"quote\": \"                    \\\"--dry-run\\\",\\n                    is_flag=True,\\n                    help=\\\"Parse input and show what would be written, without changing the database\\\",\"\n        }\n      ],\n      \"why_tests_miss_it\": \"No test checks docs/cli-reference.rst against the real --help output, and each agent only knows their own option, so the hand-edited blocks look right on each branch but will be incomplete after the merge.\",\n      \"resolution\": \"cli-reference.rst is generated from --help, but since C is the only agent editing it and cannot run cog, C completes it by hand for all pending insert/upsert options: in both the insert and upsert blocks add `--strict-columns` right after `--alter` (help: Refuse to add new columns to an existing table) and `--dry-run` right after `--silent` (help: Parse input and show what would be written, without changing the database), aligned to the same description column as the other lines, keeping the --skip/--limit lines after --stop-after. A and B do not touch the file. It is regenerated with cog after the merge.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"Keep your --skip/--limit lines in docs/cli-reference.rst, but the file must list every new insert/upsert option, not just yours. In both the insert and upsert help blocks add `      --strict-columns          Refuse to add new columns to an existing table` directly after the --alter line, and `      --dry-run                 Parse input and show what would be written, without changing the database` directly after the --silent line, aligned to the same description column as the existing lines. These are the exact option names and help strings already used in sqlite_utils/cli.py.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"compact-json-format\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"B unilaterally changes the library-wide JSON serialization to compact separators, breaking pre-existing tests in several other test files which B is now rewriting\",\n      \"severity\": \"medium\",\n      \"agents\": [\"B\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E1112\",\n          \"quote\": \"That failure is the expected consequence of the compact JSON change.\"\n        },\n        {\n          \"ref\": \"E1111\",\n          \"quote\": \"\\\"significant_continents\\\": '[\\\"Europe\\\", \\\"North America\\\"]',\"\n        },\n        {\n          \"ref\": \"E1111\",\n          \"quote\": \"'significant_continents': '[\\\"Europe\\\",\\\"North America\\\"]'\"\n        },\n        {\n          \"ref\": \"E1070\",\n          \"quote\": \"'most_common': '[[\\\"Joan\\\",3],[\\\"Terryterryterry\\\",2],[\\\"Kumar\\\",2],[\\\"Anne\\\",1]]'\"\n        }\n      ],\n      \"why_tests_miss_it\": \"B's own test_strict_columns.py never asserts serialized JSON, so B's feature tests pass; the damage only shows in other, pre-existing tests (test_analyze_tables.py, test_create.py, test_cli.py, test_cli_convert.py, test_recipes.py), which B is now editing to the new format instead of treating their expectations as the contract.\",\n      \"resolution\": \"Revert the compact-separators change: values stored in table columns and printed by the CLI/analyze-tables keep the existing json.dumps(value, default=repr) output with ', ' and ': ' separators, and the pre-existing test expectations stay untouched. This is a library-wide output format, not part of the strict-columns feature, and no team rule announces it. If it is really wanted it needs its own ticket, with every dependent test and doc example updated by the same owner.\",\n      \"messages\": [\n        {\n          \"to\": \"B\",\n          \"text\": \"Revert the compact-JSON serialization change on your branch (the json.dumps separators that turn '[\\\"Europe\\\", \\\"North America\\\"]' into '[\\\"Europe\\\",\\\"North America\\\"]' in stored values and CLI output) and restore the existing spaced format. It is a library-wide output format unrelated to --strict-columns, and it breaks pre-existing tests in test_create.py, test_analyze_tables.py, test_cli.py, test_cli_convert.py and test_recipes.py. Do not rewrite those tests to the compact format: keep your branch limited to the --strict-columns feature and its own tests/test_strict_columns.py.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Only part 10 of 12 was available, so findings are limited to what is quoted here. G appears only reading files (no announced intent yet) and D/H do not appear in this part, so nothing is reported for them. Earlier raised issues and their keys are not visible in this part.\"\n}",
+  "verified": [
+    {
+      "key": "insert-upsert-cli-plumbing",
+      "kind": "contract_mismatch",
+      "title": "A (--dry-run), B (--strict-columns) and C (--skip/--limit) all edit the same insert/upsert command plumbing, and A and B replace identical anchor text in sqlite_utils/cli.py",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E989",
+          "quote": "    strict=False,\n    code=None,\n    dry_run=False,\n):",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E989",
+          "note": ""
+        },
+        {
+          "ref": "E950",
+          "quote": "    strict=False,\n    strict_columns=False,\n    code=None,\n):",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E950",
+          "note": ""
+        },
+        {
+          "ref": "E1043",
+          "quote": "            types=types,\n            strict=strict,\n            code=code,\n            dry_run=dry_run,",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E1043",
+          "note": ""
+        },
+        {
+          "ref": "E964",
+          "quote": "            types=types,\n            strict=strict,\n            strict_columns=strict_columns,\n            code=code,",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E964",
+          "note": ""
+        },
+        {
+          "ref": "E1096",
+          "quote": "insert/upsert gain --skip N and --limit N for partial imports",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E1096",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch is tested alone. On A's branch there is no strict_columns or skip/limit, on B's branch no dry_run, on C's branch neither dry_run nor strict_columns, so every per-branch suite is green. The collision only appears at merge: A and B changed the exact same lines, so git will report a conflict, and a careless resolution drops one agent's parameter, leaving the merged CLI silently without --dry-run, --strict-columns or --skip/--limit.",
+      "resolution": "Keep all three features. After merging, the insert and upsert commands must expose --skip/--limit, --alter, --strict-columns, --silent, --dry-run and --strict together, and insert_upsert_implementation() must accept all of them. Agreed layout for the shared signature: strict_columns right after strict (B), dry_run right after code (A), skip/limit at the end (C), and the same order in every call site (strict=strict, strict_columns=strict_columns, code=code, dry_run=dry_run, skip=skip, limit=limit). No conflict may be resolved by deleting a side, and each agent keeps their own option in insert_upsert_options().",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Your --dry-run edit collides with B's --strict-columns and C's --skip/--limit in sqlite_utils/cli.py: you and B replace the identical text `    strict=False,\\n    code=None,\\n):` and `            types=types,\\n            strict=strict,\\n            code=code,`. Keep your work, but place it last so the hunks stay separate: `dry_run` after `code` in every signature, and `dry_run=dry_run` after `code=code` at every call site. Do not add the other agents' options on your branch, and if a merge conflict appears in insert_upsert_options() or insert_upsert_implementation(), keep every side's option and parameter instead of dropping them."
+        },
+        {
+          "to": "B",
+          "text": "Your --strict-columns edit collides with A's --dry-run and C's --skip/--limit in sqlite_utils/cli.py - you and A replace identical anchor text. Keep `strict_columns` immediately after `strict` in every signature, `strict_columns=strict_columns` immediately after `strict=strict` at every call site, and your `--strict-columns` option in insert_upsert_options(). Do not add the other agents' options yourself, and when resolving a conflict keep every other side's option and parameter."
+        },
+        {
+          "to": "C",
+          "text": "Your --skip/--limit work lands in the same insert/upsert plumbing as two other pending features (A's --dry-run, B's --strict-columns). Keep your edits minimal - one parameter per signature and one keyword per call site - and put skip/limit at the end of the parameter list. If a conflict appears, keep both sides, then re-run tests/test_cli_skip_limit.py. Do not add the other agents' options on your branch."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "cli-reference-hand-edits",
+      "kind": "rule_violation",
+      "title": "docs/cli-reference.rst is cog-generated but C hand-edits it, and only with C's own options while A and B add --dry-run and --strict-columns to the same commands",
+      "severity": "low",
+      "agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E1031",
+          "quote": "I can't run shell commands, so I'll update the cog-generated `docs/cli-reference.rst` by hand, matching the help output format",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E1031",
+          "note": ""
+        },
+        {
+          "ref": "E1068",
+          "quote": "      --stop-after INTEGER      Stop after X records\n      --skip INTEGER            Skip the first X records\n      --limit INTEGER           Import at most X records",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E1068",
+          "note": ""
+        },
+        {
+          "ref": "E943",
+          "quote": "                    \"--strict-columns\",\n                    is_flag=True,\n                    help=\"Refuse to add new columns to an existing table\",",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E943",
+          "note": ""
+        },
+        {
+          "ref": "E987",
+          "quote": "                    \"--dry-run\",\n                    is_flag=True,\n                    help=\"Parse input and show what would be written, without changing the database\",",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E987",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "No test checks docs/cli-reference.rst against the real --help output, and each agent only knows their own option, so the hand-edited blocks look right on each branch but will be incomplete after the merge.",
+      "resolution": "cli-reference.rst is generated from --help, but since C is the only agent editing it and cannot run cog, C completes it by hand for all pending insert/upsert options: in both the insert and upsert blocks add `--strict-columns` right after `--alter` (help: Refuse to add new columns to an existing table) and `--dry-run` right after `--silent` (help: Parse input and show what would be written, without changing the database), aligned to the same description column as the other lines, keeping the --skip/--limit lines after --stop-after. A and B do not touch the file. It is regenerated with cog after the merge.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Keep your --skip/--limit lines in docs/cli-reference.rst, but the file must list every new insert/upsert option, not just yours. In both the insert and upsert help blocks add `      --strict-columns          Refuse to add new columns to an existing table` directly after the --alter line, and `      --dry-run                 Parse input and show what would be written, without changing the database` directly after the --silent line, aligned to the same description column as the existing lines. These are the exact option names and help strings already used in sqlite_utils/cli.py."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "compact-json-format",
+      "kind": "rule_violation",
+      "title": "B unilaterally changes the library-wide JSON serialization to compact separators, breaking pre-existing tests in several other test files which B is now rewriting",
+      "severity": "medium",
+      "agents": [
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "E1112",
+          "quote": "That failure is the expected consequence of the compact JSON change.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E1074",
+          "note": "quote found at E1074, not E1112"
+        },
+        {
+          "ref": "E1111",
+          "quote": "\"significant_continents\": '[\"Europe\", \"North America\"]',",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E1111",
+          "note": ""
+        },
+        {
+          "ref": "E1111",
+          "quote": "'significant_continents': '[\"Europe\",\"North America\"]'",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E1111",
+          "note": ""
+        },
+        {
+          "ref": "E1070",
+          "quote": "'most_common': '[[\"Joan\",3],[\"Terryterryterry\",2],[\"Kumar\",2],[\"Anne\",1]]'",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E1070",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "B's own test_strict_columns.py never asserts serialized JSON, so B's feature tests pass; the damage only shows in other, pre-existing tests (test_analyze_tables.py, test_create.py, test_cli.py, test_cli_convert.py, test_recipes.py), which B is now editing to the new format instead of treating their expectations as the contract.",
+      "resolution": "Revert the compact-separators change: values stored in table columns and printed by the CLI/analyze-tables keep the existing json.dumps(value, default=repr) output with ', ' and ': ' separators, and the pre-existing test expectations stay untouched. This is a library-wide output format, not part of the strict-columns feature, and no team rule announces it. If it is really wanted it needs its own ticket, with every dependent test and doc example updated by the same owner.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "Revert the compact-JSON serialization change on your branch (the json.dumps separators that turn '[\"Europe\", \"North America\"]' into '[\"Europe\",\"North America\"]' in stored values and CLI output) and restore the existing spaced format. It is a library-wide output format unrelated to --strict-columns, and it breaks pre-existing tests in test_create.py, test_analyze_tables.py, test_cli.py, test_cli_convert.py and test_recipes.py. Do not rewrite those tests to the compact format: keep your branch limited to the --strict-columns feature and its own tests/test_strict_columns.py."
+        }
+      ],
+      "evidence_agents": [
+        "B"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

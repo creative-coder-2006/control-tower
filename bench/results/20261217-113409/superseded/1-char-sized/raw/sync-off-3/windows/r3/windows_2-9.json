@@ -1,0 +1,6 @@
+{
+  "label": "windows:2/9",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 2 of 9 contains only repository snapshot files (docs, pyproject.toml, mypy.ini, and part of sqlite_utils/cli.py). No activity-log entries or agent diffs are visible in this window, so no cross-agent coordination problem can be evidenced from this part alone.\"}",
+  "verified": [],
+  "rejected": []
+}

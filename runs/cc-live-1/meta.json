@@ -1,0 +1,20 @@
+{
+  "run_id": "cc-live-1",
+  "scenario": "claude-code",
+  "title": "Claude Code team on shakeout-repo",
+  "mode": "active",
+  "repo_path": "<project>\\.cache\\shakeout-repo",
+  "base_ref": "ffa22ffd5cf3728f306aac1a785e86837823a6cc",
+  "agents": [
+    "A",
+    "B"
+  ],
+  "worktrees": {
+    "A": "<project>\\.worktrees\\cc-live-1\\A",
+    "B": "<project>\\.worktrees\\cc-live-1\\B"
+  },
+  "tickets": {},
+  "created": 1797523438.0057912,
+  "snapshot_skip": [],
+  "interrupted": "Both Claude Code sessions failed to start: the claude CLI sign-in had expired. Not used for anything; re-run as cc-live-2."
+}

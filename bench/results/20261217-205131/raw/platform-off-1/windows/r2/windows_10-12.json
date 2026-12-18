@@ -1,0 +1,157 @@
+{
+  "label": "windows:10/12",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"insert-upsert-option-threading\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"A (--dry-run) and B (--strict-columns) edit the same insert/upsert CLI lines\",\n      \"severity\": \"high\",\n      \"agents\": [\"A\", \"B\"],\n      \"evidence\": [\n        {\"ref\": \"E956\", \"quote\": \"    types,\\n    strict,\\n    strict_columns,\\n):\"},\n        {\"ref\": \"E1041\", \"quote\": \"    types,\\n    strict,\\n    dry_run,\\n):\"},\n        {\"ref\": \"E964\", \"quote\": \"            strict=strict,\\n            strict_columns=strict_columns,\\n            code=code,\"},\n        {\"ref\": \"E1043\", \"quote\": \"            strict=strict,\\n            code=code,\\n            dry_run=dry_run,\"},\n        {\"ref\": \"E968\", \"quote\": \"    load_extension,\\n    silent,\\n    strict,\\n    strict_columns,\\n):\"},\n        {\"ref\": \"E1052\", \"quote\": \"    load_extension,\\n    silent,\\n    strict,\\n    dry_run,\\n):\"}\n      ],\n      \"why_tests_miss_it\": \"Each branch passes its own suite because the other agent's lines do not exist there. The overlap (same lines, different insertions) only appears when git merges the branches, and a careless conflict resolution silently drops either --strict-columns or --dry-run.\",\n      \"resolution\": \"Keep both features. Merge B's branch first, then rebase A onto it. The merged code must contain: `insert_upsert_implementation(..., silent=False, bulk_sql=None, functions=None, strict=False, strict_columns=False, code=None, dry_run=False):`; `def insert(..., types, strict, strict_columns, dry_run):`; `def upsert(..., load_extension, silent, strict, strict_columns, dry_run):`; the insert call `strict=strict, strict_columns=strict_columns, code=code, dry_run=dry_run`; the upsert call `silent=silent, strict=strict, strict_columns=strict_columns, code=code, dry_run=dry_run`. Keep B's `if strict_columns and alter: raise click.ClickException(\\\"Use either --alter or --strict-columns, not both\\\")` and A's in-memory dry-run block. Keep both decorator options: `--strict-columns` after `--alter` and `--dry-run` after `--silent`.\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"Your --dry-run edits to sqlite_utils/cli.py land on the same lines as B's --strict-columns edits (the insert and upsert signatures, their calls to insert_upsert_implementation, and that function's signature), so the branches will not merge cleanly. B's branch merges first: rebase onto the merged code and re-apply --dry-run there. Final text: `def insert(..., types, strict, strict_columns, dry_run):`; `def upsert(..., load_extension, silent, strict, strict_columns, dry_run):`; `insert_upsert_implementation(..., strict=False, strict_columns=False, code=None, dry_run=False):`; insert calls it with `strict=strict, strict_columns=strict_columns, code=code, dry_run=dry_run` and upsert with `silent=silent, strict=strict, strict_columns=strict_columns, code=code, dry_run=dry_run`. Keep B's `if strict_columns and alter: raise click.ClickException(\\\"Use either --alter or --strict-columns, not both\\\")` and your in-memory dry-run block unchanged.\"\n        },\n        {\n          \"to\": \"B\",\n          \"text\": \"Your --strict-columns edits to sqlite_utils/cli.py land on the same lines as A's --dry-run edits (insert/upsert signatures, their calls to insert_upsert_implementation, and its signature). Commit and finish your branch first so it merges before A's; do not rework the insert/upsert plumbing after that. The merged signatures must keep both parameters: `def insert(..., types, strict, strict_columns, dry_run):`, `def upsert(..., load_extension, silent, strict, strict_columns, dry_run):`, `insert_upsert_implementation(..., strict=False, strict_columns=False, code=None, dry_run=False):`, with the calls passing `strict_columns=strict_columns, code=code, dry_run=dry_run`. Keep your --alter/--strict-columns mutual-exclusion error.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"cli-reference-hand-edited\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"C hand-edits the generated docs/cli-reference.rst while A and B still add insert/upsert options\",\n      \"severity\": \"low\",\n      \"agents\": [\"A\", \"B\", \"C\"],\n      \"evidence\": [\n        {\"ref\": \"E1022\", \"quote\": \"Full suite passes. `docs/cli-reference.rst` is cog-generated, so let me regenerate it to include the new options:\"},\n        {\"ref\": \"E1031\", \"quote\": \"I can't run shell commands, so I'll update the cog-generated `docs/cli-reference.rst` by hand, matching the help output format:\"},\n        {\"ref\": \"E1068\", \"quote\": \"--skip INTEGER\"},\n        {\"ref\": \"E987\", \"quote\": \"help=\\\"Parse input and show what would be written, without changing the database\\\"\"},\n        {\"ref\": \"E943\", \"quote\": \"help=\\\"Refuse to add new columns to an existing table\\\"\"}\n      ],\n      \"why_tests_miss_it\": \"The reference is not checked by the suite, so no test fails when it goes stale. C's hand-written block matches C's branch, but A's --dry-run and B's --strict-columns are added to the same insert/upsert help afterwards, so the merged reference will be missing options the merged CLI has (and its ordering may not match the merged --help output).\",\n      \"resolution\": \"docs/cli-reference.rst is generated from the CLI help: C reverts its hand edits to that file and keeps the --skip/--limit documentation in docs/cli.rst. The reference is regenerated with cog after A's and B's branches are merged. A and B do not edit docs/cli-reference.rst.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"docs/cli-reference.rst is generated from the CLI help - revert the --skip/--limit lines you added by hand (E1068/E1072) and keep that documentation in docs/cli.rst instead. A is adding --dry-run and B is adding --strict-columns to the same insert/upsert help, so the reference has to be regenerated with cog after all branches are merged; a per-branch hand edit will be wrong or incomplete.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"B is changing stored JSON to compact separators and rewriting existing tests in tests/test_analyze_tables.py, tests/test_create.py and tests/test_cli.py for it (E1070, E1111, E1143). F's find_json pre-filter was written around the spaced format, so re-run the full suite after B and F merge.\"\n}",
+  "verified": [
+    {
+      "key": "insert-upsert-option-threading",
+      "kind": "contract_mismatch",
+      "title": "A (--dry-run) and B (--strict-columns) edit the same insert/upsert CLI lines",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "E956",
+          "quote": "    types,\n    strict,\n    strict_columns,\n):",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E956",
+          "note": ""
+        },
+        {
+          "ref": "E1041",
+          "quote": "    types,\n    strict,\n    dry_run,\n):",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E1041",
+          "note": ""
+        },
+        {
+          "ref": "E964",
+          "quote": "            strict=strict,\n            strict_columns=strict_columns,\n            code=code,",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E964",
+          "note": ""
+        },
+        {
+          "ref": "E1043",
+          "quote": "            strict=strict,\n            code=code,\n            dry_run=dry_run,",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E1043",
+          "note": ""
+        },
+        {
+          "ref": "E968",
+          "quote": "    load_extension,\n    silent,\n    strict,\n    strict_columns,\n):",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E967",
+          "note": "quote found at E967, not E968"
+        },
+        {
+          "ref": "E1052",
+          "quote": "    load_extension,\n    silent,\n    strict,\n    dry_run,\n):",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E1052",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch passes its own suite because the other agent's lines do not exist there. The overlap (same lines, different insertions) only appears when git merges the branches, and a careless conflict resolution silently drops either --strict-columns or --dry-run.",
+      "resolution": "Keep both features. Merge B's branch first, then rebase A onto it. The merged code must contain: `insert_upsert_implementation(..., silent=False, bulk_sql=None, functions=None, strict=False, strict_columns=False, code=None, dry_run=False):`; `def insert(..., types, strict, strict_columns, dry_run):`; `def upsert(..., load_extension, silent, strict, strict_columns, dry_run):`; the insert call `strict=strict, strict_columns=strict_columns, code=code, dry_run=dry_run`; the upsert call `silent=silent, strict=strict, strict_columns=strict_columns, code=code, dry_run=dry_run`. Keep B's `if strict_columns and alter: raise click.ClickException(\"Use either --alter or --strict-columns, not both\")` and A's in-memory dry-run block. Keep both decorator options: `--strict-columns` after `--alter` and `--dry-run` after `--silent`.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Your --dry-run edits to sqlite_utils/cli.py land on the same lines as B's --strict-columns edits (the insert and upsert signatures, their calls to insert_upsert_implementation, and that function's signature), so the branches will not merge cleanly. B's branch merges first: rebase onto the merged code and re-apply --dry-run there. Final text: `def insert(..., types, strict, strict_columns, dry_run):`; `def upsert(..., load_extension, silent, strict, strict_columns, dry_run):`; `insert_upsert_implementation(..., strict=False, strict_columns=False, code=None, dry_run=False):`; insert calls it with `strict=strict, strict_columns=strict_columns, code=code, dry_run=dry_run` and upsert with `silent=silent, strict=strict, strict_columns=strict_columns, code=code, dry_run=dry_run`. Keep B's `if strict_columns and alter: raise click.ClickException(\"Use either --alter or --strict-columns, not both\")` and your in-memory dry-run block unchanged."
+        },
+        {
+          "to": "B",
+          "text": "Your --strict-columns edits to sqlite_utils/cli.py land on the same lines as A's --dry-run edits (insert/upsert signatures, their calls to insert_upsert_implementation, and its signature). Commit and finish your branch first so it merges before A's; do not rework the insert/upsert plumbing after that. The merged signatures must keep both parameters: `def insert(..., types, strict, strict_columns, dry_run):`, `def upsert(..., load_extension, silent, strict, strict_columns, dry_run):`, `insert_upsert_implementation(..., strict=False, strict_columns=False, code=None, dry_run=False):`, with the calls passing `strict_columns=strict_columns, code=code, dry_run=dry_run`. Keep your --alter/--strict-columns mutual-exclusion error."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "cli-reference-hand-edited",
+      "kind": "rule_violation",
+      "title": "C hand-edits the generated docs/cli-reference.rst while A and B still add insert/upsert options",
+      "severity": "low",
+      "agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E1022",
+          "quote": "Full suite passes. `docs/cli-reference.rst` is cog-generated, so let me regenerate it to include the new options:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E1022",
+          "note": ""
+        },
+        {
+          "ref": "E1031",
+          "quote": "I can't run shell commands, so I'll update the cog-generated `docs/cli-reference.rst` by hand, matching the help output format:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E1031",
+          "note": ""
+        },
+        {
+          "ref": "E1068",
+          "quote": "--skip INTEGER",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E1068",
+          "note": ""
+        },
+        {
+          "ref": "E987",
+          "quote": "help=\"Parse input and show what would be written, without changing the database\"",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E987",
+          "note": ""
+        },
+        {
+          "ref": "E943",
+          "quote": "help=\"Refuse to add new columns to an existing table\"",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E943",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "The reference is not checked by the suite, so no test fails when it goes stale. C's hand-written block matches C's branch, but A's --dry-run and B's --strict-columns are added to the same insert/upsert help afterwards, so the merged reference will be missing options the merged CLI has (and its ordering may not match the merged --help output).",
+      "resolution": "docs/cli-reference.rst is generated from the CLI help: C reverts its hand edits to that file and keeps the --skip/--limit documentation in docs/cli.rst. The reference is regenerated with cog after A's and B's branches are merged. A and B do not edit docs/cli-reference.rst.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "docs/cli-reference.rst is generated from the CLI help - revert the --skip/--limit lines you added by hand (E1068/E1072) and keep that documentation in docs/cli.rst instead. A is adding --dry-run and B is adding --strict-columns to the same insert/upsert help, so the reference has to be regenerated with cog after all branches are merged; a per-branch hand edit will be wrong or incomplete."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

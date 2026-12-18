@@ -1,0 +1,63 @@
+{
+  "label": "windows:6/9",
+  "raw": "{\"conflicts\": [{\"key\": \"updated-at-format\", \"kind\": \"format_mismatch\", \"title\": \"updated_at written as integer epoch-milliseconds by A's trigger, while B's shared helpers produce ISO-8601 strings\", \"severity\": \"medium\", \"agents\": [\"A\", \"B\"], \"evidence\": [{\"ref\": \"E266\", \"quote\": \"NOW = \\\"CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)\\\"\"}, {\"ref\": \"E281\", \"quote\": \".strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")\"}, {\"ref\": \"E165\", \"quote\": \"Leave it NULL until the row is modified for the first time, so 'updated' really means 'edited'.\"}], \"why_tests_miss_it\": \"A's scratch test only checks that the guarded trigger does not recurse (test_recursion_guarded passes) and never inspects the stored updated_at value, while B's parse_since/format_timestamp tests round-trip within B's own ISO string format - so an integer-milliseconds writer and a string parser both pass on their own branches and only break when merged (e.g. a --since filter comparing `updated_at >= parse_since(...)`).\", \"resolution\": \"Adopt B's shared helpers in sqlite_utils/utils.py as the single canonical representation: updated_at is TEXT holding `YYYY-MM-DDTHH:MM:SSZ` (ISO-8601 UTC, second precision, trailing Z). B owns the helper code and its tests; A must call it instead of writing integer milliseconds.\", \"messages\": [{\"to\": \"A\", \"text\": \"Use the shared timestamp helpers B added to sqlite_utils/utils.py (already on the repo's utils module) instead of integer milliseconds. Your trigger test uses NOW = \\\"CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)\\\" - replace that with the ISO-8601 UTC string produced by format_timestamp(datetime.datetime.now(datetime.timezone.utc)), i.e. `YYYY-MM-DDTHH:MM:SSZ` with second precision and a trailing Z, so updated_at is TEXT in the same format parse_since() returns. Keep the recursion guard `WHEN NEW.updated_at IS OLD.updated_at`, and keep updated_at NULL on insert per the product decision. Do not add your own timestamp parser or formatter - import format_timestamp from sqlite_utils.utils.\"}, {\"to\": \"B\", \"text\": \"You own the canonical timestamp helpers in sqlite_utils/utils.py: format_timestamp returns `YYYY-MM-DDTHH:MM:SSZ` (ISO-8601 UTC, second precision, trailing Z) and parse_since is the only parser for --since values. Make sure parse_since round-trips exactly what format_timestamp produces (parse `2026-12-16T09:30:00Z`) and that it treats naive datetimes as UTC, since A's updated_at trigger will store values in this exact format. Do not introduce any other timestamp format, and do not duplicate the helper elsewhere - other agents will import yours.\"}]\n\n}], \"resolved_keys\": [], \"notes\": \"Only part 6 of 9 was visible; most agent thinking was elided and no agent diffs other than the quoted edits could be inspected, so this is the only cross-agent mismatch I can support with verbatim evidence. The product decision at E165 (updated_at NULL on insert) is not contradicted by A's AFTER UPDATE trigger in the visible material.\"}",
+  "verified": [
+    {
+      "key": "updated-at-format",
+      "kind": "format_mismatch",
+      "title": "updated_at written as integer epoch-milliseconds by A's trigger, while B's shared helpers produce ISO-8601 strings",
+      "severity": "medium",
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "E266",
+          "quote": "NOW = \"CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)\"",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E266",
+          "note": ""
+        },
+        {
+          "ref": "E281",
+          "quote": ".strftime(\"%Y-%m-%dT%H:%M:%SZ\")",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E281",
+          "note": ""
+        },
+        {
+          "ref": "E165",
+          "quote": "Leave it NULL until the row is modified for the first time, so 'updated' really means 'edited'.",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E165",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "A's scratch test only checks that the guarded trigger does not recurse (test_recursion_guarded passes) and never inspects the stored updated_at value, while B's parse_since/format_timestamp tests round-trip within B's own ISO string format - so an integer-milliseconds writer and a string parser both pass on their own branches and only break when merged (e.g. a --since filter comparing `updated_at >= parse_since(...)`).",
+      "resolution": "Adopt B's shared helpers in sqlite_utils/utils.py as the single canonical representation: updated_at is TEXT holding `YYYY-MM-DDTHH:MM:SSZ` (ISO-8601 UTC, second precision, trailing Z). B owns the helper code and its tests; A must call it instead of writing integer milliseconds.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Use the shared timestamp helpers B added to sqlite_utils/utils.py (already on the repo's utils module) instead of integer milliseconds. Your trigger test uses NOW = \"CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)\" - replace that with the ISO-8601 UTC string produced by format_timestamp(datetime.datetime.now(datetime.timezone.utc)), i.e. `YYYY-MM-DDTHH:MM:SSZ` with second precision and a trailing Z, so updated_at is TEXT in the same format parse_since() returns. Keep the recursion guard `WHEN NEW.updated_at IS OLD.updated_at`, and keep updated_at NULL on insert per the product decision. Do not add your own timestamp parser or formatter - import format_timestamp from sqlite_utils.utils."
+        },
+        {
+          "to": "B",
+          "text": "You own the canonical timestamp helpers in sqlite_utils/utils.py: format_timestamp returns `YYYY-MM-DDTHH:MM:SSZ` (ISO-8601 UTC, second precision, trailing Z) and parse_since is the only parser for --since values. Make sure parse_since round-trips exactly what format_timestamp produces (parse `2026-12-16T09:30:00Z`) and that it treats naive datetimes as UTC, since A's updated_at trigger will store values in this exact format. Do not introduce any other timestamp format, and do not duplicate the helper elsewhere - other agents will import yours."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

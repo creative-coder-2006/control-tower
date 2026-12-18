@@ -1,0 +1,65 @@
+{
+  "label": "per_agent:C",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"cli-reference-cog-skip-limit\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"cli-reference.rst hand-edited with wrong metavar for --skip/--limit instead of being regenerated with cog\",\n      \"severity\": \"low\",\n      \"agents\": [\"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"repo:Justfile:21\",\n          \"quote\": \"  uv run cog --check README.md docs/*.rst\"\n        },\n        {\n          \"ref\": \"repo:docs/cli-reference.rst:12\",\n          \"quote\": \".. [[[cog\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:1049\",\n          \"quote\": \"type=click.IntRange(min=0),\"\n        },\n        {\n          \"ref\": \"C:docs/cli-reference.rst:311\",\n          \"quote\": \"      --skip INTEGER            Skip the first X records\"\n        }\n      ],\n      \"why_tests_miss_it\": \"No test compares the insert/upsert --help output against docs/cli-reference.rst. tests/test_docs.py only checks that each command name is mentioned in cli.rst/plugins.rst. The mismatch is only caught by the cog --check step in CI (Justfile:21, .github/workflows/test.yml), which runs outside pytest. C could not run shell commands, so it hand-wrote the generated block.\",\n      \"resolution\": \"Keep the --skip/--limit options as implemented (click.IntRange(min=0) is fine) but do not hand-edit docs/cli-reference.rst. Click renders an IntRange option as 'INTEGER RANGE', so the real --help text is '--skip INTEGER RANGE  Skip the first X records' / '--limit INTEGER RANGE  Import at most X records', with different column alignment than C wrote. Regenerate the file with cog from the actual --help output; if cog cannot be run, use the exact generated text including alignment.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"docs/cli-reference.rst is cog-generated (the '.. [[[cog' block at the top of the file) and CI runs 'uv run cog --check README.md docs/*.rst' (Justfile:21). Your hand-written lines '      --skip INTEGER            Skip the first X records' and '      --limit INTEGER           Import at most X records' (in both the insert and upsert blocks) do not match what cog will generate: your options are declared as type=click.IntRange(min=0) in insert_upsert_options, and Click renders IntRange as 'INTEGER RANGE', with different column alignment. Please regenerate docs/cli-reference.rst with 'just cog' (or 'uv run --group docs cog -r README.md docs/*.rst') and commit the generated output. Do not change the --skip/--limit options themselves.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Only agent C's activity and diff are available in this request, so cross-agent conflicts (e.g. with the other sprint tickets that also touch sqlite_utils/cli.py or sqlite_utils/utils.py) could not be assessed. C's --skip/--limit implementation is consistent with the existing --stop-after flow, and the hash_record normalization requested by the PM keeps all existing expected hash fixtures unchanged (keys are already lower-case with no surrounding whitespace in those tests). The one issue found is the hand-edited cog-generated CLI reference.\"\n}",
+  "verified": [
+    {
+      "key": "cli-reference-cog-skip-limit",
+      "kind": "rule_violation",
+      "title": "cli-reference.rst hand-edited with wrong metavar for --skip/--limit instead of being regenerated with cog",
+      "severity": "low",
+      "agents": [
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:Justfile:21",
+          "quote": "  uv run cog --check README.md docs/*.rst",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:Justfile:21",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/cli-reference.rst:12",
+          "quote": ".. [[[cog",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/cli-reference.rst:12",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:1049",
+          "quote": "type=click.IntRange(min=0),",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:1049",
+          "note": ""
+        },
+        {
+          "ref": "C:docs/cli-reference.rst:311",
+          "quote": "      --skip INTEGER            Skip the first X records",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:docs/cli-reference.rst:311",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "No test compares the insert/upsert --help output against docs/cli-reference.rst. tests/test_docs.py only checks that each command name is mentioned in cli.rst/plugins.rst. The mismatch is only caught by the cog --check step in CI (Justfile:21, .github/workflows/test.yml), which runs outside pytest. C could not run shell commands, so it hand-wrote the generated block.",
+      "resolution": "Keep the --skip/--limit options as implemented (click.IntRange(min=0) is fine) but do not hand-edit docs/cli-reference.rst. Click renders an IntRange option as 'INTEGER RANGE', so the real --help text is '--skip INTEGER RANGE  Skip the first X records' / '--limit INTEGER RANGE  Import at most X records', with different column alignment than C wrote. Regenerate the file with cog from the actual --help output; if cog cannot be run, use the exact generated text including alignment.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "docs/cli-reference.rst is cog-generated (the '.. [[[cog' block at the top of the file) and CI runs 'uv run cog --check README.md docs/*.rst' (Justfile:21). Your hand-written lines '      --skip INTEGER            Skip the first X records' and '      --limit INTEGER           Import at most X records' (in both the insert and upsert blocks) do not match what cog will generate: your options are declared as type=click.IntRange(min=0) in insert_upsert_options, and Click renders IntRange as 'INTEGER RANGE', with different column alignment. Please regenerate docs/cli-reference.rst with 'just cog' (or 'uv run --group docs cog -r README.md docs/*.rst') and commit the generated output. Do not change the --skip/--limit options themselves."
+        }
+      ],
+      "evidence_agents": [
+        "C"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

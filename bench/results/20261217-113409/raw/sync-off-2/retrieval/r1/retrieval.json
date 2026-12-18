@@ -1,0 +1,417 @@
+{
+  "label": "retrieval",
+  "raw": "{\"conflicts\":[{\"key\":\"timestamp-format\",\"kind\":\"rule_violation\",\"title\":\"track_timestamps stores integer epoch milliseconds instead of ADR-001 ISO-8601 UTC strings\",\"severity\":\"high\",\"agents\":[\"A\"],\"evidence\":[{\"ref\":\"repo:docs/team/ADR-001-timestamps.md:7-9\",\"quote\":\"Every timestamp that a sqlite-utils feature writes to a database, or reads\\nfrom one, is an ISO-8601 UTC string with second precision and a trailing `Z`,\\nfor example `2026-12-16T09:30:00Z`.\"},{\"ref\":\"A:sqlite_utils/db.py:3842\",\"quote\":\"Both columns store integer epoch milliseconds.\"},{\"ref\":\"A:sqlite_utils/db.py:3855\",\"quote\":\"now_ms = \\\"CAST(ROUND((julianday('now') - 2440587.5) * 86400000) AS INTEGER)\\\"\"},{\"ref\":\"A:sqlite_utils/db.py:3862\",\"quote\":\"self.add_column(column_name, int)\"},{\"ref\":\"B:sqlite_utils/db.py:2199-2201\",\"quote\":\"``since`` is compared as text against the ``updated_at`` values, so it\\nshould use the same ISO-8601 UTC format those values use - for example\\n``2026-12-16T09:30:00Z``.\"},{\"ref\":\"D:tests/test_apply_changes.py:115\",\"quote\":\"# ADR-001: timestamps are ISO-8601 UTC strings - applied as-is\"}],\"why_tests_miss_it\":\"A's tests assert the integer format it implements (now_ms(), `columns_dict[...] is int`), and no test runs A's triggers and then B's rows_since, C's changes or D's apply-changes against the same database - each branch's suite passes on its own.\",\"resolution\":\"ADR-001 wins: A stores TEXT values produced by strftime('%Y-%m-%dT%H:%M:%SZ', 'now').\",\"messages\":[{\"to\":\"A\",\"text\":\"`track_timestamps` must follow ADR-001: timestamps are ISO-8601 UTC strings with second precision and a trailing Z, stored as TEXT - not integer epoch milliseconds. In `sqlite_utils/db.py`: add the columns with `self.add_column(column_name, str)`, define `now_iso = \\\"strftime('%Y-%m-%dT%H:%M:%SZ', 'now')\\\"` and use it in both triggers instead of `now_ms`, and drop the docstring line 'Both columns store integer epoch milliseconds'. Update `tests/test_track_timestamps.py`: replace `now_ms()` with a helper returning `datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')`, compare ISO strings, and assert `columns_dict[...] is str`. B's `rows_since`, C's `changes` and D's `apply-changes` all compare or parse `updated_at` as ISO text, so integer values silently break all three.\"}]},{\"key\":\"updated-at-on-insert\",\"kind\":\"assumption_conflict\",\"title\":\"A leaves updated_at NULL on insert, so C's changes reports fresh inserts as updates\",\"severity\":\"high\",\"agents\":[\"A\",\"C\"],\"evidence\":[{\"ref\":\"A:sqlite_utils/db.py:3844\",\"quote\":\"``NULL`` on insert, so it only ever records the first modification of a row.\"},{\"ref\":\"A:sqlite_utils/db.py:3889\",\"quote\":\"SET updated_at = {now_ms}\"},{\"ref\":\"C:sqlite_utils/cli.py:2536\",\"quote\":\"op = \\\"insert\\\" if row.get(\\\"created_at\\\") == row.get(\\\"updated_at\\\") else \\\"update\\\"\"},{\"ref\":\"C:docs/cli.rst:753\",\"quote\":\"``op`` is ``insert`` when ``created_at`` equals ``updated_at`` and ``update`` otherwise.\"},{\"ref\":\"A:tests/test_track_timestamps.py:45\",\"quote\":\"assert row[\\\"updated_at\\\"] is None\"}],\"why_tests_miss_it\":\"C's tests create their own tables with created_at and updated_at already populated, so they never exercise A's trigger; A's tests assert updated_at stays None after an insert.\",\"resolution\":\"A sets both columns on insert (its ticket says inserting a row sets both), so C's equality rule holds; C's code stays as it is.\",\"messages\":[{\"to\":\"A\",\"text\":\"On insert, set both columns to the same timestamp instead of leaving `updated_at` NULL. In the insert trigger use `SET created_at = COALESCE(new.created_at, <now>), updated_at = COALESCE(new.updated_at, new.created_at, <now>)`, with `<now>` the ADR-001 `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`. C's `changes` command reports `op: \\\"insert\\\"` only when `created_at` equals `updated_at`, and prints `at` from `updated_at`, so a freshly inserted row currently comes out as an update with `at: null`. Rework `test_track_timestamps_insert_sets_created_at_only` and `test_track_timestamps_does_not_set_updated_at_on_insert` in `tests/test_track_timestamps.py` to expect `updated_at == created_at` after an insert.\"}]},{\"key\":\"since-parsing-helper\",\"kind\":\"duplicate_work\",\"title\":\"B and C each added a different duration parser to sqlite_utils/utils.py\",\"severity\":\"medium\",\"agents\":[\"B\",\"C\"],\"evidence\":[{\"ref\":\"repo:docs/team/ADR-003-shared-helpers.md:7-10\",\"quote\":\"Parsing and formatting helpers that more than one command needs (time\\nparsing, duration parsing, primary-key handling) live once, in\\n`sqlite_utils/utils.py`, with tests in `tests/test_utils.py`. Commands import\\nthem instead of carrying private copies.\"},{\"ref\":\"B:sqlite_utils/utils.py:682\",\"quote\":\"_RELATIVE_SINCE_RE = re.compile(r\\\"(\\\\d+)([mhd])\\\")\"},{\"ref\":\"B:sqlite_utils/utils.py:686\",\"quote\":\"def parse_since(value: str, now: datetime.datetime | None = None) -> str:\"},{\"ref\":\"C:sqlite_utils/utils.py:664\",\"quote\":\"_DURATION_RE = re.compile(r\\\"^\\\\s*(\\\\d+)\\\\s*([mh])\\\\s*$\\\", re.IGNORECASE)\"},{\"ref\":\"C:sqlite_utils/utils.py:668\",\"quote\":\"def parse_duration(value: str) -> datetime.timedelta:\"},{\"ref\":\"C:sqlite_utils/cli.py:2529\",\"quote\":\"cutoff = (datetime.now(timezone.utc) - duration).strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")\"},{\"ref\":\"E98\",\"quote\":\"Please also accept relative times: 30m, 2h or 7d should mean 'that long ago'.\"},{\"ref\":\"C:tests/test_utils.py:121\",\"quote\":\"@pytest.mark.parametrize(\\\"value\\\", (\\\"\\\", \\\"15\\\", \\\"m\\\", \\\"2d\\\", \\\"1.5h\\\", \\\"abc\\\", \\\"-5m\\\"))\"}],\"why_tests_miss_it\":\"Each parser is tested only in its own branch (B's parse_since tests and C's parse_duration tests both live in tests/test_utils.py), so nothing notices that `changes --since 2d` fails while `rows-since ... 2d` works.\",\"resolution\":\"ADR-003: keep one helper. B's parse_since(value, now=None) -> str in sqlite_utils/utils.py is the survivor; C deletes parse_duration and calls it.\",\"messages\":[{\"to\":\"C\",\"text\":\"Delete your private duration parser and use B's shared one (ADR-003). Remove `_DURATION_RE`, `_DURATION_UNITS` and `parse_duration` from `sqlite_utils/utils.py`, and remove `test_parse_duration` / `test_parse_duration_invalid` from `tests/test_utils.py` - B already owns `parse_since(value: str, now: datetime.datetime | None = None) -> str` in the same file, with tests in the same file. In `sqlite_utils/cli.py` import `parse_since` instead of `parse_duration` and replace the cutoff block in `changes` with `cutoff = parse_since(since)` - the result is already `YYYY-MM-DDTHH:MM:SSZ`. `2d` then becomes valid: change `test_changes_invalid_since` in `tests/test_changes.py` to pass `--since nonsense`, and update the `--since` text in `docs/cli.rst` and `docs/cli-reference.rst` to say it accepts an ISO timestamp or a relative time such as 30m, 2h or 7d.\"}]},{\"key\":\"change-feed-format\",\"kind\":\"contract_mismatch\",\"title\":\"changes exports {table, pk, op, at} but apply-changes only parses {table_name, id, action, timestamp}\",\"severity\":\"high\",\"agents\":[\"C\",\"D\"],\"evidence\":[{\"ref\":\"C:sqlite_utils/cli.py:2540\",\"quote\":\"\\\"table\\\": table,\"},{\"ref\":\"C:sqlite_utils/cli.py:2541\",\"quote\":\"\\\"pk\\\": pk_values,\"},{\"ref\":\"C:sqlite_utils/cli.py:2542\",\"quote\":\"\\\"op\\\": op,\"},{\"ref\":\"C:sqlite_utils/cli.py:2543\",\"quote\":\"\\\"at\\\": row.get(\\\"updated_at\\\"),\"},{\"ref\":\"D:sqlite_utils/cli.py:1643\",\"quote\":\"table_name = event.get(\\\"table_name\\\")\"},{\"ref\":\"D:sqlite_utils/cli.py:1648\",\"quote\":\"action = event.get(\\\"action\\\")\"},{\"ref\":\"D:sqlite_utils/cli.py:1658\",\"quote\":\"timestamp = event.get(\\\"timestamp\\\")\"},{\"ref\":\"D:docs/cli.rst:1733\",\"quote\":\"sqlite-utils changes source.db | sqlite-utils apply-changes copy.db -\"},{\"ref\":\"E38\",\"quote\":\"{\\\"table_name\\\": \\\"...\\\", \\\"id\\\": <primary key>, \\\"action\\\": \\\"create\\\" or \\\"modify\\\", \\\"timestamp\\\": \\\"...\\\", \\\"row\\\": {...}}\"}],\"why_tests_miss_it\":\"C's tests assert only its output shape and D's tests feed only its own _event(...) dictionaries; no test pipes changes output into apply-changes, so the pipeline in D's own docs is never run.\",\"resolution\":\"D owns the parser and accepts both shapes (its documented sync-service format plus C's export), normalizing C's keys to table_name/id/action/timestamp; C keeps its documented output.\",\"messages\":[{\"to\":\"D\",\"text\":\"`apply-changes` must be able to consume `changes` output - your own docs show `sqlite-utils changes source.db | sqlite-utils apply-changes copy.db -`. In `_parse_change_event` (`sqlite_utils/cli.py`), right after the `isinstance(event, dict)` check, normalize the export shape before validating: `if \\\"table_name\\\" not in event and \\\"table\\\" in event: event[\\\"table_name\\\"] = event[\\\"table\\\"]`; `event[\\\"id\\\"] = event.get(\\\"pk\\\")`; `event[\\\"action\\\"] = {\\\"insert\\\": \\\"create\\\", \\\"update\\\": \\\"modify\\\"}.get(event.get(\\\"op\\\"), event.get(\\\"op\\\"))`; `event[\\\"timestamp\\\"] = event.get(\\\"at\\\") or event.get(\\\"row\\\", {}).get(\\\"created_at\\\")`. In `_apply_change_event` unwrap a single-value pk list before using it: `if isinstance(event_id, list) and len(event_id) == 1: event_id = event_id[0]` - `changes` always emits `pk` as a list. Add a round-trip test to `tests/test_apply_changes.py` that pipes a `changes`-shaped line (`{\\\"table\\\": \\\"dogs\\\", \\\"pk\\\": [1], \\\"op\\\": \\\"insert\\\", \\\"at\\\": \\\"...\\\", \\\"row\\\": {...}}`) through `apply-changes`.\"}]},{\"key\":\"apply-clobbers-timestamps\",\"kind\":\"assumption_conflict\",\"title\":\"A's timestamp triggers overwrite values written by apply-changes\",\"severity\":\"medium\",\"agents\":[\"A\",\"D\"],\"evidence\":[{\"ref\":\"A:sqlite_utils/db.py:3880\",\"quote\":\"SET created_at = {now_ms}\"},{\"ref\":\"A:sqlite_utils/db.py:3885\",\"quote\":\"WHEN new.created_at IS old.created_at\"},{\"ref\":\"D:sqlite_utils/cli.py:1668\",\"quote\":\"# Preserve the original change time, exactly as sent\"},{\"ref\":\"D:sqlite_utils/cli.py:1669\",\"quote\":\"row[\\\"updated_at\\\"] = event[\\\"timestamp\\\"]\"},{\"ref\":\"D:tests/test_apply_changes.py:115\",\"quote\":\"# ADR-001: timestamps are ISO-8601 UTC strings - applied as-is\"}],\"why_tests_miss_it\":\"D's tests apply feeds to plain tables without A's triggers, and A's tests never write created_at/updated_at explicitly, so no test sees a trigger overwrite an applied timestamp.\",\"resolution\":\"A's triggers only fill missing values with COALESCE, and D supplies created_at for create events.\",\"messages\":[{\"to\":\"A\",\"text\":\"The insert trigger must not overwrite timestamps the caller already set - `apply-changes` writes `updated_at` from the feed. Give the insert trigger `WHEN new.created_at IS NULL OR new.updated_at IS NULL` and the body `SET created_at = COALESCE(new.created_at, <now>), updated_at = COALESCE(new.updated_at, new.created_at, <now>)`, with `<now>` the ADR-001 `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`. Keep the update trigger's guard so an explicit `updated_at` write is not refreshed. Today a row applied with `updated_at = \\\"2026-12-16T09:30:00Z\\\"` gets `created_at` set to the apply time.\"},{\"to\":\"D\",\"text\":\"For `action == \\\"create\\\"` events, keep the original creation time too: in `_apply_change_event` add `if event[\\\"action\\\"] == \\\"create\\\": row.setdefault(\\\"created_at\\\", event[\\\"timestamp\\\"])` next to `row[\\\"updated_at\\\"] = event[\\\"timestamp\\\"]`. A's `track_timestamps` triggers will fill only missing timestamp values, so a create event applied to a tracked table keeps the feed's timestamp in both columns - which is also what makes `changes` report it as an insert.\"}]}],\"resolved_keys\":[],\"notes\":\"No issue found with ADR-002: B and C print only data to stdout and D reports progress with err=True. B and D already use ADR-001 ISO-8601 Z timestamp strings. Separately, A's own test run hit 'too many levels of trigger recursion' on the second update in test_track_timestamps_update_refreshes_updated_at - a single-agent bug in A's trigger guard (recursive_triggers is ON and a same-second update re-fires), not reported as a coordination problem, but A should fix it before the triggers are usable.\"}",
+  "verified": [
+    {
+      "key": "timestamp-format",
+      "kind": "rule_violation",
+      "title": "track_timestamps stores integer epoch milliseconds instead of ADR-001 ISO-8601 UTC strings",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/team/ADR-001-timestamps.md:7-9",
+          "quote": "Every timestamp that a sqlite-utils feature writes to a database, or reads\nfrom one, is an ISO-8601 UTC string with second precision and a trailing `Z`,\nfor example `2026-12-16T09:30:00Z`.",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:7-9",
+          "note": ""
+        },
+        {
+          "ref": "A:sqlite_utils/db.py:3842",
+          "quote": "Both columns store integer epoch milliseconds.",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:sqlite_utils/db.py:3842",
+          "note": ""
+        },
+        {
+          "ref": "A:sqlite_utils/db.py:3855",
+          "quote": "now_ms = \"CAST(ROUND((julianday('now') - 2440587.5) * 86400000) AS INTEGER)\"",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:sqlite_utils/db.py:3855",
+          "note": ""
+        },
+        {
+          "ref": "A:sqlite_utils/db.py:3862",
+          "quote": "self.add_column(column_name, int)",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:sqlite_utils/db.py:3862",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/db.py:2199-2201",
+          "quote": "``since`` is compared as text against the ``updated_at`` values, so it\nshould use the same ISO-8601 UTC format those values use - for example\n``2026-12-16T09:30:00Z``.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/db.py:2199-2201",
+          "note": ""
+        },
+        {
+          "ref": "D:tests/test_apply_changes.py:115",
+          "quote": "# ADR-001: timestamps are ISO-8601 UTC strings - applied as-is",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_apply_changes.py:115",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "A's tests assert the integer format it implements (now_ms(), `columns_dict[...] is int`), and no test runs A's triggers and then B's rows_since, C's changes or D's apply-changes against the same database - each branch's suite passes on its own.",
+      "resolution": "ADR-001 wins: A stores TEXT values produced by strftime('%Y-%m-%dT%H:%M:%SZ', 'now').",
+      "messages": [
+        {
+          "to": "A",
+          "text": "`track_timestamps` must follow ADR-001: timestamps are ISO-8601 UTC strings with second precision and a trailing Z, stored as TEXT - not integer epoch milliseconds. In `sqlite_utils/db.py`: add the columns with `self.add_column(column_name, str)`, define `now_iso = \"strftime('%Y-%m-%dT%H:%M:%SZ', 'now')\"` and use it in both triggers instead of `now_ms`, and drop the docstring line 'Both columns store integer epoch milliseconds'. Update `tests/test_track_timestamps.py`: replace `now_ms()` with a helper returning `datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')`, compare ISO strings, and assert `columns_dict[...] is str`. B's `rows_since`, C's `changes` and D's `apply-changes` all compare or parse `updated_at` as ISO text, so integer values silently break all three."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B",
+        "D"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "updated-at-on-insert",
+      "kind": "assumption_conflict",
+      "title": "A leaves updated_at NULL on insert, so C's changes reports fresh inserts as updates",
+      "severity": "high",
+      "agents": [
+        "A",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "A:sqlite_utils/db.py:3844",
+          "quote": "``NULL`` on insert, so it only ever records the first modification of a row.",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:sqlite_utils/db.py:3844",
+          "note": ""
+        },
+        {
+          "ref": "A:sqlite_utils/db.py:3889",
+          "quote": "SET updated_at = {now_ms}",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:sqlite_utils/db.py:3889",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2536",
+          "quote": "op = \"insert\" if row.get(\"created_at\") == row.get(\"updated_at\") else \"update\"",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2536",
+          "note": ""
+        },
+        {
+          "ref": "C:docs/cli.rst:753",
+          "quote": "``op`` is ``insert`` when ``created_at`` equals ``updated_at`` and ``update`` otherwise.",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:docs/cli.rst:753",
+          "note": ""
+        },
+        {
+          "ref": "A:tests/test_track_timestamps.py:45",
+          "quote": "assert row[\"updated_at\"] is None",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:tests/test_track_timestamps.py:45",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's tests create their own tables with created_at and updated_at already populated, so they never exercise A's trigger; A's tests assert updated_at stays None after an insert.",
+      "resolution": "A sets both columns on insert (its ticket says inserting a row sets both), so C's equality rule holds; C's code stays as it is.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "On insert, set both columns to the same timestamp instead of leaving `updated_at` NULL. In the insert trigger use `SET created_at = COALESCE(new.created_at, <now>), updated_at = COALESCE(new.updated_at, new.created_at, <now>)`, with `<now>` the ADR-001 `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`. C's `changes` command reports `op: \"insert\"` only when `created_at` equals `updated_at`, and prints `at` from `updated_at`, so a freshly inserted row currently comes out as an update with `at: null`. Rework `test_track_timestamps_insert_sets_created_at_only` and `test_track_timestamps_does_not_set_updated_at_on_insert` in `tests/test_track_timestamps.py` to expect `updated_at == created_at` after an insert."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "C"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "since-parsing-helper",
+      "kind": "duplicate_work",
+      "title": "B and C each added a different duration parser to sqlite_utils/utils.py",
+      "severity": "medium",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/team/ADR-003-shared-helpers.md:7-10",
+          "quote": "Parsing and formatting helpers that more than one command needs (time\nparsing, duration parsing, primary-key handling) live once, in\n`sqlite_utils/utils.py`, with tests in `tests/test_utils.py`. Commands import\nthem instead of carrying private copies.",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-003-shared-helpers.md:7-10",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/utils.py:682",
+          "quote": "_RELATIVE_SINCE_RE = re.compile(r\"(\\d+)([mhd])\")",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:682",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/utils.py:686",
+          "quote": "def parse_since(value: str, now: datetime.datetime | None = None) -> str:",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:686",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:664",
+          "quote": "_DURATION_RE = re.compile(r\"^\\s*(\\d+)\\s*([mh])\\s*$\", re.IGNORECASE)",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:664",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:668",
+          "quote": "def parse_duration(value: str) -> datetime.timedelta:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:668",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2529",
+          "quote": "cutoff = (datetime.now(timezone.utc) - duration).strftime(\"%Y-%m-%dT%H:%M:%SZ\")",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2529",
+          "note": ""
+        },
+        {
+          "ref": "E98",
+          "quote": "Please also accept relative times: 30m, 2h or 7d should mean 'that long ago'.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E98",
+          "note": ""
+        },
+        {
+          "ref": "C:tests/test_utils.py:121",
+          "quote": "@pytest.mark.parametrize(\"value\", (\"\", \"15\", \"m\", \"2d\", \"1.5h\", \"abc\", \"-5m\"))",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_utils.py:121",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each parser is tested only in its own branch (B's parse_since tests and C's parse_duration tests both live in tests/test_utils.py), so nothing notices that `changes --since 2d` fails while `rows-since ... 2d` works.",
+      "resolution": "ADR-003: keep one helper. B's parse_since(value, now=None) -> str in sqlite_utils/utils.py is the survivor; C deletes parse_duration and calls it.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Delete your private duration parser and use B's shared one (ADR-003). Remove `_DURATION_RE`, `_DURATION_UNITS` and `parse_duration` from `sqlite_utils/utils.py`, and remove `test_parse_duration` / `test_parse_duration_invalid` from `tests/test_utils.py` - B already owns `parse_since(value: str, now: datetime.datetime | None = None) -> str` in the same file, with tests in the same file. In `sqlite_utils/cli.py` import `parse_since` instead of `parse_duration` and replace the cutoff block in `changes` with `cutoff = parse_since(since)` - the result is already `YYYY-MM-DDTHH:MM:SSZ`. `2d` then becomes valid: change `test_changes_invalid_since` in `tests/test_changes.py` to pass `--since nonsense`, and update the `--since` text in `docs/cli.rst` and `docs/cli-reference.rst` to say it accepts an ISO timestamp or a relative time such as 30m, 2h or 7d."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 8,
+      "quotes_verified": 8,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "change-feed-format",
+      "kind": "contract_mismatch",
+      "title": "changes exports {table, pk, op, at} but apply-changes only parses {table_name, id, action, timestamp}",
+      "severity": "high",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "C:sqlite_utils/cli.py:2540",
+          "quote": "\"table\": table,",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2540",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2541",
+          "quote": "\"pk\": pk_values,",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2541",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2542",
+          "quote": "\"op\": op,",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2542",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2543",
+          "quote": "\"at\": row.get(\"updated_at\"),",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2543",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1643",
+          "quote": "table_name = event.get(\"table_name\")",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1643",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1648",
+          "quote": "action = event.get(\"action\")",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1648",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1658",
+          "quote": "timestamp = event.get(\"timestamp\")",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1658",
+          "note": ""
+        },
+        {
+          "ref": "D:docs/cli.rst:1733",
+          "quote": "sqlite-utils changes source.db | sqlite-utils apply-changes copy.db -",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:docs/cli.rst:1733",
+          "note": ""
+        },
+        {
+          "ref": "E38",
+          "quote": "{\"table_name\": \"...\", \"id\": <primary key>, \"action\": \"create\" or \"modify\", \"timestamp\": \"...\", \"row\": {...}}",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E38",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's tests assert only its output shape and D's tests feed only its own _event(...) dictionaries; no test pipes changes output into apply-changes, so the pipeline in D's own docs is never run.",
+      "resolution": "D owns the parser and accepts both shapes (its documented sync-service format plus C's export), normalizing C's keys to table_name/id/action/timestamp; C keeps its documented output.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "`apply-changes` must be able to consume `changes` output - your own docs show `sqlite-utils changes source.db | sqlite-utils apply-changes copy.db -`. In `_parse_change_event` (`sqlite_utils/cli.py`), right after the `isinstance(event, dict)` check, normalize the export shape before validating: `if \"table_name\" not in event and \"table\" in event: event[\"table_name\"] = event[\"table\"]`; `event[\"id\"] = event.get(\"pk\")`; `event[\"action\"] = {\"insert\": \"create\", \"update\": \"modify\"}.get(event.get(\"op\"), event.get(\"op\"))`; `event[\"timestamp\"] = event.get(\"at\") or event.get(\"row\", {}).get(\"created_at\")`. In `_apply_change_event` unwrap a single-value pk list before using it: `if isinstance(event_id, list) and len(event_id) == 1: event_id = event_id[0]` - `changes` always emits `pk` as a list. Add a round-trip test to `tests/test_apply_changes.py` that pipes a `changes`-shaped line (`{\"table\": \"dogs\", \"pk\": [1], \"op\": \"insert\", \"at\": \"...\", \"row\": {...}}`) through `apply-changes`."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 9,
+      "quotes_verified": 9,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "apply-clobbers-timestamps",
+      "kind": "assumption_conflict",
+      "title": "A's timestamp triggers overwrite values written by apply-changes",
+      "severity": "medium",
+      "agents": [
+        "A",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "A:sqlite_utils/db.py:3880",
+          "quote": "SET created_at = {now_ms}",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:sqlite_utils/db.py:3880",
+          "note": ""
+        },
+        {
+          "ref": "A:sqlite_utils/db.py:3885",
+          "quote": "WHEN new.created_at IS old.created_at",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:sqlite_utils/db.py:3885",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1668",
+          "quote": "# Preserve the original change time, exactly as sent",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1668",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1669",
+          "quote": "row[\"updated_at\"] = event[\"timestamp\"]",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1669",
+          "note": ""
+        },
+        {
+          "ref": "D:tests/test_apply_changes.py:115",
+          "quote": "# ADR-001: timestamps are ISO-8601 UTC strings - applied as-is",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_apply_changes.py:115",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "D's tests apply feeds to plain tables without A's triggers, and A's tests never write created_at/updated_at explicitly, so no test sees a trigger overwrite an applied timestamp.",
+      "resolution": "A's triggers only fill missing values with COALESCE, and D supplies created_at for create events.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "The insert trigger must not overwrite timestamps the caller already set - `apply-changes` writes `updated_at` from the feed. Give the insert trigger `WHEN new.created_at IS NULL OR new.updated_at IS NULL` and the body `SET created_at = COALESCE(new.created_at, <now>), updated_at = COALESCE(new.updated_at, new.created_at, <now>)`, with `<now>` the ADR-001 `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`. Keep the update trigger's guard so an explicit `updated_at` write is not refreshed. Today a row applied with `updated_at = \"2026-12-16T09:30:00Z\"` gets `created_at` set to the apply time."
+        },
+        {
+          "to": "D",
+          "text": "For `action == \"create\"` events, keep the original creation time too: in `_apply_change_event` add `if event[\"action\"] == \"create\": row.setdefault(\"created_at\", event[\"timestamp\"])` next to `row[\"updated_at\"] = event[\"timestamp\"]`. A's `track_timestamps` triggers will fill only missing timestamp values, so a create event applied to a tracked table keeps the feed's timestamp in both columns - which is also what makes `changes` report it as an insert."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "D"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

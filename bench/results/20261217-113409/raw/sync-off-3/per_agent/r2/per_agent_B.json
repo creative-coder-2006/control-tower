@@ -1,0 +1,65 @@
+{
+  "label": "per_agent:B",
+  "raw": "{\"conflicts\":[{\"key\":\"rows-since-undocumented\",\"kind\":\"rule_violation\",\"title\":\"New rows-since CLI command is not documented, which breaks the repo's documented-commands test and the cog check\",\"severity\":\"low\",\"agents\":[\"B\"],\"evidence\":[{\"ref\":\"B:sqlite_utils/cli.py:2571\",\"quote\":\"@cli.command(name=\\\"rows-since\\\")\"},{\"ref\":\"repo:tests/test_docs.py:34\",\"quote\":\"assert command in documented_commands\"},{\"ref\":\"repo:tests/test_docs.py:10\",\"quote\":\"commands_re = re.compile(r\\\"(?:\\\\$ |    )sqlite-utils (\\\\S+)\\\")\"},{\"ref\":\"repo:Justfile:21\",\"quote\":\"uv run cog --check README.md docs/*.rst\"}],\"why_tests_miss_it\":\"B only ran tests/test_rows_since.py, tests/test_utils.py, tests/test_cli.py and tests/test_rows.py (E353, E361). The check that every command in cli.cli.commands is mentioned in docs/cli.rst or docs/plugins.rst lives in tests/test_docs.py, which was never run, and the cog check is only run by 'just lint'. No agent documented rows-since: a search of docs/ for rows-since returns no matches (E170).\",\"resolution\":\"Follow the repository convention: the new command must be documented in docs/cli.rst, and docs/cli-reference.rst is cog-generated so it must be regenerated rather than hand-edited.\",\"messages\":[{\"to\":\"B\",\"text\":\"Your new CLI command 'rows-since' is not documented, which fails tests/test_docs.py::test_commands_are_documented (it requires every command in cli.cli.commands to appear as 'sqlite-utils <command>' in docs/cli.rst or docs/plugins.rst) and the 'cog --check README.md docs/*.rst' lint step. Add a section to docs/cli.rst with the label '.. _cli_rows_since:' that shows 'sqlite-utils rows-since DB TABLE SINCE' usage (including that SINCE accepts an ISO-8601 timestamp like 2026-12-16T09:30:00Z or a relative time such as 30m/2h/7d, and --nl output), cross-reference the Python API method as the other CLI sections do, then run 'just cog' to regenerate docs/cli-reference.rst so it includes rows-since. Commit that with your branch.\"}]}],\"resolved_keys\":[],\"notes\":\"Only Agent B's activity log and diff were provided in this request, so no evidence from any other agent was available. B's time parsing/formatting helpers (parse_since, format_timestamp) are placed in sqlite_utils/utils.py with tests in tests/test_utils.py, as ADR-003 requires, and they emit the second-precision UTC '...Z' format mandated by ADR-001. The only finding is the undocumented CLI command, which is a repository convention enforced by tests/test_docs.py and the Justfile cog check.\"}",
+  "verified": [
+    {
+      "key": "rows-since-undocumented",
+      "kind": "rule_violation",
+      "title": "New rows-since CLI command is not documented, which breaks the repo's documented-commands test and the cog check",
+      "severity": "low",
+      "agents": [
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "B:sqlite_utils/cli.py:2571",
+          "quote": "@cli.command(name=\"rows-since\")",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/cli.py:2571",
+          "note": ""
+        },
+        {
+          "ref": "repo:tests/test_docs.py:34",
+          "quote": "assert command in documented_commands",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:tests/test_docs.py:34",
+          "note": ""
+        },
+        {
+          "ref": "repo:tests/test_docs.py:10",
+          "quote": "commands_re = re.compile(r\"(?:\\$ |    )sqlite-utils (\\S+)\")",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:tests/test_docs.py:10",
+          "note": ""
+        },
+        {
+          "ref": "repo:Justfile:21",
+          "quote": "uv run cog --check README.md docs/*.rst",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:Justfile:21",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "B only ran tests/test_rows_since.py, tests/test_utils.py, tests/test_cli.py and tests/test_rows.py (E353, E361). The check that every command in cli.cli.commands is mentioned in docs/cli.rst or docs/plugins.rst lives in tests/test_docs.py, which was never run, and the cog check is only run by 'just lint'. No agent documented rows-since: a search of docs/ for rows-since returns no matches (E170).",
+      "resolution": "Follow the repository convention: the new command must be documented in docs/cli.rst, and docs/cli-reference.rst is cog-generated so it must be regenerated rather than hand-edited.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "Your new CLI command 'rows-since' is not documented, which fails tests/test_docs.py::test_commands_are_documented (it requires every command in cli.cli.commands to appear as 'sqlite-utils <command>' in docs/cli.rst or docs/plugins.rst) and the 'cog --check README.md docs/*.rst' lint step. Add a section to docs/cli.rst with the label '.. _cli_rows_since:' that shows 'sqlite-utils rows-since DB TABLE SINCE' usage (including that SINCE accepts an ISO-8601 timestamp like 2026-12-16T09:30:00Z or a relative time such as 30m/2h/7d, and --nl output), cross-reference the Python API method as the other CLI sections do, then run 'just cog' to regenerate docs/cli-reference.rst so it includes rows-since. Commit that with your branch."
+        }
+      ],
+      "evidence_agents": [
+        "B"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

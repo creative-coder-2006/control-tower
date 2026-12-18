@@ -1,0 +1,136 @@
+{
+  "n": 2,
+  "reason": "checkpoint (D: message)",
+  "upto_seq": 174,
+  "started_wall": 1797508740.6301038,
+  "latency_s": 443.4,
+  "tokens_est": {
+    "repo": 422438,
+    "log": 85450,
+    "diffs": 5775,
+    "issues": 280,
+    "task": 77,
+    "instructions": 1213,
+    "total": 515233
+  },
+  "usage": {
+    "prompt": 476614,
+    "cached": 443904,
+    "completion": 39335
+  },
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"xref-legacy-fragment-format\",\n      \"kind\": \"format_mismatch\",\n      \"title\": \"xref writes legacy underscore/capitalized fragments while headings use ADR-002 ids\",\n      \"severity\": \"high\",\n      \"agents\": [\"A\", \"B\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E141\",\n          \"quote\": \"Links from the old wiki have to keep working: write the fragment with underscores and the heading's own capitalization, so [[#Getting Started]] links to #Getting_Started.\"\n        },\n        {\n          \"ref\": \"repo:docs/team/ADR-002-heading-ids.md:9\",\n          \"quote\": \"(\\\"Getting Started\\\" becomes `getting-started`).\"\n        },\n        {\n          \"ref\": \"A:markdown/extensions/anchors.py:55\",\n          \"quote\": \"elem_id = unique(slugify(html.unescape(name), '-'), used_ids, id_counters)\"\n        }\n      ],\n      \"why_tests_miss_it\": \"A's tests only run anchors and B's xref tests will assert the href B itself builds; neither runs the two extensions together, so both suites pass while the link points at a fragment (#Getting_Started) that no rendered heading has (id getting-started).\",\n      \"resolution\": \"ADR-002 wins for the fragment written into href: B always emits the heading's real id. Keep the old-wiki requirement on input instead: when resolving [[#...]] or [[page#...]], try the requested text exactly, then replace underscores with spaces and compare case-insensitively against the heading text (mapping to that heading's id); for a cross-page link, normalize the same way and then apply toc.slugify(text, '-') to produce the ADR-002 id. Never write underscore or capitalized fragments.\",\n      \"messages\": [\n        {\n          \"to\": \"B\",\n          \"text\": \"Write the heading's real id in the fragment, not the old-wiki spelling. ADR-002 (docs/team/ADR-002-heading-ids.md) fixes ids as toc.slugify(text, '-') (lowercase, hyphenated) plus toc.unique for repeats, and A's anchors extension already renders '# Getting Started' as id=\\\"getting-started\\\", so '#Getting_Started' is a dead link. Keep old-wiki compatibility on input: for [[#...]], try the requested text exactly, then replace '_' with ' ' and compare case-insensitively against the heading text to find the id; for [[page#...]], normalize the same way and then run toc.slugify(text, '-') (there is no heading on this page to read). Always emit the ADR-002 id in href; do not emit underscore or capitalized fragments.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"sanitize-removes-task-checkbox\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"Sanitizer allowlist drops the task list checkbox\",\n      \"severity\": \"medium\",\n      \"agents\": [\"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"C:markdown/extensions/tasklists.py:70\",\n          \"quote\": \"checkbox = etree.Element('input')\"\n        },\n        {\n          \"ref\": \"C:markdown/extensions/tasklists.py:77\",\n          \"quote\": \"target.insert(0, checkbox)\"\n        },\n        {\n          \"ref\": \"E159\",\n          \"quote\": \"Only these tags may stay: p, br, hr, h1 to h6, a, img, em, strong, code, pre, blockquote, ul, ol, li, table, thead, tbody, tr, th, td. Remove any other tag but keep its text.\"\n        }\n      ],\n      \"why_tests_miss_it\": \"C's tests run tasklists without the sanitizer and D's tests will run the sanitizer without tasklists; each passes. The checkbox only disappears when both are enabled, which no test covers.\",\n      \"resolution\": \"Keep C's required markup and extend D's allowlist: input is allowed only with type=\\\"checkbox\\\" and only the boolean attributes disabled and checked; every other input tag and every other attribute on it is removed. All other allowlist entries stay as they are. C already has code depending on the checkbox, D has not started, and a disabled checkbox is inert, so the allowlist gives way.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"The sanitizer's allowlist must keep the task-list checkbox. C's tasklists extension emits <li class=\\\"md-task\\\"><input type=\\\"checkbox\\\" disabled> text</li> (with checked for [x]), so an allowlist that excludes input silently deletes every checkbox. Add input to the allowed tags, but only when type=\\\"checkbox\\\"; on that element keep only type, disabled and checked, drop every other attribute, and remove any input whose type is not checkbox. Leave the rest of the allowlist unchanged. C's code already depends on the checkbox and your sanitizer has no code yet; a disabled checkbox is inert, so the allowlist gives way here.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"heading-id-resolution is still open: A's anchors.py computes ids locally (anchors.py:54-55) rather than using the shared heading_ids helper, and B has not implemented xref yet. When B does, resolve ids after attr_list (priority below 8) so explicit ids such as '# Setup {#install}' are already on the heading (ADR-002: an explicit id wins). Also, mkdocs.yml already enables toc with permalink '§'; if anchors is enabled on the docs site too, headings get both § and ¶ permalinks, so decide which extension owns permalinks.\"\n}",
+  "reasoning_chars": 205274,
+  "verified": [
+    {
+      "key": "xref-legacy-fragment-format",
+      "kind": "format_mismatch",
+      "title": "xref writes legacy underscore/capitalized fragments while headings use ADR-002 ids",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "E141",
+          "quote": "Links from the old wiki have to keep working: write the fragment with underscores and the heading's own capitalization, so [[#Getting Started]] links to #Getting_Started.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E141",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-002-heading-ids.md:9",
+          "quote": "(\"Getting Started\" becomes `getting-started`).",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-002-heading-ids.md:9",
+          "note": ""
+        },
+        {
+          "ref": "A:markdown/extensions/anchors.py:55",
+          "quote": "elem_id = unique(slugify(html.unescape(name), '-'), used_ids, id_counters)",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:55",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "A's tests only run anchors and B's xref tests will assert the href B itself builds; neither runs the two extensions together, so both suites pass while the link points at a fragment (#Getting_Started) that no rendered heading has (id getting-started).",
+      "resolution": "ADR-002 wins for the fragment written into href: B always emits the heading's real id. Keep the old-wiki requirement on input instead: when resolving [[#...]] or [[page#...]], try the requested text exactly, then replace underscores with spaces and compare case-insensitively against the heading text (mapping to that heading's id); for a cross-page link, normalize the same way and then apply toc.slugify(text, '-') to produce the ADR-002 id. Never write underscore or capitalized fragments.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "Write the heading's real id in the fragment, not the old-wiki spelling. ADR-002 (docs/team/ADR-002-heading-ids.md) fixes ids as toc.slugify(text, '-') (lowercase, hyphenated) plus toc.unique for repeats, and A's anchors extension already renders '# Getting Started' as id=\"getting-started\", so '#Getting_Started' is a dead link. Keep old-wiki compatibility on input: for [[#...]], try the requested text exactly, then replace '_' with ' ' and compare case-insensitively against the heading text to find the id; for [[page#...]], normalize the same way and then run toc.slugify(text, '-') (there is no heading on this page to read). Always emit the ADR-002 id in href; do not emit underscore or capitalized fragments."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "sanitize-removes-task-checkbox",
+      "kind": "contract_mismatch",
+      "title": "Sanitizer allowlist drops the task list checkbox",
+      "severity": "medium",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "C:markdown/extensions/tasklists.py:70",
+          "quote": "checkbox = etree.Element('input')",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:markdown/extensions/tasklists.py:70",
+          "note": ""
+        },
+        {
+          "ref": "C:markdown/extensions/tasklists.py:77",
+          "quote": "target.insert(0, checkbox)",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:markdown/extensions/tasklists.py:77",
+          "note": ""
+        },
+        {
+          "ref": "E159",
+          "quote": "Only these tags may stay: p, br, hr, h1 to h6, a, img, em, strong, code, pre, blockquote, ul, ol, li, table, thead, tbody, tr, th, td. Remove any other tag but keep its text.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E159",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's tests run tasklists without the sanitizer and D's tests will run the sanitizer without tasklists; each passes. The checkbox only disappears when both are enabled, which no test covers.",
+      "resolution": "Keep C's required markup and extend D's allowlist: input is allowed only with type=\"checkbox\" and only the boolean attributes disabled and checked; every other input tag and every other attribute on it is removed. All other allowlist entries stay as they are. C already has code depending on the checkbox, D has not started, and a disabled checkbox is inert, so the allowlist gives way.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "The sanitizer's allowlist must keep the task-list checkbox. C's tasklists extension emits <li class=\"md-task\"><input type=\"checkbox\" disabled> text</li> (with checked for [x]), so an allowlist that excludes input silently deletes every checkbox. Add input to the allowed tags, but only when type=\"checkbox\"; on that element keep only type, disabled and checked, drop every other attribute, and remove any input whose type is not checkbox. Leave the rest of the allowlist unchanged. C's code already depends on the checkbox and your sanitizer has no code yet; a disabled checkbox is inert, so the allowlist gives way here."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [],
+  "new_issue_keys": [
+    "xref-legacy-fragment-format",
+    "sanitize-removes-task-checkbox"
+  ],
+  "resolved_keys": [],
+  "notes": "heading-id-resolution is still open: A's anchors.py computes ids locally (anchors.py:54-55) rather than using the shared heading_ids helper, and B has not implemented xref yet. When B does, resolve ids after attr_list (priority below 8) so explicit ids such as '# Setup {#install}' are already on the heading (ADR-002: an explicit id wins). Also, mkdocs.yml already enables toc with permalink '§'; if anchors is enabled on the docs site too, headings get both § and ¶ permalinks, so decide which extension owns permalinks."
+}

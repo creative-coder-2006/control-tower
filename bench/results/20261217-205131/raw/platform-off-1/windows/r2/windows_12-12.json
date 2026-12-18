@@ -1,0 +1,187 @@
+{
+  "label": "windows:12/12",
+  "raw": "{\"conflicts\":[{\"key\":\"audit-log-schema\",\"kind\":\"contract_mismatch\",\"title\":\"Audit log producer and history command use different table and column names\",\"severity\":\"high\",\"agents\":[\"D\",\"E\"],\"evidence\":[{\"ref\":\"E:sqlite_utils/db.py:568\",\"quote\":\"_audit_log_table_name = \\\"audit_log\\\"\"},{\"ref\":\"E:sqlite_utils/db.py:1317\",\"quote\":\"\\\"row_pk\\\": ANY,\"},{\"ref\":\"D:sqlite_utils/cli.py:2501\",\"quote\":\"if not db[\\\"_audit_log\\\"].exists():\"},{\"ref\":\"D:sqlite_utils/cli.py:2506\",\"quote\":\"\\\"table_name = :table and cast(pk as text) = :pk\\\",\"}],\"why_tests_miss_it\":\"E's tests create an audit_log table with a row_pk column, while D's history tests create an _audit_log table with a pk column. Each suite passes against its own fixture, and neither exercises the other agent's writer.\",\"resolution\":\"Standardize on the _audit_log table with a pk column, which is what D's history command, docs and tests already use, and which matches the repository's _counts convention for internal bookkeeping tables. E changes its producer; D needs no change.\",\"messages\":[{\"to\":\"E\",\"text\":\"Change your audit log schema to match the history command: set Database._audit_log_table_name = \\\"_audit_log\\\", and in audit() create/insert the primary-key column as pk instead of row_pk (update the schema dict, the insert dict and audit_entries() docs). Update tests/test_audit.py and docs/python-api.rst accordingly. Keep the audit() and audit_entries() method names and arguments unchanged. This follows the _counts internal-table convention and D's already-written history command, docs and tests.\"}]},{\"key\":\"get-returns-none\",\"kind\":\"assumption_conflict\",\"title\":\"Table.get() returns None but export --pk still catches NotFoundError\",\"severity\":\"high\",\"agents\":[\"D\",\"H\"],\"evidence\":[{\"ref\":\"D:sqlite_utils/db.py:2427\",\"quote\":\"row = next(iter(rows), None)\"},{\"ref\":\"D:sqlite_utils/db.py:2430\",\"quote\":\"return row\"},{\"ref\":\"H:sqlite_utils/cli.py:507\",\"quote\":\"rows = [t.get(pk)]\"},{\"ref\":\"H:sqlite_utils/cli.py:508\",\"quote\":\"except NotFoundError:\"}],\"why_tests_miss_it\":\"H's export test runs against the old get() that raised NotFoundError, while D's tests only exercise get() directly. No branch runs export --pk after D's new None-returning semantics.\",\"resolution\":\"H must handle None and still catch NotFoundError so export --pk works both before and after the merge. D's API change stands.\",\"messages\":[{\"to\":\"H\",\"text\":\"Table.get() now returns None for a missing row (D:sqlite_utils/db.py:2427), so your except NotFoundError no longer fires. Replace the --pk block with: try: row = t.get(pk) except NotFoundError: row = None, then if row is None: raise click.ClickException(f\\\"Row with primary key {pk} not found in table {table}\\\"), and rows = [row]. Keep the existing exit-code-1 behaviour and update tests/test_export.py if needed.\"}]},{\"key\":\"json-storage-separators\",\"kind\":\"format_mismatch\",\"title\":\"Stored JSON is compact but find-json expectations use spaced JSON\",\"severity\":\"medium\",\"agents\":[\"B\",\"F\"],\"evidence\":[{\"ref\":\"B:sqlite_utils/db.py:5834\",\"quote\":\"value, default=repr, ensure_ascii=False, separators=(\\\",\\\", \\\":\\\")\"},{\"ref\":\"F:tests/test_find_json.py:36\",\"quote\":\"{\\\"id\\\": 3, \\\"name\\\": \\\"sqlite\\\", \\\"meta\\\": '{\\\"lang\\\": \\\"c\\\", \\\"stars\\\": 100}'},\"},{\"ref\":\"F:tests/test_find_json.py:115\",\"quote\":\"assert json.loads(result.output) == [{\\\"id\\\": 1, \\\"meta\\\": '{\\\"lang\\\": \\\"python\\\"}'}]\"},{\"ref\":\"F:docs/python-api.rst:609\",\"quote\":\"[{'id': 1, 'meta': '{\\\"lang\\\": \\\"python\\\"}'}]\"}],\"why_tests_miss_it\":\"B updated the existing tests for the new compact representation, but F's new test file and docs were written against the old spaced representation. No single branch runs F's exact-string assertions after B's serializer change.\",\"resolution\":\"B's compact storage stands, because it is a global change already reflected across the existing suite. F updates its exact-string expectations and docs to compact JSON without changing find_json() matching.\",\"messages\":[{\"to\":\"F\",\"text\":\"B changed jsonify_if_needed() to store JSON with separators=(\\\",\\\", \\\":\\\"), so exact stored strings no longer contain \\\": \\\" or \\\", \\\". Update tests/test_find_json.py expectations to compact JSON (for example '{\\\"lang\\\":\\\"c\\\",\\\"stars\\\":100}' and '{\\\"lang\\\":\\\"python\\\"}') or assert on json.loads(row[\\\"meta\\\"]), and update the docs examples in docs/python-api.rst and docs/cli.rst to show compact stored JSON. Do not change find_json()'s matching behaviour.\"}]}],\"resolved_keys\":[],\"notes\":\"Reviewed part 12 of 12 only. No previously raised issues were present to resolve.\"}",
+  "verified": [
+    {
+      "key": "audit-log-schema",
+      "kind": "contract_mismatch",
+      "title": "Audit log producer and history command use different table and column names",
+      "severity": "high",
+      "agents": [
+        "D",
+        "E"
+      ],
+      "evidence": [
+        {
+          "ref": "E:sqlite_utils/db.py:568",
+          "quote": "_audit_log_table_name = \"audit_log\"",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E:sqlite_utils/db.py:568",
+          "note": ""
+        },
+        {
+          "ref": "E:sqlite_utils/db.py:1317",
+          "quote": "\"row_pk\": ANY,",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E:sqlite_utils/db.py:1317",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:2501",
+          "quote": "if not db[\"_audit_log\"].exists():",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:2501",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:2506",
+          "quote": "\"table_name = :table and cast(pk as text) = :pk\",",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:2506",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "E's tests create an audit_log table with a row_pk column, while D's history tests create an _audit_log table with a pk column. Each suite passes against its own fixture, and neither exercises the other agent's writer.",
+      "resolution": "Standardize on the _audit_log table with a pk column, which is what D's history command, docs and tests already use, and which matches the repository's _counts convention for internal bookkeeping tables. E changes its producer; D needs no change.",
+      "messages": [
+        {
+          "to": "E",
+          "text": "Change your audit log schema to match the history command: set Database._audit_log_table_name = \"_audit_log\", and in audit() create/insert the primary-key column as pk instead of row_pk (update the schema dict, the insert dict and audit_entries() docs). Update tests/test_audit.py and docs/python-api.rst accordingly. Keep the audit() and audit_entries() method names and arguments unchanged. This follows the _counts internal-table convention and D's already-written history command, docs and tests."
+        }
+      ],
+      "evidence_agents": [
+        "D",
+        "E"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "get-returns-none",
+      "kind": "assumption_conflict",
+      "title": "Table.get() returns None but export --pk still catches NotFoundError",
+      "severity": "high",
+      "agents": [
+        "D",
+        "H"
+      ],
+      "evidence": [
+        {
+          "ref": "D:sqlite_utils/db.py:2427",
+          "quote": "row = next(iter(rows), None)",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/db.py:2427",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/db.py:2430",
+          "quote": "return row",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/db.py:2430",
+          "note": ""
+        },
+        {
+          "ref": "H:sqlite_utils/cli.py:507",
+          "quote": "rows = [t.get(pk)]",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "H:sqlite_utils/cli.py:507",
+          "note": ""
+        },
+        {
+          "ref": "H:sqlite_utils/cli.py:508",
+          "quote": "except NotFoundError:",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "H:sqlite_utils/cli.py:508",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "H's export test runs against the old get() that raised NotFoundError, while D's tests only exercise get() directly. No branch runs export --pk after D's new None-returning semantics.",
+      "resolution": "H must handle None and still catch NotFoundError so export --pk works both before and after the merge. D's API change stands.",
+      "messages": [
+        {
+          "to": "H",
+          "text": "Table.get() now returns None for a missing row (D:sqlite_utils/db.py:2427), so your except NotFoundError no longer fires. Replace the --pk block with: try: row = t.get(pk) except NotFoundError: row = None, then if row is None: raise click.ClickException(f\"Row with primary key {pk} not found in table {table}\"), and rows = [row]. Keep the existing exit-code-1 behaviour and update tests/test_export.py if needed."
+        }
+      ],
+      "evidence_agents": [
+        "D",
+        "H"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "json-storage-separators",
+      "kind": "format_mismatch",
+      "title": "Stored JSON is compact but find-json expectations use spaced JSON",
+      "severity": "medium",
+      "agents": [
+        "B",
+        "F"
+      ],
+      "evidence": [
+        {
+          "ref": "B:sqlite_utils/db.py:5834",
+          "quote": "value, default=repr, ensure_ascii=False, separators=(\",\", \":\")",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/db.py:5834",
+          "note": ""
+        },
+        {
+          "ref": "F:tests/test_find_json.py:36",
+          "quote": "{\"id\": 3, \"name\": \"sqlite\", \"meta\": '{\"lang\": \"c\", \"stars\": 100}'},",
+          "verified": true,
+          "source_agent": "F",
+          "located_ref": "F:tests/test_find_json.py:36",
+          "note": ""
+        },
+        {
+          "ref": "F:tests/test_find_json.py:115",
+          "quote": "assert json.loads(result.output) == [{\"id\": 1, \"meta\": '{\"lang\": \"python\"}'}]",
+          "verified": true,
+          "source_agent": "F",
+          "located_ref": "F:tests/test_find_json.py:115",
+          "note": ""
+        },
+        {
+          "ref": "F:docs/python-api.rst:609",
+          "quote": "[{'id': 1, 'meta': '{\"lang\": \"python\"}'}]",
+          "verified": true,
+          "source_agent": "F",
+          "located_ref": "F:docs/python-api.rst:609",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "B updated the existing tests for the new compact representation, but F's new test file and docs were written against the old spaced representation. No single branch runs F's exact-string assertions after B's serializer change.",
+      "resolution": "B's compact storage stands, because it is a global change already reflected across the existing suite. F updates its exact-string expectations and docs to compact JSON without changing find_json() matching.",
+      "messages": [
+        {
+          "to": "F",
+          "text": "B changed jsonify_if_needed() to store JSON with separators=(\",\", \":\"), so exact stored strings no longer contain \": \" or \", \". Update tests/test_find_json.py expectations to compact JSON (for example '{\"lang\":\"c\",\"stars\":100}' and '{\"lang\":\"python\"}') or assert on json.loads(row[\"meta\"]), and update the docs examples in docs/python-api.rst and docs/cli.rst to show compact stored JSON. Do not change find_json()'s matching behaviour."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "F"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

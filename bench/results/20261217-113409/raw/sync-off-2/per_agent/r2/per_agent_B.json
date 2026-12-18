@@ -1,0 +1,6 @@
+{
+  "label": "per_agent:B",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Only Agent B's activity and diff were available in this request, so no cross-agent comparison was possible. B's shared parse_since helper is placed in sqlite_utils/utils.py with tests in tests/test_utils.py, and it emits ISO-8601 UTC timestamps with second precision and a trailing Z, consistent with ADR-001 and ADR-003. No coordination problem is evidenced by the available material.\"}",
+  "verified": [],
+  "rejected": []
+}

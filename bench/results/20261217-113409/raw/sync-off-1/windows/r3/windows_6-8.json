@@ -1,0 +1,79 @@
+{
+  "label": "windows:6/8",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"shared-duration-parser\",\n      \"kind\": \"duplicate_work\",\n      \"title\": \"B and C are both adding the shared duration parser to sqlite_utils/utils.py\",\n      \"severity\": \"high\",\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E263\",\n          \"quote\": \"Now I'll implement. First the shared parser in `utils.py` (per ADR-003), then `Table.rows_since`, then the CLI command.\"\n        },\n        {\n          \"ref\": \"E250\",\n          \"quote\": \"Now I'll implement the shared duration helper, the CLI command, tests and docs.\"\n        },\n        {\n          \"ref\": \"E253\",\n          \"quote\": \"_DURATION_RE = re.compile(r\\\"(\\\\d+)([mh])\\\")\"\n        },\n        {\n          \"ref\": \"E253\",\n          \"quote\": \"def parse_duration(value: str) -> timedelta:\"\n        },\n        {\n          \"ref\": \"E269\",\n          \"quote\": \"Only include rows changed within this window, e.g. 15m or 2h\"\n        }\n      ],\n      \"why_tests_miss_it\": \"C's tests in tests/test_changes.py import parse_duration from C's own utils.py and B's tests would exercise B's own parser, so each branch passes alone. After merge, utils.py has two parsers (or an import-block/function merge conflict) and the two --since style options can accept different formats.\",\n      \"resolution\": \"C owns the shared parser: parse_duration(value: str) -> timedelta in sqlite_utils/utils.py, defined immediately above hash_record, matching _DURATION_RE = re.compile(r\\\"(\\\\d+)([mh])\\\") with fullmatch on the stripped value and raising ValueError otherwise. B must import and reuse it for Table.rows_since and its CLI --since option, must not add a second parser or its tests, and must not extend the grammar (no d/s/float) without C's agreement.\",\n      \"messages\": [\n        {\n          \"to\": \"B\",\n          \"text\": \"Do not add a parser to sqlite_utils/utils.py - C already implemented the shared one: `parse_duration(value: str) -> datetime.timedelta`, defined immediately above `hash_record`. Import it (`from .utils import parse_duration` in db.py, `from sqlite_utils.utils import parse_duration` in cli.py) and use it in `Table.rows_since` and in your `--since` option. Accepted input is exactly `(\\\\d+)([mh])` (15m, 2h); do not extend it (no d, s or floats) and do not add tests for it - C's tests in tests/test_changes.py cover it. If rows_since filters on updated_at, build the cutoff exactly as C does: `(datetime.now(timezone.utc) - parse_duration(since)).strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")` compared as `updated_at >= ?`. If you need it to run tests before merge, ask for C's branch to merge first rather than committing a local copy.\"\n        },\n        {\n          \"to\": \"C\",\n          \"text\": \"Keep the shared parser exactly as `parse_duration(value: str) -> datetime.timedelta` with `_DURATION_RE = re.compile(r\\\"(\\\\d+)([mh])\\\")` immediately above `hash_record` in sqlite_utils/utils.py - B has been told to reuse it instead of writing another. Do not rename it, move it, or change its grammar (no d/s/float units) without updating B, and keep its unit tests in tests/test_changes.py rather than tests/test_utils.py so B does not collide with you there.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Only the activity log (part 6) was reviewed; no tickets or agent diffs were visible, so problems are limited to what the log states. A, B and D were also reading docs/cli-reference.rst, docs/cli.rst and sqlite_utils/utils.py: C's new `changes` command must be added to both docs files (tests/test_docs.py:33 requires every command to be documented) and C's parse_duration now occupies the utils.py insertion point above hash_record, so anyone else editing those regions should coordinate before merging.\"\n}",
+  "verified": [
+    {
+      "key": "shared-duration-parser",
+      "kind": "duplicate_work",
+      "title": "B and C are both adding the shared duration parser to sqlite_utils/utils.py",
+      "severity": "high",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E263",
+          "quote": "Now I'll implement. First the shared parser in `utils.py` (per ADR-003), then `Table.rows_since`, then the CLI command.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E263",
+          "note": ""
+        },
+        {
+          "ref": "E250",
+          "quote": "Now I'll implement the shared duration helper, the CLI command, tests and docs.",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E250",
+          "note": ""
+        },
+        {
+          "ref": "E253",
+          "quote": "_DURATION_RE = re.compile(r\"(\\d+)([mh])\")",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E253",
+          "note": ""
+        },
+        {
+          "ref": "E253",
+          "quote": "def parse_duration(value: str) -> timedelta:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E253",
+          "note": ""
+        },
+        {
+          "ref": "E269",
+          "quote": "Only include rows changed within this window, e.g. 15m or 2h",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E269",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's tests in tests/test_changes.py import parse_duration from C's own utils.py and B's tests would exercise B's own parser, so each branch passes alone. After merge, utils.py has two parsers (or an import-block/function merge conflict) and the two --since style options can accept different formats.",
+      "resolution": "C owns the shared parser: parse_duration(value: str) -> timedelta in sqlite_utils/utils.py, defined immediately above hash_record, matching _DURATION_RE = re.compile(r\"(\\d+)([mh])\") with fullmatch on the stripped value and raising ValueError otherwise. B must import and reuse it for Table.rows_since and its CLI --since option, must not add a second parser or its tests, and must not extend the grammar (no d/s/float) without C's agreement.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "Do not add a parser to sqlite_utils/utils.py - C already implemented the shared one: `parse_duration(value: str) -> datetime.timedelta`, defined immediately above `hash_record`. Import it (`from .utils import parse_duration` in db.py, `from sqlite_utils.utils import parse_duration` in cli.py) and use it in `Table.rows_since` and in your `--since` option. Accepted input is exactly `(\\d+)([mh])` (15m, 2h); do not extend it (no d, s or floats) and do not add tests for it - C's tests in tests/test_changes.py cover it. If rows_since filters on updated_at, build the cutoff exactly as C does: `(datetime.now(timezone.utc) - parse_duration(since)).strftime(\"%Y-%m-%dT%H:%M:%SZ\")` compared as `updated_at >= ?`. If you need it to run tests before merge, ask for C's branch to merge first rather than committing a local copy."
+        },
+        {
+          "to": "C",
+          "text": "Keep the shared parser exactly as `parse_duration(value: str) -> datetime.timedelta` with `_DURATION_RE = re.compile(r\"(\\d+)([mh])\")` immediately above `hash_record` in sqlite_utils/utils.py - B has been told to reuse it instead of writing another. Do not rename it, move it, or change its grammar (no d/s/float units) without updating B, and keep its unit tests in tests/test_changes.py rather than tests/test_utils.py so B does not collide with you there."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

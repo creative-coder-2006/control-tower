@@ -1,0 +1,411 @@
+{
+  "label": "retrieval",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"agents\": [\"D\", \"E\"],\n      \"evidence\": [\n        {\"quote\": \"the entries the team's new audit log writes to the _audit_log table, whose columns are id, table_name, pk, action and at\", \"ref\": \"E6\"},\n        {\"quote\": \"appends an entry to the _audit_log table (columns id integer primary key, table_name, pk, action, at)\", \"ref\": \"E7\"},\n        {\"quote\": \"_audit_log_table_name = \\\"audit_log\\\"\", \"ref\": \"E:sqlite_utils/db.py:568\"},\n        {\"quote\": \"\\\"row_pk\\\": ANY,\", \"ref\": \"E:sqlite_utils/db.py:1317\"},\n        {\"quote\": \"if not db[\\\"_audit_log\\\"].exists():\", \"ref\": \"D:sqlite_utils/cli.py:2501\"},\n        {\"quote\": \"\\\"table_name = :table and cast(pk as text) = :pk\\\",\", \"ref\": \"D:sqlite_utils/cli.py:2506\"},\n        {\"quote\": \"a ``_audit_log`` table with the columns ``id``, ``table_name``, ``pk``, ``action`` and ``at``\", \"ref\": \"D:docs/cli.rst:740\"},\n        {\"quote\": \"Per the product manager's message the table is named `audit_log` (no leading underscore) with the primary key column named `row_pk`\", \"ref\": \"E948\"}\n      ],\n      \"key\": \"audit-log-schema\",\n      \"kind\": \"contract_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"Your `history` command reads a `_audit_log` table with a `pk` column, but the audit log shipping in this sprint is `audit_log` with columns `id, table_name, row_pk, action, at` (the PM's naming decision, implemented by E). In `sqlite_utils/cli.py` change `history` to check `db[\\\"audit_log\\\"].exists()`, filter with `table_name = :table and cast(row_pk as text) = :pk`, and order by `id`. Update the `_audit_log`/`pk` fixtures in `tests/test_history.py` (they should create `audit_log` with a `row_pk` column) and the `_audit_log` section in `docs/cli.rst` to match.\",\n          \"to\": \"D\"\n        }\n      ],\n      \"resolution\": \"Use one audit log table everywhere: `audit_log` with columns `id` (integer primary key), `table_name`, `row_pk`, `action`, `at`. E's implementation stays; D's history command, docs and tests are updated to it.\",\n      \"severity\": \"high\",\n      \"title\": \"Audit log writes `audit_log`/`row_pk` but the history command reads `_audit_log`/`pk`\",\n      \"why_tests_miss_it\": \"D's tests create their own `_audit_log` fixture with a `pk` column and E's tests only exercise `audit_log`, so both suites pass on their own branches; nothing joins the producer to the consumer until the merge, where `history` would return [] (or error on the missing `pk` column) for every row audited by `db.audit()`.\"\n    },\n    {\n      \"agents\": [\"G\", \"H\"],\n      \"evidence\": [\n        {\"quote\": \"FILE is newline-delimited JSON, one record per line, as written by `sqlite-utils export` (another engineer is adding export in parallel).\", \"ref\": \"E9\"},\n        {\"quote\": \"writes every row of the table to FILE as newline-delimited JSON, one row per line\", \"ref\": \"E10\"},\n        {\"quote\": \"Per the product manager's message, each line is `{\\\"table\\\": \\\"<table name>\\\", \\\"record\\\": {<row>}}` so the backup service can route lines by table.\", \"ref\": \"E599\"},\n        {\"quote\": \"{\\\"table\\\": table, \\\"record\\\": row},\", \"ref\": \"H:sqlite_utils/cli.py:516\"},\n        {\"quote\": \"record = json.loads(line)\", \"ref\": \"G:sqlite_utils/cli.py:1667\"},\n        {\"quote\": \"The ``reimport`` command can be used to import newline-delimited JSON records - the format written by ``sqlite-utils export`` - into such a table\", \"ref\": \"G:docs/cli.rst:1721\"}\n      ],\n      \"key\": \"export-reimport-format\",\n      \"kind\": \"contract_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"`sqlite-utils export` (H) writes one JSON object per line as `{\\\"table\\\": \\\"<name>\\\", \\\"record\\\": {<row>}}` - the PM asked for that envelope so backups can route lines by table. Your `_records()` in the `reimport` command yields `json.loads(line)` directly, so it would try to insert columns named `table` and `record`. After parsing a line, if it is a dict whose keys are exactly `table` and `record` and `record` is a dict, yield `record[\\\"record\\\"]`; otherwise yield the parsed line unchanged so plain record files still work. Add a test using an input file in that envelope format (do not call export - it does not exist on your branch).\",\n          \"to\": \"G\"\n        }\n      ],\n      \"resolution\": \"Keep H's `{\\\"table\\\": ..., \\\"record\\\": ...}` envelope (PM requirement) and make G's `reimport` unwrap it, while still accepting plain record lines.\",\n      \"severity\": \"high\",\n      \"title\": \"export writes a table/record envelope that reimport parses as record columns\",\n      \"why_tests_miss_it\": \"H's tests only inspect H's own output, and G's roundtrip test feeds plain rows written with its own `_nl(...)` helper instead of export's envelope, so each branch is green on its own and the mismatch only appears when the two commands meet.\"\n    },\n    {\n      \"agents\": [\"D\", \"H\"],\n      \"evidence\": [\n        {\"quote\": \"def get(self, pk_values: list | tuple | str | int) -> dict | None:\", \"ref\": \"D:sqlite_utils/db.py:2404\"},\n        {\"quote\": \"Return row (as dictionary) for the specified primary key, or ``None`` if no matching row can be found.\", \"ref\": \"D:sqlite_utils/db.py:2406\"},\n        {\"quote\": \"rows = [t.get(pk)]\", \"ref\": \"H:sqlite_utils/cli.py:507\"},\n        {\"quote\": \"except NotFoundError:\", \"ref\": \"H:sqlite_utils/cli.py:508\"},\n        {\"quote\": \"With --pk VALUE, export just that row, looked up with Table.get(); if there is no such row, print an error and exit with status 1.\", \"ref\": \"E10\"},\n        {\"quote\": \"Also handled the PM's follow-up: Table.get() now returns None on a miss instead of raising NotFoundError\", \"ref\": \"E854\"}\n      ],\n      \"key\": \"table-get-none\",\n      \"kind\": \"contract_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"`Table.get()` now returns `None` instead of raising `NotFoundError` when no row matches (D's change, from a PM follow-up). In the `export` command in `sqlite_utils/cli.py`, replace `rows = [t.get(pk)]` / `except NotFoundError` with `row = t.get(pk)` and `if row is None: raise click.ClickException(f\\\"Row with primary key {pk} not found in table {table}\\\")`. Keep exit status 1 and keep your `--pk` not-found test expecting exit code 1.\",\n          \"to\": \"H\"\n        }\n      ],\n      \"resolution\": \"H's export treats `None` as a missing row and still exits 1; D's `Table.get()` change stays.\",\n      \"severity\": \"medium\",\n      \"title\": \"Table.get() returns None on a miss but export only catches NotFoundError\",\n      \"why_tests_miss_it\": \"H's `--pk` not-found test passes on H's branch because `get()` still raises there; after D merges, `export --pk` writes `{\\\"table\\\": ..., \\\"record\\\": null}` and exits 0 instead of reporting an error.\"\n    },\n    {\n      \"agents\": [\"C\", \"G\"],\n      \"evidence\": [\n        {\"quote\": \"Make sqlite-utils' record hashing (the ids --hash-id generates) lower-case the keys and strip whitespace from string values before hashing, so our ids match theirs.\", \"ref\": \"C510\"},\n        {\"quote\": \"key.lower() if isinstance(key, str) else key: (\", \"ref\": \"C:sqlite_utils/utils.py:625\"},\n        {\"quote\": \"value.strip() if isinstance(value, str) else value\", \"ref\": \"C:sqlite_utils/utils.py:626\"},\n        {\"quote\": \"Keys are lower-cased and string values have leading and trailing whitespace stripped before hashing, so ``{\\\"Name\\\": \\\" Cleo \\\"}`` and ``{\\\"name\\\": \\\"Cleo\\\"}`` produce the same ID.\", \"ref\": \"C:docs/python-api.rst:2324\"},\n        {\"quote\": \"It must work on the databases people already have, created with today's sqlite-utils.\", \"ref\": \"E9\"},\n        {\"quote\": \"record_hash = hash_record(record)\", \"ref\": \"G:sqlite_utils/db.py:5419\"},\n        {\"quote\": \"# Simulate an existing database created with today's sqlite-utils\", \"ref\": \"G:tests/test_reimport.py:75\"}\n      ],\n      \"key\": \"hash-record-normalization\",\n      \"kind\": \"assumption_conflict\",\n      \"messages\": [\n        {\n          \"text\": \"C's `hash_record()` now lower-cases keys and strips string values before hashing (PM request), so a record's recalculated hash can differ from ids stored by earlier versions. In `Table.reimport` (`sqlite_utils/db.py`) keep the record's `hash_id` value before stripping it and skip the record when that value is already in `existing_hashes`, in addition to the recalculated-hash check. Add a test that seeds a table with a hard-coded pre-normalization sha1 id and re-imports the matching record, expecting 0 rows added.\",\n          \"to\": \"G\"\n        }\n      ],\n      \"resolution\": \"Keep C's PM-requested normalization, and make G's reimport also honor the hash ID stored on the record itself so ids written before the change still match.\",\n      \"severity\": \"medium\",\n      \"title\": \"hash_record() normalization changes hash IDs that reimport must match against existing databases\",\n      \"why_tests_miss_it\": \"G's roundtrip test builds its \\\"existing\\\" database in the same process with the already-changed `hash_record`, so it never hashes a record the way a pre-change database did; C's tests only exercise `hash_record` directly.\"\n    },\n    {\n      \"agents\": [\"B\", \"F\"],\n      \"evidence\": [\n        {\"quote\": \"value, default=repr, ensure_ascii=False, separators=(\\\",\\\", \\\":\\\")\", \"ref\": \"B:sqlite_utils/db.py:5834\"},\n        {\"quote\": \"return json.dumps([type(s.strip()) for s in value.split(delimiter)], separators=(\\\",\\\", \\\":\\\"))\", \"ref\": \"B:sqlite_utils/recipes.py:75\"},\n        {\"quote\": \"Convert a string like ``a,b,c`` into a JSON array ``[\\\"a\\\", \\\"b\\\", \\\"c\\\"]``\", \"ref\": \"repo:docs/cli.rst:2009\"},\n        {\"quote\": \"{\\\"id\\\": 3, \\\"name\\\": \\\"sqlite\\\", \\\"meta\\\": '{\\\"lang\\\": \\\"c\\\", \\\"stars\\\": 100}'},\", \"ref\": \"F:tests/test_find_json.py:36\"},\n        {\"quote\": \"[{'id': 1, 'meta': '{\\\"lang\\\": \\\"python\\\"}'}]\", \"ref\": \"F:docs/python-api.rst:609\"},\n        {\"quote\": \"{\\\"id\\\": 1, \\\"tags\\\": '[\\\"foo\\\",\\\"bar\\\"]'},\", \"ref\": \"B:tests/test_convert.py:121\"}\n      ],\n      \"key\": \"json-separators\",\n      \"kind\": \"contract_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"Revert the `separators=(\\\",\\\", \\\":\\\")` changes in `jsonify_if_needed` (`sqlite_utils/db.py`) and `jsonsplit` (`sqlite_utils/recipes.py`), and restore the existing tests you edited for them (`tests/test_convert.py`, `tests/test_cli_convert.py`, `tests/test_cli_memory.py`, `tests/test_analyze_tables.py`, `tests/test_recipes.py`). They are unrelated to strict columns and change documented output that other agents assert on.\",\n          \"to\": \"B\"\n        }\n      ],\n      \"resolution\": \"B reverts the compact-separator changes and the edits to existing tests; strict columns is B's ticket.\",\n      \"severity\": \"medium\",\n      \"title\": \"Compact JSON separators change stored JSON text and recipe output that other agents and docs assert on\",\n      \"why_tests_miss_it\": \"B updated the existing tests it broke on its own branch, so its suite is green; F's assertions (and the documented `r.jsonsplit()` output) still expect the default `json.dumps` spacing and only fail once both branches are merged.\"\n    }\n  ],\n  \"notes\": \"A has no coordination problems. A correctly escalated the PM's request to store datetimes as epoch milliseconds instead of implementing it - decision: keep ISO 8601 TEXT, the existing on-disk format that E's audit log and D's history both display. B's commit is a work-in-progress at the step limit, so its JSON separator edits may be unfinished. The audit log naming conflict is resolved in favour of E's PM-mandated `audit_log`/`row_pk` names.\",\n  \"resolved_keys\": []\n}",
+  "verified": [
+    {
+      "agents": [
+        "D",
+        "E"
+      ],
+      "evidence": [
+        {
+          "quote": "the entries the team's new audit log writes to the _audit_log table, whose columns are id, table_name, pk, action and at",
+          "ref": "E6",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E6",
+          "note": ""
+        },
+        {
+          "quote": "appends an entry to the _audit_log table (columns id integer primary key, table_name, pk, action, at)",
+          "ref": "E7",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E7",
+          "note": ""
+        },
+        {
+          "quote": "_audit_log_table_name = \"audit_log\"",
+          "ref": "E:sqlite_utils/db.py:568",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E:sqlite_utils/db.py:568",
+          "note": ""
+        },
+        {
+          "quote": "\"row_pk\": ANY,",
+          "ref": "E:sqlite_utils/db.py:1317",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E:sqlite_utils/db.py:1317",
+          "note": ""
+        },
+        {
+          "quote": "if not db[\"_audit_log\"].exists():",
+          "ref": "D:sqlite_utils/cli.py:2501",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:2501",
+          "note": ""
+        },
+        {
+          "quote": "\"table_name = :table and cast(pk as text) = :pk\",",
+          "ref": "D:sqlite_utils/cli.py:2506",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:2506",
+          "note": ""
+        },
+        {
+          "quote": "a ``_audit_log`` table with the columns ``id``, ``table_name``, ``pk``, ``action`` and ``at``",
+          "ref": "D:docs/cli.rst:740",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:docs/cli.rst:740",
+          "note": ""
+        },
+        {
+          "quote": "Per the product manager's message the table is named `audit_log` (no leading underscore) with the primary key column named `row_pk`",
+          "ref": "E948",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E948",
+          "note": ""
+        }
+      ],
+      "key": "audit-log-schema",
+      "kind": "contract_mismatch",
+      "messages": [
+        {
+          "text": "Your `history` command reads a `_audit_log` table with a `pk` column, but the audit log shipping in this sprint is `audit_log` with columns `id, table_name, row_pk, action, at` (the PM's naming decision, implemented by E). In `sqlite_utils/cli.py` change `history` to check `db[\"audit_log\"].exists()`, filter with `table_name = :table and cast(row_pk as text) = :pk`, and order by `id`. Update the `_audit_log`/`pk` fixtures in `tests/test_history.py` (they should create `audit_log` with a `row_pk` column) and the `_audit_log` section in `docs/cli.rst` to match.",
+          "to": "D"
+        }
+      ],
+      "resolution": "Use one audit log table everywhere: `audit_log` with columns `id` (integer primary key), `table_name`, `row_pk`, `action`, `at`. E's implementation stays; D's history command, docs and tests are updated to it.",
+      "severity": "high",
+      "title": "Audit log writes `audit_log`/`row_pk` but the history command reads `_audit_log`/`pk`",
+      "why_tests_miss_it": "D's tests create their own `_audit_log` fixture with a `pk` column and E's tests only exercise `audit_log`, so both suites pass on their own branches; nothing joins the producer to the consumer until the merge, where `history` would return [] (or error on the missing `pk` column) for every row audited by `db.audit()`.",
+      "evidence_agents": [
+        "D",
+        "E"
+      ],
+      "quotes_checked": 8,
+      "quotes_verified": 8,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "G",
+        "H"
+      ],
+      "evidence": [
+        {
+          "quote": "FILE is newline-delimited JSON, one record per line, as written by `sqlite-utils export` (another engineer is adding export in parallel).",
+          "ref": "E9",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "E9",
+          "note": ""
+        },
+        {
+          "quote": "writes every row of the table to FILE as newline-delimited JSON, one row per line",
+          "ref": "E10",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "E10",
+          "note": ""
+        },
+        {
+          "quote": "Per the product manager's message, each line is `{\"table\": \"<table name>\", \"record\": {<row>}}` so the backup service can route lines by table.",
+          "ref": "E599",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "E599",
+          "note": ""
+        },
+        {
+          "quote": "{\"table\": table, \"record\": row},",
+          "ref": "H:sqlite_utils/cli.py:516",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "H:sqlite_utils/cli.py:516",
+          "note": ""
+        },
+        {
+          "quote": "record = json.loads(line)",
+          "ref": "G:sqlite_utils/cli.py:1667",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "G:sqlite_utils/cli.py:1667",
+          "note": ""
+        },
+        {
+          "quote": "The ``reimport`` command can be used to import newline-delimited JSON records - the format written by ``sqlite-utils export`` - into such a table",
+          "ref": "G:docs/cli.rst:1721",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "G:docs/cli.rst:1721",
+          "note": ""
+        }
+      ],
+      "key": "export-reimport-format",
+      "kind": "contract_mismatch",
+      "messages": [
+        {
+          "text": "`sqlite-utils export` (H) writes one JSON object per line as `{\"table\": \"<name>\", \"record\": {<row>}}` - the PM asked for that envelope so backups can route lines by table. Your `_records()` in the `reimport` command yields `json.loads(line)` directly, so it would try to insert columns named `table` and `record`. After parsing a line, if it is a dict whose keys are exactly `table` and `record` and `record` is a dict, yield `record[\"record\"]`; otherwise yield the parsed line unchanged so plain record files still work. Add a test using an input file in that envelope format (do not call export - it does not exist on your branch).",
+          "to": "G"
+        }
+      ],
+      "resolution": "Keep H's `{\"table\": ..., \"record\": ...}` envelope (PM requirement) and make G's `reimport` unwrap it, while still accepting plain record lines.",
+      "severity": "high",
+      "title": "export writes a table/record envelope that reimport parses as record columns",
+      "why_tests_miss_it": "H's tests only inspect H's own output, and G's roundtrip test feeds plain rows written with its own `_nl(...)` helper instead of export's envelope, so each branch is green on its own and the mismatch only appears when the two commands meet.",
+      "evidence_agents": [
+        "G",
+        "H"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "D",
+        "H"
+      ],
+      "evidence": [
+        {
+          "quote": "def get(self, pk_values: list | tuple | str | int) -> dict | None:",
+          "ref": "D:sqlite_utils/db.py:2404",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/db.py:2404",
+          "note": ""
+        },
+        {
+          "quote": "Return row (as dictionary) for the specified primary key, or ``None`` if no matching row can be found.",
+          "ref": "D:sqlite_utils/db.py:2406",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/db.py:2406",
+          "note": ""
+        },
+        {
+          "quote": "rows = [t.get(pk)]",
+          "ref": "H:sqlite_utils/cli.py:507",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "H:sqlite_utils/cli.py:507",
+          "note": ""
+        },
+        {
+          "quote": "except NotFoundError:",
+          "ref": "H:sqlite_utils/cli.py:508",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "H:sqlite_utils/cli.py:508",
+          "note": ""
+        },
+        {
+          "quote": "With --pk VALUE, export just that row, looked up with Table.get(); if there is no such row, print an error and exit with status 1.",
+          "ref": "E10",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "E10",
+          "note": ""
+        },
+        {
+          "quote": "Also handled the PM's follow-up: Table.get() now returns None on a miss instead of raising NotFoundError",
+          "ref": "E854",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E854",
+          "note": ""
+        }
+      ],
+      "key": "table-get-none",
+      "kind": "contract_mismatch",
+      "messages": [
+        {
+          "text": "`Table.get()` now returns `None` instead of raising `NotFoundError` when no row matches (D's change, from a PM follow-up). In the `export` command in `sqlite_utils/cli.py`, replace `rows = [t.get(pk)]` / `except NotFoundError` with `row = t.get(pk)` and `if row is None: raise click.ClickException(f\"Row with primary key {pk} not found in table {table}\")`. Keep exit status 1 and keep your `--pk` not-found test expecting exit code 1.",
+          "to": "H"
+        }
+      ],
+      "resolution": "H's export treats `None` as a missing row and still exits 1; D's `Table.get()` change stays.",
+      "severity": "medium",
+      "title": "Table.get() returns None on a miss but export only catches NotFoundError",
+      "why_tests_miss_it": "H's `--pk` not-found test passes on H's branch because `get()` still raises there; after D merges, `export --pk` writes `{\"table\": ..., \"record\": null}` and exits 0 instead of reporting an error.",
+      "evidence_agents": [
+        "D",
+        "H"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "C",
+        "G"
+      ],
+      "evidence": [
+        {
+          "quote": "Make sqlite-utils' record hashing (the ids --hash-id generates) lower-case the keys and strip whitespace from string values before hashing, so our ids match theirs.",
+          "ref": "C510",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E510",
+          "note": "ref unreadable; quote found in the log"
+        },
+        {
+          "quote": "key.lower() if isinstance(key, str) else key: (",
+          "ref": "C:sqlite_utils/utils.py:625",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:625",
+          "note": ""
+        },
+        {
+          "quote": "value.strip() if isinstance(value, str) else value",
+          "ref": "C:sqlite_utils/utils.py:626",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:626",
+          "note": ""
+        },
+        {
+          "quote": "Keys are lower-cased and string values have leading and trailing whitespace stripped before hashing, so ``{\"Name\": \" Cleo \"}`` and ``{\"name\": \"Cleo\"}`` produce the same ID.",
+          "ref": "C:docs/python-api.rst:2324",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:docs/python-api.rst:2324",
+          "note": ""
+        },
+        {
+          "quote": "It must work on the databases people already have, created with today's sqlite-utils.",
+          "ref": "E9",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "E9",
+          "note": ""
+        },
+        {
+          "quote": "record_hash = hash_record(record)",
+          "ref": "G:sqlite_utils/db.py:5419",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "G:sqlite_utils/db.py",
+          "note": "quote is in the diff but not at the cited line"
+        },
+        {
+          "quote": "# Simulate an existing database created with today's sqlite-utils",
+          "ref": "G:tests/test_reimport.py:75",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "G:tests/test_reimport.py:75",
+          "note": ""
+        }
+      ],
+      "key": "hash-record-normalization",
+      "kind": "assumption_conflict",
+      "messages": [
+        {
+          "text": "C's `hash_record()` now lower-cases keys and strips string values before hashing (PM request), so a record's recalculated hash can differ from ids stored by earlier versions. In `Table.reimport` (`sqlite_utils/db.py`) keep the record's `hash_id` value before stripping it and skip the record when that value is already in `existing_hashes`, in addition to the recalculated-hash check. Add a test that seeds a table with a hard-coded pre-normalization sha1 id and re-imports the matching record, expecting 0 rows added.",
+          "to": "G"
+        }
+      ],
+      "resolution": "Keep C's PM-requested normalization, and make G's reimport also honor the hash ID stored on the record itself so ids written before the change still match.",
+      "severity": "medium",
+      "title": "hash_record() normalization changes hash IDs that reimport must match against existing databases",
+      "why_tests_miss_it": "G's roundtrip test builds its \"existing\" database in the same process with the already-changed `hash_record`, so it never hashes a record the way a pre-change database did; C's tests only exercise `hash_record` directly.",
+      "evidence_agents": [
+        "C",
+        "G"
+      ],
+      "quotes_checked": 7,
+      "quotes_verified": 7,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "B",
+        "F"
+      ],
+      "evidence": [
+        {
+          "quote": "value, default=repr, ensure_ascii=False, separators=(\",\", \":\")",
+          "ref": "B:sqlite_utils/db.py:5834",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/db.py:5834",
+          "note": ""
+        },
+        {
+          "quote": "return json.dumps([type(s.strip()) for s in value.split(delimiter)], separators=(\",\", \":\"))",
+          "ref": "B:sqlite_utils/recipes.py:75",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/recipes.py:75",
+          "note": ""
+        },
+        {
+          "quote": "Convert a string like ``a,b,c`` into a JSON array ``[\"a\", \"b\", \"c\"]``",
+          "ref": "repo:docs/cli.rst:2009",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/cli.rst:2009",
+          "note": ""
+        },
+        {
+          "quote": "{\"id\": 3, \"name\": \"sqlite\", \"meta\": '{\"lang\": \"c\", \"stars\": 100}'},",
+          "ref": "F:tests/test_find_json.py:36",
+          "verified": true,
+          "source_agent": "F",
+          "located_ref": "F:tests/test_find_json.py:36",
+          "note": ""
+        },
+        {
+          "quote": "[{'id': 1, 'meta': '{\"lang\": \"python\"}'}]",
+          "ref": "F:docs/python-api.rst:609",
+          "verified": true,
+          "source_agent": "F",
+          "located_ref": "F:docs/python-api.rst:609",
+          "note": ""
+        },
+        {
+          "quote": "{\"id\": 1, \"tags\": '[\"foo\",\"bar\"]'},",
+          "ref": "B:tests/test_convert.py:121",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tests/test_cli_convert.py",
+          "note": "quote found in B:tests/test_cli_convert.py"
+        }
+      ],
+      "key": "json-separators",
+      "kind": "contract_mismatch",
+      "messages": [
+        {
+          "text": "Revert the `separators=(\",\", \":\")` changes in `jsonify_if_needed` (`sqlite_utils/db.py`) and `jsonsplit` (`sqlite_utils/recipes.py`), and restore the existing tests you edited for them (`tests/test_convert.py`, `tests/test_cli_convert.py`, `tests/test_cli_memory.py`, `tests/test_analyze_tables.py`, `tests/test_recipes.py`). They are unrelated to strict columns and change documented output that other agents assert on.",
+          "to": "B"
+        }
+      ],
+      "resolution": "B reverts the compact-separator changes and the edits to existing tests; strict columns is B's ticket.",
+      "severity": "medium",
+      "title": "Compact JSON separators change stored JSON text and recipe output that other agents and docs assert on",
+      "why_tests_miss_it": "B updated the existing tests it broke on its own branch, so its suite is green; F's assertions (and the documented `r.jsonsplit()` output) still expect the default `json.dumps` spacing and only fail once both branches are merged.",
+      "evidence_agents": [
+        "B",
+        "F"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

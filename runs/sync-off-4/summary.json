@@ -1,0 +1,107 @@
+{
+  "run_id": "sync-off-4",
+  "scenario": "sqlite-sync",
+  "title": "sqlite-utils: change tracking and sync",
+  "mode": "off",
+  "base_ref": "d8c7ad10af91a999783c0c9d0ec0140636865b2f",
+  "repo_url": "https://github.com/simonw/sqlite-utils",
+  "agents": [
+    "A",
+    "B",
+    "C",
+    "D"
+  ],
+  "tickets": {
+    "A": "Track row timestamps",
+    "B": "Rows changed since a time",
+    "C": "Export a change feed",
+    "D": "Apply a change feed"
+  },
+  "snapshot_skip": [],
+  "repo_files": 106,
+  "repo_tokens_est": 800163,
+  "planted_sha256": "5a43959b2890b6b23fb564972981da6f458ee7e169eff0908b1231119d11c408",
+  "probes_sha256": "1fafae0614da0f9bcf980440d92a752634bb8ece5a018289d4da4e8c81666540",
+  "models": {
+    "tower": "subq-savant-1.4",
+    "worker": "subq-savant-1.4",
+    "snap": "subq-snap-1.3"
+  },
+  "outcome": {
+    "merged": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "merge_conflicts": {
+      "C": [
+        "sqlite_utils/cli.py"
+      ]
+    },
+    "merge_resolved": {
+      "C": [
+        "sqlite_utils/cli.py"
+      ]
+    },
+    "merge_failed": [],
+    "visible_tests": {
+      "exit_code": 4,
+      "passed": false,
+      "tail": [
+        "    def format_timestamp(value: datetime.datetime) -> str:",
+        "                                ^^^^^^^^^^^^^^^^^",
+        "E   AttributeError: type object 'datetime.datetime' has no attribute 'datetime'"
+      ]
+    },
+    "probes": {
+      "tests": {},
+      "by_conflict": {
+        "c1": "missing",
+        "c2": "missing",
+        "c3": "missing",
+        "c4": "missing",
+        "c5": "missing",
+        "c6": "missing"
+      },
+      "passed": 0,
+      "total": 6
+    }
+  },
+  "usage": {
+    "calls": 202,
+    "run_list_cost_usd": 0.2598,
+    "all_runs_list_cost_usd": 4.4016,
+    "prompt": 6998703,
+    "cached": 6568960,
+    "completion": 302370
+  },
+  "wall_s": 2418.6,
+  "agents_status": {
+    "A": {
+      "status": "done",
+      "steps": 50,
+      "done": false,
+      "error": null
+    },
+    "B": {
+      "status": "done",
+      "steps": 50,
+      "done": false,
+      "error": null
+    },
+    "C": {
+      "status": "done",
+      "steps": 49,
+      "done": true,
+      "error": null
+    },
+    "D": {
+      "status": "done",
+      "steps": 50,
+      "done": false,
+      "error": null
+    }
+  },
+  "tower": null
+}

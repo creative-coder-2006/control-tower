@@ -1,0 +1,6 @@
+{
+  "label": "windows:4/8",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 4 of 8 contains only repository test files (test_cli_convert, test_cli_insert, test_cli_memory, test_cli_migrate, test_cli_record, test_create, test_fts, test_foreign_keys, etc.). No activity-log entries, announcements, or agent diffs appear in this window, so there is no cross-agent evidence I can quote. Nothing to report from this part.\"}",
+  "verified": [],
+  "rejected": []
+}

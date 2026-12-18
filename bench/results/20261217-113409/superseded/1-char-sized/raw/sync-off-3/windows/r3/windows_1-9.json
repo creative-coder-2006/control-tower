@@ -1,0 +1,6 @@
+{
+  "label": "windows:1/9",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 1 of 9 contains only the repository snapshot (base commit d8c7ad10af91) - no activity-log entries, no agent diffs and no announced decisions are visible yet, so there is nothing to check for coordination problems in this part. No issues raised or resolved.\"}",
+  "verified": [],
+  "rejected": []
+}

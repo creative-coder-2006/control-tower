@@ -1,0 +1,6 @@
+{
+  "label": "windows:1/9",
+  "raw": "{\n  \"conflicts\": [],\n  \"resolved_keys\": [],\n  \"notes\": \"Part 1 of 9 contains only the repository snapshot (base commit d8c7ad10af91) - no activity-log entries, agent diffs or tickets are present in this window, so no cross-agent coordination problem can be evidenced yet. Nothing reported from this part. Re-run with the later parts that contain the agents' work to get a full review.\"\n}",
+  "verified": [],
+  "rejected": []
+}

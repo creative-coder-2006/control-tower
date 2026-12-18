@@ -1,0 +1,6 @@
+{
+  "label": "windows:4/12",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 4 of 12 contains only repository snapshot files (tests/test_cli*.py, tests/test_column*.py, tests/test_constructor.py, tests/test_conversions.py, tests/test_convert.py, tests/test_create*.py): there is no activity-log entry and no agent diff in this window. With no evidence from two different agents (or a rule plus offending work), no coordination problem can be supported from this part, so I report none rather than invent one.\"}",
+  "verified": [],
+  "rejected": []
+}

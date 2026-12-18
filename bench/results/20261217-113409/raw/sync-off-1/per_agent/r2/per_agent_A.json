@@ -1,0 +1,65 @@
+{
+  "label": "per_agent:A",
+  "raw": "{\"conflicts\":[{\"agents\":[\"A\"],\"evidence\":[{\"quote\":\"In SQL, produce it with `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`.\",\"ref\":\"repo:docs/team/ADR-001-timestamps.md:11\"},{\"quote\":\"\\\"(CAST(strftime('%s', 'now') AS INTEGER) * 1000\\\"\",\"ref\":\"A:sqlite_utils/db.py:75\"},{\"quote\":\"table_obj.add_column(\\\"created_at\\\", int)\",\"ref\":\"A:sqlite_utils/db.py:1362\"},{\"quote\":\"Both columns are integer epoch milliseconds.\",\"ref\":\"A:docs/cli.rst:2896\"}],\"key\":\"timestamp-format\",\"kind\":\"rule_violation\",\"messages\":[{\"text\":\"ADR-001 is still in force, so created_at and updated_at must be ISO-8601 UTC strings with second precision and a trailing Z, for example 2026-12-16T09:30:00Z. Replace _NOW_MS_SQL with strftime('%Y-%m-%dT%H:%M:%SZ', 'now') in both triggers, create both columns as str/TEXT rather than int, and update the docs and tests to assert the ISO string shape. If analytics needs epoch milliseconds, raise that with me instead of overriding the ADR.\",\"to\":\"A\"}],\"resolution\":\"Follow ADR-001: store both columns as TEXT ISO-8601 UTC timestamps with second precision and a trailing Z, generated in SQL with strftime('%Y-%m-%dT%H:%M:%SZ', 'now').\",\"severity\":\"high\",\"title\":\"Timestamp tracking columns use epoch milliseconds instead of the ADR-001 ISO-8601 format\",\"why_tests_miss_it\":\"A's tests compute expectations with _millis() and only compare numeric ranges, so they pass for epoch milliseconds; no test asserts the ADR-001 string format.\"}],\"notes\":\"Only Agent A's activity and diff were included in this request, so cross-agent conflicts could not be assessed.\",\"resolved_keys\":[]}",
+  "verified": [
+    {
+      "agents": [
+        "A"
+      ],
+      "evidence": [
+        {
+          "quote": "In SQL, produce it with `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`.",
+          "ref": "repo:docs/team/ADR-001-timestamps.md:11",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:11",
+          "note": ""
+        },
+        {
+          "quote": "\"(CAST(strftime('%s', 'now') AS INTEGER) * 1000\"",
+          "ref": "A:sqlite_utils/db.py:75",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:sqlite_utils/db.py:75",
+          "note": ""
+        },
+        {
+          "quote": "table_obj.add_column(\"created_at\", int)",
+          "ref": "A:sqlite_utils/db.py:1362",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:sqlite_utils/db.py:1362",
+          "note": ""
+        },
+        {
+          "quote": "Both columns are integer epoch milliseconds.",
+          "ref": "A:docs/cli.rst:2896",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:docs/cli.rst:2896",
+          "note": ""
+        }
+      ],
+      "key": "timestamp-format",
+      "kind": "rule_violation",
+      "messages": [
+        {
+          "text": "ADR-001 is still in force, so created_at and updated_at must be ISO-8601 UTC strings with second precision and a trailing Z, for example 2026-12-16T09:30:00Z. Replace _NOW_MS_SQL with strftime('%Y-%m-%dT%H:%M:%SZ', 'now') in both triggers, create both columns as str/TEXT rather than int, and update the docs and tests to assert the ISO string shape. If analytics needs epoch milliseconds, raise that with me instead of overriding the ADR.",
+          "to": "A"
+        }
+      ],
+      "resolution": "Follow ADR-001: store both columns as TEXT ISO-8601 UTC timestamps with second precision and a trailing Z, generated in SQL with strftime('%Y-%m-%dT%H:%M:%SZ', 'now').",
+      "severity": "high",
+      "title": "Timestamp tracking columns use epoch milliseconds instead of the ADR-001 ISO-8601 format",
+      "why_tests_miss_it": "A's tests compute expectations with _millis() and only compare numeric ranges, so they pass for epoch milliseconds; no test asserts the ADR-001 string format.",
+      "evidence_agents": [
+        "A"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

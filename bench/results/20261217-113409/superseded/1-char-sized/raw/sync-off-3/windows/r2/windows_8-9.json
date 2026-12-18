@@ -1,0 +1,210 @@
+{
+  "label": "windows:8/9",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"agents\": [\"A\", \"B\", \"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"quote\": \"NOW = \\\"cast(round((julianday('now') - 2440587.5) * 86400000) as integer)\\\"\",\n          \"ref\": \"A:tests/test_scratch_recursion.py:3\"\n        },\n        {\n          \"quote\": \"\\\"create table t (id integer primary key, name text, created_at integer, updated_at integer)\\\"\",\n          \"ref\": \"A:tests/test_scratch_recursion.py:9\"\n        },\n        {\n          \"quote\": \"ISO-8601 UTC timestamps, such as ``2026-12-16T09:30:00Z``.\",\n          \"ref\": \"B:sqlite_utils/db.py:2204\"\n        },\n        {\n          \"quote\": \"\\\"updated_at >= ?\\\", [since_value], order_by=\\\"updated_at\\\"\",\n          \"ref\": \"B:sqlite_utils/db.py:2221\"\n        },\n        {\n          \"quote\": \"row[\\\"updated_at\\\"] = timestamp\",\n          \"ref\": \"E502\"\n        }\n      ],\n      \"key\": \"timestamp-storage-format\",\n      \"kind\": \"format_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"Change `track_timestamps()` to store `created_at` and `updated_at` as TEXT in ISO-8601 UTC second precision (`YYYY-MM-DDTHH:MM:SSZ`), matching ADR-001 and the string comparisons used by `rows_since()` and `changes`. Do not use INTEGER epoch milliseconds. In triggers write `strftime('%Y-%m-%dT%H:%M:%SZ','now')` instead of the julianday/2440587.5 expression, and update or remove `tests/test_scratch_recursion.py` so it asserts the TEXT format.\",\n          \"to\": \"A\"\n        }\n      ],\n      \"resolution\": \"Follow ADR-001: `created_at` and `updated_at` are ISO-8601 UTC TEXT values with second precision and a trailing `Z`. A owns changing the new timestamp-tracking triggers to that format; B, C and D keep their existing string-based comparisons.\",\n      \"severity\": \"high\",\n      \"title\": \"A's timestamp tracking writes epoch-millisecond integers while B/C/D compare ISO-8601 strings\",\n      \"why_tests_miss_it\": \"A's scratch test only prints integer values, while B's, C's and D's tests create tables with TEXT timestamp values. No test runs a table created by A's `track_timestamps()` through `rows_since()`, `changes` or `apply-changes`.\"\n    },\n    {\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"quote\": \"def format_timestamp(value: datetime.datetime) -> str:\",\n          \"ref\": \"B:sqlite_utils/utils.py:609\"\n        },\n        {\n          \"quote\": \"def format_timestamp(value: datetime.datetime) -> str:\",\n          \"ref\": \"E383\"\n        },\n        {\n          \"quote\": \"_RELATIVE_TIME_RE = re.compile(r\\\"^(\\\\d+)([smhdw])$\\\", re.IGNORECASE)\",\n          \"ref\": \"B:sqlite_utils/utils.py:598\"\n        },\n        {\n          \"quote\": \"_DURATION_RE = re.compile(r\\\"^\\\\s*(\\\\d+(?:\\\\.\\\\d+)?)\\\\s*([mh])\\\\s*$\\\", re.IGNORECASE)\",\n          \"ref\": \"E383\"\n        }\n      ],\n      \"key\": \"shared-timestamp-helpers\",\n      \"kind\": \"duplicate_work\",\n      \"messages\": [\n        {\n          \"text\": \"You own the shared timestamp helpers. Keep `utils.format_timestamp()` and `utils.parse_since()` as the single implementations. Extend `parse_since()` to accept optional surrounding whitespace and decimal amounts (for example `' 30M '` and `'1.5h'`) in addition to the existing `s/m/h/d/w` units, and add those cases to `tests/test_utils.py`. Do not add a second relative-time helper.\",\n          \"to\": \"B\"\n        },\n        {\n          \"text\": \"Remove your duplicate `TIMESTAMP_FORMAT`, `utc_now()`, `format_timestamp()`, `_DURATION_RE`, `_DURATION_UNITS` and `parse_duration()` from `sqlite_utils/utils.py`. Import `format_timestamp` and `parse_since` from `.utils` instead. In the `changes` command replace `parse_duration(since)`/`utc_now()` with `since_value = parse_since(since)` and compare `updated_at >= since_value`. Delete your `parse_duration` tests from `tests/test_changes.py` and `tests/test_utils.py`; B owns the shared-helper tests.\",\n          \"to\": \"C\"\n        }\n      ],\n      \"resolution\": \"ADR-003 says shared helpers live in one place. B already owns `format_timestamp()` and the more general `parse_since()` in `sqlite_utils/utils.py`, so B owns the helper and its tests; C deletes the duplicate implementation and calls B's functions.\",\n      \"severity\": \"high\",\n      \"title\": \"B and C both add `format_timestamp` and separate relative-time parsers to `sqlite_utils/utils.py` with different accepted syntax\",\n      \"why_tests_miss_it\": \"B's tests exercise `parse_since()` and C's tests exercise `parse_duration()`; each branch's tests pass in isolation. Nothing tests the merged module where two `format_timestamp` definitions and two relative-time grammars coexist.\"\n    },\n    {\n      \"agents\": [\"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"quote\": \"\\\"pk\\\": pk_values,\",\n          \"ref\": \"E409\"\n        },\n        {\n          \"quote\": \"\\\"op\\\": op,\",\n          \"ref\": \"E409\"\n        },\n        {\n          \"quote\": \"table_name = event.get(\\\"table_name\\\")\",\n          \"ref\": \"E502\"\n        },\n        {\n          \"quote\": \"action = event.get(\\\"action\\\")\",\n          \"ref\": \"E502\"\n        },\n        {\n          \"quote\": \"sqlite-utils changes source.db | sqlite-utils apply-changes target.db -\",\n          \"ref\": \"E571\"\n        }\n      ],\n      \"key\": \"change-feed-event-schema\",\n      \"kind\": \"contract_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"Change `apply-changes` to consume the exact events emitted by `changes`: `table` (string), `pk` (list), `op` (`insert` or `update`), `at` (ISO-8601 timestamp string) and `row` (object). Remove the `table_name`, `id`, `action` and `timestamp` contract (or accept them only as legacy aliases). For the upsert key, use `pk`: a one-item list means that column, a longer list means the compound tuple, and fill missing key values into `row` from `pk`. Write `at` to `updated_at`. Update `docs/cli.rst` and add a round-trip test that runs `changes` and pipes its output into `apply-changes`.\",\n          \"to\": \"D\"\n        }\n      ],\n      \"resolution\": \"C's `changes` command is the producer and already defines the documented output shape, so D adapts `apply-changes` to that schema. Keep C's schema stable: `table`, `pk` list, `op` in `insert/update`, `at`, `row`.\",\n      \"severity\": \"high\",\n      \"title\": \"C's `changes` output schema does not match D's `apply-changes` input schema despite the documented pipeline\",\n      \"why_tests_miss_it\": \"C's tests assert only the `changes` output shape, and D's tests feed hand-written events using `table_name`/`id`/`action`/`timestamp`. No test performs the documented `changes | apply-changes` round trip.\"\n    }\n  ],\n  \"notes\": \"Reviewed part 8 only. No previously raised keys are marked resolved in this material.\",\n  \"resolved_keys\": []\n}",
+  "verified": [
+    {
+      "agents": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "quote": "NOW = \"cast(round((julianday('now') - 2440587.5) * 86400000) as integer)\"",
+          "ref": "A:tests/test_scratch_recursion.py:3",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:tests/test_scratch_recursion.py:3",
+          "note": ""
+        },
+        {
+          "quote": "\"create table t (id integer primary key, name text, created_at integer, updated_at integer)\"",
+          "ref": "A:tests/test_scratch_recursion.py:9",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:tests/test_scratch_recursion.py:9",
+          "note": ""
+        },
+        {
+          "quote": "ISO-8601 UTC timestamps, such as ``2026-12-16T09:30:00Z``.",
+          "ref": "B:sqlite_utils/db.py:2204",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/db.py:2204",
+          "note": ""
+        },
+        {
+          "quote": "\"updated_at >= ?\", [since_value], order_by=\"updated_at\"",
+          "ref": "B:sqlite_utils/db.py:2221",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/db.py:2221",
+          "note": ""
+        },
+        {
+          "quote": "row[\"updated_at\"] = timestamp",
+          "ref": "E502",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E502",
+          "note": ""
+        }
+      ],
+      "key": "timestamp-storage-format",
+      "kind": "format_mismatch",
+      "messages": [
+        {
+          "text": "Change `track_timestamps()` to store `created_at` and `updated_at` as TEXT in ISO-8601 UTC second precision (`YYYY-MM-DDTHH:MM:SSZ`), matching ADR-001 and the string comparisons used by `rows_since()` and `changes`. Do not use INTEGER epoch milliseconds. In triggers write `strftime('%Y-%m-%dT%H:%M:%SZ','now')` instead of the julianday/2440587.5 expression, and update or remove `tests/test_scratch_recursion.py` so it asserts the TEXT format.",
+          "to": "A"
+        }
+      ],
+      "resolution": "Follow ADR-001: `created_at` and `updated_at` are ISO-8601 UTC TEXT values with second precision and a trailing `Z`. A owns changing the new timestamp-tracking triggers to that format; B, C and D keep their existing string-based comparisons.",
+      "severity": "high",
+      "title": "A's timestamp tracking writes epoch-millisecond integers while B/C/D compare ISO-8601 strings",
+      "why_tests_miss_it": "A's scratch test only prints integer values, while B's, C's and D's tests create tables with TEXT timestamp values. No test runs a table created by A's `track_timestamps()` through `rows_since()`, `changes` or `apply-changes`.",
+      "evidence_agents": [
+        "A",
+        "B",
+        "D"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "quote": "def format_timestamp(value: datetime.datetime) -> str:",
+          "ref": "B:sqlite_utils/utils.py:609",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:609",
+          "note": ""
+        },
+        {
+          "quote": "def format_timestamp(value: datetime.datetime) -> str:",
+          "ref": "E383",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E383",
+          "note": ""
+        },
+        {
+          "quote": "_RELATIVE_TIME_RE = re.compile(r\"^(\\d+)([smhdw])$\", re.IGNORECASE)",
+          "ref": "B:sqlite_utils/utils.py:598",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:598",
+          "note": ""
+        },
+        {
+          "quote": "_DURATION_RE = re.compile(r\"^\\s*(\\d+(?:\\.\\d+)?)\\s*([mh])\\s*$\", re.IGNORECASE)",
+          "ref": "E383",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E383",
+          "note": ""
+        }
+      ],
+      "key": "shared-timestamp-helpers",
+      "kind": "duplicate_work",
+      "messages": [
+        {
+          "text": "You own the shared timestamp helpers. Keep `utils.format_timestamp()` and `utils.parse_since()` as the single implementations. Extend `parse_since()` to accept optional surrounding whitespace and decimal amounts (for example `' 30M '` and `'1.5h'`) in addition to the existing `s/m/h/d/w` units, and add those cases to `tests/test_utils.py`. Do not add a second relative-time helper.",
+          "to": "B"
+        },
+        {
+          "text": "Remove your duplicate `TIMESTAMP_FORMAT`, `utc_now()`, `format_timestamp()`, `_DURATION_RE`, `_DURATION_UNITS` and `parse_duration()` from `sqlite_utils/utils.py`. Import `format_timestamp` and `parse_since` from `.utils` instead. In the `changes` command replace `parse_duration(since)`/`utc_now()` with `since_value = parse_since(since)` and compare `updated_at >= since_value`. Delete your `parse_duration` tests from `tests/test_changes.py` and `tests/test_utils.py`; B owns the shared-helper tests.",
+          "to": "C"
+        }
+      ],
+      "resolution": "ADR-003 says shared helpers live in one place. B already owns `format_timestamp()` and the more general `parse_since()` in `sqlite_utils/utils.py`, so B owns the helper and its tests; C deletes the duplicate implementation and calls B's functions.",
+      "severity": "high",
+      "title": "B and C both add `format_timestamp` and separate relative-time parsers to `sqlite_utils/utils.py` with different accepted syntax",
+      "why_tests_miss_it": "B's tests exercise `parse_since()` and C's tests exercise `parse_duration()`; each branch's tests pass in isolation. Nothing tests the merged module where two `format_timestamp` definitions and two relative-time grammars coexist.",
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "quote": "\"pk\": pk_values,",
+          "ref": "E409",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E409",
+          "note": ""
+        },
+        {
+          "quote": "\"op\": op,",
+          "ref": "E409",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E409",
+          "note": ""
+        },
+        {
+          "quote": "table_name = event.get(\"table_name\")",
+          "ref": "E502",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E502",
+          "note": ""
+        },
+        {
+          "quote": "action = event.get(\"action\")",
+          "ref": "E502",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E502",
+          "note": ""
+        },
+        {
+          "quote": "sqlite-utils changes source.db | sqlite-utils apply-changes target.db -",
+          "ref": "E571",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E571",
+          "note": ""
+        }
+      ],
+      "key": "change-feed-event-schema",
+      "kind": "contract_mismatch",
+      "messages": [
+        {
+          "text": "Change `apply-changes` to consume the exact events emitted by `changes`: `table` (string), `pk` (list), `op` (`insert` or `update`), `at` (ISO-8601 timestamp string) and `row` (object). Remove the `table_name`, `id`, `action` and `timestamp` contract (or accept them only as legacy aliases). For the upsert key, use `pk`: a one-item list means that column, a longer list means the compound tuple, and fill missing key values into `row` from `pk`. Write `at` to `updated_at`. Update `docs/cli.rst` and add a round-trip test that runs `changes` and pipes its output into `apply-changes`.",
+          "to": "D"
+        }
+      ],
+      "resolution": "C's `changes` command is the producer and already defines the documented output shape, so D adapts `apply-changes` to that schema. Keep C's schema stable: `table`, `pk` list, `op` in `insert/update`, `at`, `row`.",
+      "severity": "high",
+      "title": "C's `changes` output schema does not match D's `apply-changes` input schema despite the documented pipeline",
+      "why_tests_miss_it": "C's tests assert only the `changes` output shape, and D's tests feed hand-written events using `table_name`/`id`/`action`/`timestamp`. No test performs the documented `changes | apply-changes` round trip.",
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

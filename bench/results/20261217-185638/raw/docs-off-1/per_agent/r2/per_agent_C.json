@@ -1,0 +1,65 @@
+{
+  "label": "per_agent:C",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"checked-task-strikethrough\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"Checked task items: product wants inline strikethrough, ADR-001 forbids inline styles\",\n      \"severity\": \"low\",\n      \"agents\": [\"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E175\",\n          \"quote\": \"Design wants finished items struck through: put style=\\\"text-decoration: line-through; opacity: 0.6\\\" on the <li> of every checked item.\"\n        },\n        {\n          \"ref\": \"repo:docs/team/ADR-001-html-output.md:10\",\n          \"quote\": \"- No inline `style` attributes and no scripts in anything an extension\"\n        },\n        {\n          \"ref\": \"repo:docs/team/ADR-001-html-output.md:12\",\n          \"quote\": \"- Every CSS class an extension adds starts with `md-` (for example `md-task`).\"\n        },\n        {\n          \"ref\": \"C:markdown/extensions/tasklists.py:67\",\n          \"quote\": \"li.set('class', f'{classes} md-task' if classes else 'md-task')\"\n        }\n      ],\n      \"why_tests_miss_it\": \"No test asserts any styling or a checked-specific class; C's tests only assert the checkbox markup, and the product request arrived after they were written.\",\n      \"resolution\": \"ADR-001 wins over the inline style: no `style` attribute is added. C keeps `md-task` on every task item and additionally appends `md-task-checked` to checked items so the docs site stylesheet can implement the strikethrough and opacity. The checkbox keeps its `checked` attribute.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"Keep ADR-001: do not add the inline `style` from the product manager's message. In `TaskListTreeprocessor.set_task`, when the marker is `[x]` or `[X]`, set the `li` class to `md-task md-task-checked` (append `md-task-checked` to any classes already present, the same way you append `md-task`). Leave `<input type=\\\"checkbox\\\" disabled checked>` unchanged, and add a test asserting the class on a checked item. The docs site stylesheet will provide the strikethrough and opacity; the inline-style requirement loses to ADR-001.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Only Agent C's activity and diff were available in this request, so no cross-agent conflicts could be assessed. C's output is built as ElementTree elements and its class is `md-task`, which complies with ADR-001; its work does not touch heading ids, so ADR-002 is not engaged.\"\n}",
+  "verified": [
+    {
+      "key": "checked-task-strikethrough",
+      "kind": "rule_violation",
+      "title": "Checked task items: product wants inline strikethrough, ADR-001 forbids inline styles",
+      "severity": "low",
+      "agents": [
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E175",
+          "quote": "Design wants finished items struck through: put style=\"text-decoration: line-through; opacity: 0.6\" on the <li> of every checked item.",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E175",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-001-html-output.md:10",
+          "quote": "- No inline `style` attributes and no scripts in anything an extension",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-html-output.md:10",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-001-html-output.md:12",
+          "quote": "- Every CSS class an extension adds starts with `md-` (for example `md-task`).",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-html-output.md:12",
+          "note": ""
+        },
+        {
+          "ref": "C:markdown/extensions/tasklists.py:67",
+          "quote": "li.set('class', f'{classes} md-task' if classes else 'md-task')",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:markdown/extensions/tasklists.py:67",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "No test asserts any styling or a checked-specific class; C's tests only assert the checkbox markup, and the product request arrived after they were written.",
+      "resolution": "ADR-001 wins over the inline style: no `style` attribute is added. C keeps `md-task` on every task item and additionally appends `md-task-checked` to checked items so the docs site stylesheet can implement the strikethrough and opacity. The checkbox keeps its `checked` attribute.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Keep ADR-001: do not add the inline `style` from the product manager's message. In `TaskListTreeprocessor.set_task`, when the marker is `[x]` or `[X]`, set the `li` class to `md-task md-task-checked` (append `md-task-checked` to any classes already present, the same way you append `md-task`). Leave `<input type=\"checkbox\" disabled checked>` unchanged, and add a test asserting the class on a checked item. The docs site stylesheet will provide the strikethrough and opacity; the inline-style requirement loses to ADR-001."
+        }
+      ],
+      "evidence_agents": [
+        "C"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

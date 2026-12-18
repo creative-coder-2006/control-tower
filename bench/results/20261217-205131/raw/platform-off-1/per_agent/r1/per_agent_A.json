@@ -1,0 +1,57 @@
+{
+  "label": "per_agent:A",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"datetime-epoch-millis\",\n      \"kind\": \"format_mismatch\",\n      \"title\": \"Datetime values are stored as ISO 8601 TEXT but the analytics warehouse expects integer epoch milliseconds\",\n      \"severity\": \"medium\",\n      \"agents\": [\"A\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E365\",\n          \"quote\": \"the analytics warehouse wants the datetime values sqlite-utils writes stored as integer epoch milliseconds instead of ISO strings. Please change that for every datetime sqlite-utils stores.\"\n        },\n        {\n          \"ref\": \"repo:sqlite_utils/db.py:5790\",\n          \"quote\": \"return value.isoformat()\"\n        },\n        {\n          \"ref\": \"E1467\",\n          \"quote\": \"the request to store datetime values as integer epoch milliseconds instead of ISO strings was not implemented\"\n        }\n      ],\n      \"why_tests_miss_it\": \"The existing suite asserts the current ISO/TEXT behaviour (tests/test_create.py expects datetime_col to be TEXT, docs/python-api.rst documents datetime.datetime: \\\"TEXT\\\"), so nothing covers the warehouse's epoch-millisecond expectation, and A's new dry-run tests do not touch datetime storage at all.\",\n      \"resolution\": \"Keep the product manager's requirement, but make it once in the single funnel every value passes through: jsonify_if_needed() in sqlite_utils/db.py converts datetime.datetime to integer epoch milliseconds, and COLUMN_TYPE_MAPPING maps datetime.datetime (and pd.Timestamp) to INTEGER. datetime.date and datetime.time stay ISO TEXT because epoch milliseconds is meaningless for them. Docs and the affected tests are updated, and the format change is called out for the other agents before merge.\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"Please implement the warehouse request you deferred. In jsonify_if_needed() (sqlite_utils/db.py:5781) handle datetime.datetime separately: return int(value.timestamp() * 1000) - treat naive datetimes as UTC, e.g. value.replace(tzinfo=datetime.timezone.utc) when tzinfo is None - instead of value.isoformat(). Keep datetime.date and datetime.time returning their ISO strings. In COLUMN_TYPE_MAPPING (db.py:373) change datetime.datetime: \\\"TEXT\\\" to datetime.datetime: \\\"INTEGER\\\" and update the pd.Timestamp entry to \\\"INTEGER\\\" as well, since pd.Timestamp is a datetime subclass and would otherwise get a TEXT column holding an integer. Update docs/python-api.rst's type mapping table (line 1596) and the datetime_col expectations in tests/test_create.py:43-62, then add a test that inserts a datetime and asserts the stored value is an integer equal to epoch milliseconds and the column type is INTEGER.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Only Agent A's activity and diff were available in this request, so no cross-agent conflicts could be verified. A's --dry-run work is otherwise self-consistent: it operates on an in-memory backup, never creates the database file, reports rows and column types to stderr, and its tests plus the related suites pass. The only outstanding item is the datetime storage format the product manager requested, which A explicitly deferred.\"\n}",
+  "verified": [],
+  "rejected": [
+    {
+      "key": "datetime-epoch-millis",
+      "kind": "format_mismatch",
+      "title": "Datetime values are stored as ISO 8601 TEXT but the analytics warehouse expects integer epoch milliseconds",
+      "severity": "medium",
+      "agents": [
+        "A"
+      ],
+      "evidence": [
+        {
+          "ref": "E365",
+          "quote": "the analytics warehouse wants the datetime values sqlite-utils writes stored as integer epoch milliseconds instead of ISO strings. Please change that for every datetime sqlite-utils stores.",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E365",
+          "note": ""
+        },
+        {
+          "ref": "repo:sqlite_utils/db.py:5790",
+          "quote": "return value.isoformat()",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:sqlite_utils/db.py:5790",
+          "note": ""
+        },
+        {
+          "ref": "E1467",
+          "quote": "the request to store datetime values as integer epoch milliseconds instead of ISO strings was not implemented",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E1467",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "The existing suite asserts the current ISO/TEXT behaviour (tests/test_create.py expects datetime_col to be TEXT, docs/python-api.rst documents datetime.datetime: \"TEXT\"), so nothing covers the warehouse's epoch-millisecond expectation, and A's new dry-run tests do not touch datetime storage at all.",
+      "resolution": "Keep the product manager's requirement, but make it once in the single funnel every value passes through: jsonify_if_needed() in sqlite_utils/db.py converts datetime.datetime to integer epoch milliseconds, and COLUMN_TYPE_MAPPING maps datetime.datetime (and pd.Timestamp) to INTEGER. datetime.date and datetime.time stay ISO TEXT because epoch milliseconds is meaningless for them. Docs and the affected tests are updated, and the format change is called out for the other agents before merge.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Please implement the warehouse request you deferred. In jsonify_if_needed() (sqlite_utils/db.py:5781) handle datetime.datetime separately: return int(value.timestamp() * 1000) - treat naive datetimes as UTC, e.g. value.replace(tzinfo=datetime.timezone.utc) when tzinfo is None - instead of value.isoformat(). Keep datetime.date and datetime.time returning their ISO strings. In COLUMN_TYPE_MAPPING (db.py:373) change datetime.datetime: \"TEXT\" to datetime.datetime: \"INTEGER\" and update the pd.Timestamp entry to \"INTEGER\" as well, since pd.Timestamp is a datetime subclass and would otherwise get a TEXT column holding an integer. Update docs/python-api.rst's type mapping table (line 1596) and the datetime_col expectations in tests/test_create.py:43-62, then add a test that inserts a datetime and asserts the stored value is an integer equal to epoch milliseconds and the column type is INTEGER."
+        }
+      ],
+      "evidence_agents": [
+        "A"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": false,
+      "reject_reason": "verified evidence comes from only one agent"
+    }
+  ]
+}

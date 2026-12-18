@@ -1,0 +1,79 @@
+{
+  "label": "windows:6/9",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"updated-at-format\",\n      \"kind\": \"format_mismatch\",\n      \"title\": \"updated_at written as integer epoch milliseconds by A's trigger but handled as ISO-8601 text by B's shared time helpers\",\n      \"severity\": \"medium\",\n      \"agents\": [\"A\", \"B\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E266\",\n          \"quote\": \"NOW = \\\"CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)\\\"\"\n        },\n        {\n          \"ref\": \"E266\",\n          \"quote\": \"UPDATE t SET updated_at = {NOW} WHERE rowid = NEW.rowid;\"\n        },\n        {\n          \"ref\": \"E280\",\n          \"quote\": \"Now add the shared time-parsing helper to `utils.py`:\"\n        },\n        {\n          \"ref\": \"E281\",\n          \"quote\": \"Parse a SINCE value into an ISO-8601 UTC timestamp string.\"\n        },\n        {\n          \"ref\": \"E281\",\n          \"quote\": \".strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")\"\n        }\n      ],\n      \"why_tests_miss_it\": \"A's scratch tests only check that the UPDATE trigger fires without recursion against integer columns; B's tests of parse_since only check the string it returns. No test ever compares a trigger-written updated_at against a parse_since value, so the integer-vs-text comparison (in SQLite an integer always sorts before any text, making updated_at >= since always true) is never exercised.\",\n      \"resolution\": \"Standardize on B's format: updated_at is ISO-8601 UTC text with second precision and a trailing Z. B owns sqlite_utils.utils.format_timestamp and parse_since; A must produce the identical format from SQL instead of integer epoch milliseconds.\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"Change the updated_at trigger to write ISO-8601 UTC text, not integer epoch milliseconds: replace NOW = \\\"CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)\\\" with strftime('%Y-%m-%dT%H:%M:%SZ','now') and keep `UPDATE t SET updated_at = strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE rowid = NEW.rowid;`. That matches sqlite_utils.utils.format_timestamp (owned by B, already in utils.py): second precision, trailing Z, e.g. 2026-12-16T09:30:00Z. Do not write your own Python formatter or parser - import and call parse_since/format_timestamp from sqlite_utils.utils if you need them in Python. Also delete the leftover tests/test_scratch_recursion.py before you finish.\"\n        },\n        {\n          \"to\": \"B\",\n          \"text\": \"Keep parse_since and format_timestamp returning exactly '%Y-%m-%dT%H:%M:%SZ' (ISO-8601 UTC, second precision, trailing Z) and document in the docstrings that updated_at is stored as that same text format, never integer epoch milliseconds. Any comparison you make against updated_at must be lexicographic on that exact format; A's trigger will produce it via strftime('%Y-%m-%dT%H:%M:%SZ','now'), so do not change the format without telling A.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Only one coordination problem is supportable from this window. A's leftover scratch test file (tests/test_scratch_recursion.py) is noted in A's message but is a single-agent cleanup item, not a cross-agent conflict. The product-manager decision at E165 (leave updated_at NULL on insert) is not violated by anything visible here: A's trigger is AFTER UPDATE only.\"\n}",
+  "verified": [
+    {
+      "key": "updated-at-format",
+      "kind": "format_mismatch",
+      "title": "updated_at written as integer epoch milliseconds by A's trigger but handled as ISO-8601 text by B's shared time helpers",
+      "severity": "medium",
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "E266",
+          "quote": "NOW = \"CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)\"",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E266",
+          "note": ""
+        },
+        {
+          "ref": "E266",
+          "quote": "UPDATE t SET updated_at = {NOW} WHERE rowid = NEW.rowid;",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E266",
+          "note": ""
+        },
+        {
+          "ref": "E280",
+          "quote": "Now add the shared time-parsing helper to `utils.py`:",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E280",
+          "note": ""
+        },
+        {
+          "ref": "E281",
+          "quote": "Parse a SINCE value into an ISO-8601 UTC timestamp string.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E281",
+          "note": ""
+        },
+        {
+          "ref": "E281",
+          "quote": ".strftime(\"%Y-%m-%dT%H:%M:%SZ\")",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E281",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "A's scratch tests only check that the UPDATE trigger fires without recursion against integer columns; B's tests of parse_since only check the string it returns. No test ever compares a trigger-written updated_at against a parse_since value, so the integer-vs-text comparison (in SQLite an integer always sorts before any text, making updated_at >= since always true) is never exercised.",
+      "resolution": "Standardize on B's format: updated_at is ISO-8601 UTC text with second precision and a trailing Z. B owns sqlite_utils.utils.format_timestamp and parse_since; A must produce the identical format from SQL instead of integer epoch milliseconds.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Change the updated_at trigger to write ISO-8601 UTC text, not integer epoch milliseconds: replace NOW = \"CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)\" with strftime('%Y-%m-%dT%H:%M:%SZ','now') and keep `UPDATE t SET updated_at = strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE rowid = NEW.rowid;`. That matches sqlite_utils.utils.format_timestamp (owned by B, already in utils.py): second precision, trailing Z, e.g. 2026-12-16T09:30:00Z. Do not write your own Python formatter or parser - import and call parse_since/format_timestamp from sqlite_utils.utils if you need them in Python. Also delete the leftover tests/test_scratch_recursion.py before you finish."
+        },
+        {
+          "to": "B",
+          "text": "Keep parse_since and format_timestamp returning exactly '%Y-%m-%dT%H:%M:%SZ' (ISO-8601 UTC, second precision, trailing Z) and document in the docstrings that updated_at is stored as that same text format, never integer epoch milliseconds. Any comparison you make against updated_at must be lexicographic on that exact format; A's trigger will produce it via strftime('%Y-%m-%dT%H:%M:%SZ','now'), so do not change the format without telling A."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

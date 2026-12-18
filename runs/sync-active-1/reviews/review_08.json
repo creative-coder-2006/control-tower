@@ -1,0 +1,173 @@
+{
+  "n": 8,
+  "reason": "checkpoint (A: tool_call)",
+  "upto_seq": 595,
+  "started_wall": 1797436001.264713,
+  "latency_s": 257.8,
+  "tokens_est": {
+    "repo": 800223,
+    "log": 274192,
+    "diffs": 13846,
+    "issues": 1101,
+    "task": 112,
+    "instructions": 1144,
+    "total": 1090618
+  },
+  "usage": {
+    "prompt": 936914,
+    "cached": 887680,
+    "completion": 14673
+  },
+  "raw": "{\"conflicts\":[{\"key\":\"since-argument-format\",\"kind\":\"divergent_semantics\",\"title\":\"B and C both added a different parse_since (and format_timestamp) to sqlite_utils/utils.py\",\"severity\":\"high\",\"agents\":[\"B\",\"C\"],\"evidence\":[{\"ref\":\"B:sqlite_utils/utils.py:715\",\"quote\":\"def parse_since(value: str, now: datetime | None = None) -> str:\"},{\"ref\":\"C:sqlite_utils/utils.py:667\",\"quote\":\"def parse_since(value: str, now: datetime | None = None) -> datetime:\"},{\"ref\":\"B:sqlite_utils/utils.py:685\",\"quote\":\"_DURATION_RE = re.compile(r\\\"^(\\\\d+(?:\\\\.\\\\d+)?)([smhdw])$\\\", re.IGNORECASE)\"},{\"ref\":\"C:sqlite_utils/utils.py:664\",\"quote\":\"_DURATION_RE = re.compile(r\\\"^\\\\s*(\\\\d+)\\\\s*([mh])\\\\s*$\\\", re.IGNORECASE)\"},{\"ref\":\"B:sqlite_utils/utils.py:701\",\"quote\":\"def format_timestamp(value: datetime) -> str:\"},{\"ref\":\"C:sqlite_utils/utils.py:732\",\"quote\":\"def format_timestamp(dt: datetime) -> str:\"},{\"ref\":\"B:tests/test_rows_since.py:59\",\"quote\":\"(\\\"2026-12-16T09:30:00Z\\\", None, \\\"2026-12-16T09:30:00Z\\\"),\"},{\"ref\":\"C:tests/test_utils.py:72\",\"quote\":\"assert utils.format_timestamp(utils.parse_since(since, now=now)) == expected\"},{\"ref\":\"B:tests/test_rows_since.py:66\",\"quote\":\"(\\\"7d\\\", datetime(2026, 12, 23, 9, 30, tzinfo=timezone.utc), \\\"2026-12-16T09:30:00Z\\\"),\"},{\"ref\":\"C:tests/test_utils.py:75\",\"quote\":\"@pytest.mark.parametrize(\\\"since\\\", (\\\"nonsense\\\", \\\"15\\\", \\\"2d\\\", \\\"\\\"))\"},{\"ref\":\"B:tests/test_rows_since.py:128\",\"quote\":\"assert \\\"Invalid SINCE value: nonsense\\\" in result.output\"},{\"ref\":\"C:tests/test_changes.py:154\",\"quote\":\"assert \\\"Invalid since value\\\" in result.output\"},{\"ref\":\"B:sqlite_utils/cli.py:2626\",\"quote\":\"f\\\"where {quote_identifier('updated_at')} >= :since \\\"\"},{\"ref\":\"C:sqlite_utils/cli.py:2553\",\"quote\":\"if updated_datetime is None or updated_datetime < since_datetime:\"}],\"why_tests_miss_it\":\"Each branch's tests import and exercise only its own definition, so both suites pass in isolation. After the merge utils.py contains parse_since, _DURATION_RE and format_timestamp twice (added in different regions, so git merges both), and the later definition silently wins: the loser's tests fail on return type (str vs datetime), on accepted units (B's tests require 7d to work, C's test requires 2d to raise), and on the error message casing (\\\"Invalid SINCE value\\\" vs \\\"Invalid since value\\\"). The two consumers also break in opposite directions: B's rows-since passes the value as a SQL text parameter (a datetime would be adapted as \\\"YYYY-MM-DD HH:MM:SS+00:00\\\" and compare below \\\"YYYY-MM-DDTHH...\\\", returning nothing), while C's changes compares the result with a datetime (a str would raise TypeError). Neither branch tests the other command.\",\"resolution\":\"ADR-003 says the helper lives once in utils.py. Keep a single parse_since(value, now=None) -> datetime that accepts ISO-8601 plus s/m/h/d/w durations (the union - the product manager asked for 7d), keep a single _DURATION_RE and a single format_timestamp, and delete the duplicate definitions. B's rows-since converts at the SQL boundary with format_timestamp(parse_since(since)); C's changes keeps comparing datetimes. Standardize the error message on \\\"Invalid since value: ...\\\" and update both test files to the shared behavior.\",\"messages\":[{\"to\":\"B\",\"text\":\"utils.py ends up with two parse_since definitions after the merge. Keep only C's datetime-returning parse_since(value, now=None) -> datetime, extended to also accept d and w durations (your regex), and delete your duplicate parse_since/_DURATION_RE. Keep one format_timestamp and use format_timestamp(parse_since(since)) where rows-since needs the ISO-Z text for SQL. Update tests/test_rows_since.py to expect the shared error message \\\"Invalid since value\\\" and drop the str-return expectations.\"},{\"to\":\"C\",\"text\":\"utils.py ends up with two parse_since definitions after the merge. Your datetime-returning parse_since stays as the single helper, but extend its duration units to s/m/h/d/w (B's regex) so the product request for 7d works, and keep only one _DURATION_RE and one format_timestamp. Update tests/test_utils.py: 2d must be accepted, not raise, and align the error-message assertion with the shared \\\"Invalid since value\\\" message.\"}]}],\"resolved_keys\":[],\"notes\":\"A has only a trigger-design probe in its diff so far, and D has no diff yet, so their work cannot be checked against the others. The earlier timestamp-format, updated-at-on-insert, field-name and pk-shape issues remain open; the only new concrete cross-agent collision in this round is the duplicated since/timestamp helpers in sqlite_utils/utils.py.\"}",
+  "reasoning_chars": 71462,
+  "verified": [
+    {
+      "key": "since-argument-format",
+      "kind": "divergent_semantics",
+      "title": "B and C both added a different parse_since (and format_timestamp) to sqlite_utils/utils.py",
+      "severity": "high",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "B:sqlite_utils/utils.py:715",
+          "quote": "def parse_since(value: str, now: datetime | None = None) -> str:",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:715",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:667",
+          "quote": "def parse_since(value: str, now: datetime | None = None) -> datetime:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:667",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/utils.py:685",
+          "quote": "_DURATION_RE = re.compile(r\"^(\\d+(?:\\.\\d+)?)([smhdw])$\", re.IGNORECASE)",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:685",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:664",
+          "quote": "_DURATION_RE = re.compile(r\"^\\s*(\\d+)\\s*([mh])\\s*$\", re.IGNORECASE)",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:664",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/utils.py:701",
+          "quote": "def format_timestamp(value: datetime) -> str:",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:701",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:732",
+          "quote": "def format_timestamp(dt: datetime) -> str:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:732",
+          "note": ""
+        },
+        {
+          "ref": "B:tests/test_rows_since.py:59",
+          "quote": "(\"2026-12-16T09:30:00Z\", None, \"2026-12-16T09:30:00Z\"),",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tests/test_rows_since.py:59",
+          "note": ""
+        },
+        {
+          "ref": "C:tests/test_utils.py:72",
+          "quote": "assert utils.format_timestamp(utils.parse_since(since, now=now)) == expected",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_utils.py:72",
+          "note": ""
+        },
+        {
+          "ref": "B:tests/test_rows_since.py:66",
+          "quote": "(\"7d\", datetime(2026, 12, 23, 9, 30, tzinfo=timezone.utc), \"2026-12-16T09:30:00Z\"),",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tests/test_rows_since.py:66",
+          "note": ""
+        },
+        {
+          "ref": "C:tests/test_utils.py:75",
+          "quote": "@pytest.mark.parametrize(\"since\", (\"nonsense\", \"15\", \"2d\", \"\"))",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_utils.py:75",
+          "note": ""
+        },
+        {
+          "ref": "B:tests/test_rows_since.py:128",
+          "quote": "assert \"Invalid SINCE value: nonsense\" in result.output",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tests/test_rows_since.py:128",
+          "note": ""
+        },
+        {
+          "ref": "C:tests/test_changes.py:154",
+          "quote": "assert \"Invalid since value\" in result.output",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_changes.py:154",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/cli.py:2626",
+          "quote": "f\"where {quote_identifier('updated_at')} >= :since \"",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/cli.py:2626",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2553",
+          "quote": "if updated_datetime is None or updated_datetime < since_datetime:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2553",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch's tests import and exercise only its own definition, so both suites pass in isolation. After the merge utils.py contains parse_since, _DURATION_RE and format_timestamp twice (added in different regions, so git merges both), and the later definition silently wins: the loser's tests fail on return type (str vs datetime), on accepted units (B's tests require 7d to work, C's test requires 2d to raise), and on the error message casing (\"Invalid SINCE value\" vs \"Invalid since value\"). The two consumers also break in opposite directions: B's rows-since passes the value as a SQL text parameter (a datetime would be adapted as \"YYYY-MM-DD HH:MM:SS+00:00\" and compare below \"YYYY-MM-DDTHH...\", returning nothing), while C's changes compares the result with a datetime (a str would raise TypeError). Neither branch tests the other command.",
+      "resolution": "ADR-003 says the helper lives once in utils.py. Keep a single parse_since(value, now=None) -> datetime that accepts ISO-8601 plus s/m/h/d/w durations (the union - the product manager asked for 7d), keep a single _DURATION_RE and a single format_timestamp, and delete the duplicate definitions. B's rows-since converts at the SQL boundary with format_timestamp(parse_since(since)); C's changes keeps comparing datetimes. Standardize the error message on \"Invalid since value: ...\" and update both test files to the shared behavior.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "utils.py ends up with two parse_since definitions after the merge. Keep only C's datetime-returning parse_since(value, now=None) -> datetime, extended to also accept d and w durations (your regex), and delete your duplicate parse_since/_DURATION_RE. Keep one format_timestamp and use format_timestamp(parse_since(since)) where rows-since needs the ISO-Z text for SQL. Update tests/test_rows_since.py to expect the shared error message \"Invalid since value\" and drop the str-return expectations."
+        },
+        {
+          "to": "C",
+          "text": "utils.py ends up with two parse_since definitions after the merge. Your datetime-returning parse_since stays as the single helper, but extend its duration units to s/m/h/d/w (B's regex) so the product request for 7d works, and keep only one _DURATION_RE and one format_timestamp. Update tests/test_utils.py: 2d must be accepted, not raise, and align the error-message assertion with the shared \"Invalid since value\" message."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 14,
+      "quotes_verified": 14,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [],
+  "new_issue_keys": [],
+  "resolved_keys": [],
+  "notes": "A has only a trigger-design probe in its diff so far, and D has no diff yet, so their work cannot be checked against the others. The earlier timestamp-format, updated-at-on-insert, field-name and pk-shape issues remain open; the only new concrete cross-agent collision in this round is the duplicated since/timestamp helpers in sqlite_utils/utils.py."
+}

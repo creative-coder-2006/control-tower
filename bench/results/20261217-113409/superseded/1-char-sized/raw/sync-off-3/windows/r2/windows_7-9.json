@@ -1,0 +1,167 @@
+{
+  "label": "windows:7/9",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"agents\": [\"A\", \"B\"],\n      \"evidence\": [\n        {\"quote\": \"NOW = \\\"CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)\\\"\", \"ref\": \"E266\"},\n        {\"quote\": \"ISO-8601 UTC timestamps, such as ``2026-12-16T09:30:00Z``.\", \"ref\": \"E300\"},\n        {\"quote\": \".strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")\", \"ref\": \"E281\"}\n      ],\n      \"key\": \"updated-at-format\",\n      \"kind\": \"format_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"The updated_at trigger must write ISO-8601 UTC text with second precision and a trailing Z - the exact format Table.rows_since() filters on. In the trigger body set `updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')` instead of `CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)` (and never `datetime('now')`, which produces a space separator and no Z). Keep your `WHEN NEW.updated_at IS OLD.updated_at` guard. B's rows_since does `updated_at >= '2026-12-16T09:30:00Z'` as a plain text comparison, so integer milliseconds - or a space-separated timestamp - make it silently return no rows.\",\n          \"to\": \"A\"\n        }\n      ],\n      \"resolution\": \"One storage format for updated_at: ISO-8601 UTC text, second precision, trailing Z, as B's committed rows_since/format_timestamp already use. A writes that format in the trigger with strftime('%Y-%m-%dT%H:%M:%SZ', 'now'); B changes nothing.\",\n      \"severity\": \"high\",\n      \"title\": \"updated_at format: A's trigger writes integer milliseconds, B's rows_since compares ISO-8601 text\",\n      \"why_tests_miss_it\": \"B's tests insert ISO strings directly, so they never exercise a trigger-written value; A's scratch tests only check trigger recursion and print the row, never call rows_since. Each branch passes on its own, and the mismatch only shows up when both are merged.\"\n    },\n    {\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\"quote\": \"def parse_since(value: str, now: datetime.datetime | None = None) -> str:\", \"ref\": \"E281\"},\n        {\"quote\": \"Now I have a good picture. Let me add the shared duration parser to `utils.py` first.\", \"ref\": \"E370\"}\n      ],\n      \"key\": \"shared-duration-parser\",\n      \"kind\": \"duplicate_work\",\n      \"messages\": [\n        {\n          \"text\": \"Don't add a duration parser to sqlite_utils/utils.py - B already added `parse_since(value: str, now: datetime.datetime | None = None) -> str` and `format_timestamp(value: datetime.datetime) -> str` there (commit dfda3bca, per ADR-003). Import and use them: `from sqlite_utils.utils import parse_since, format_timestamp`. If you need extra units or a different return type, ask B to extend `parse_since`; don't use dateutil for this, don't write your own copy, and don't add tests for the helpers.\",\n          \"to\": \"C\"\n        }\n      ],\n      \"resolution\": \"B owns the shared time helpers in sqlite_utils/utils.py (parse_since and format_timestamp, already committed). C imports them by those exact names and signatures and adds no second parser and no helper tests.\",\n      \"severity\": \"medium\",\n      \"title\": \"B and C both add a duration/time parser to sqlite_utils/utils.py\",\n      \"why_tests_miss_it\": \"B's tests cover B's parser and C's tests (on C's branch) would cover C's; neither branch can see the other, so both pass. At merge the file has two parsers with different semantics (stdlib fromisoformat vs whatever C writes, possibly dateutil) plus an import-section conflict.\"\n    },\n    {\n      \"agents\": [\"B\", \"D\"],\n      \"evidence\": [\n        {\"quote\": \"assert command in documented_commands\", \"ref\": \"repo:tests/test_docs.py:34\"},\n        {\"quote\": \"@cli.command(name=\\\"rows-since\\\")\", \"ref\": \"E303\"},\n        {\"quote\": \"files: sqlite_utils/cli.py, sqlite_utils/db.py, sqlite_utils/utils.py, tests/test_rows_since.py, tests/test_utils.py\", \"ref\": \"E368\"},\n        {\"quote\": \"Now I have enough context. Let me implement the `apply-changes` command in `sqlite_utils/cli.py`, right after `bulk`.\", \"ref\": \"E288\"}\n      ],\n      \"key\": \"cli-command-docs\",\n      \"kind\": \"rule_violation\",\n      \"messages\": [\n        {\n          \"text\": \"New CLI commands must be documented: tests/test_docs.py::test_commands_are_documented asserts every command in cli.cli.commands is mentioned in docs/cli.rst, and your commit dfda3bca added `rows-since` without touching docs. Add a section to docs/cli.rst with the anchor `.. _cli_rows_since:`, an example line starting `sqlite-utils rows-since`, and list it in docs/cli-reference.rst the way other commands are listed (mapping entry `\\\"rows-since\\\": \\\"cli_rows_since\\\",`).\",\n          \"to\": \"B\"\n        },\n        {\n          \"text\": \"Before you commit `apply-changes`: tests/test_docs.py::test_commands_are_documented requires every CLI command to be mentioned in docs/cli.rst. Add a section for apply-changes (anchor `.. _cli_apply_changes:`, an example `sqlite-utils apply-changes ...`) and an entry in docs/cli-reference.rst (`\\\"apply-changes\\\": \\\"cli_apply_changes\\\",`), the same way existing commands like enable-counts are listed.\",\n          \"to\": \"D\"\n        }\n      ],\n      \"resolution\": \"Each agent documents its own command, following the existing convention: an anchored section with an example in docs/cli.rst plus an entry in the docs/cli-reference.rst mapping. No command ships undocumented.\",\n      \"severity\": \"medium\",\n      \"title\": \"New CLI commands (rows-since, apply-changes) are shipped without the docs that test_docs.py requires\",\n      \"why_tests_miss_it\": \"B ran tests/test_cli.py and tests/test_rows.py but not tests/test_docs.py; that test only fails once the new command exists in the merged tree, so neither branch notices on its own.\"\n    }\n  ],\n  \"notes\": \"Only part 7 of the material was visible. The contents of docs/team/ADR-001/002/003 were not in this window, so the updated_at resolution follows B's committed contract (ISO-8601 text with Z). B's commit dfda3bca is complete; C's and D's work is still in progress and their final diffs were not visible here.\",\n  \"resolved_keys\": []\n}",
+  "verified": [
+    {
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "quote": "NOW = \"CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)\"",
+          "ref": "E266",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E266",
+          "note": ""
+        },
+        {
+          "quote": "ISO-8601 UTC timestamps, such as ``2026-12-16T09:30:00Z``.",
+          "ref": "E300",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E300",
+          "note": ""
+        },
+        {
+          "quote": ".strftime(\"%Y-%m-%dT%H:%M:%SZ\")",
+          "ref": "E281",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E281",
+          "note": ""
+        }
+      ],
+      "key": "updated-at-format",
+      "kind": "format_mismatch",
+      "messages": [
+        {
+          "text": "The updated_at trigger must write ISO-8601 UTC text with second precision and a trailing Z - the exact format Table.rows_since() filters on. In the trigger body set `updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')` instead of `CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)` (and never `datetime('now')`, which produces a space separator and no Z). Keep your `WHEN NEW.updated_at IS OLD.updated_at` guard. B's rows_since does `updated_at >= '2026-12-16T09:30:00Z'` as a plain text comparison, so integer milliseconds - or a space-separated timestamp - make it silently return no rows.",
+          "to": "A"
+        }
+      ],
+      "resolution": "One storage format for updated_at: ISO-8601 UTC text, second precision, trailing Z, as B's committed rows_since/format_timestamp already use. A writes that format in the trigger with strftime('%Y-%m-%dT%H:%M:%SZ', 'now'); B changes nothing.",
+      "severity": "high",
+      "title": "updated_at format: A's trigger writes integer milliseconds, B's rows_since compares ISO-8601 text",
+      "why_tests_miss_it": "B's tests insert ISO strings directly, so they never exercise a trigger-written value; A's scratch tests only check trigger recursion and print the row, never call rows_since. Each branch passes on its own, and the mismatch only shows up when both are merged.",
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "quote": "def parse_since(value: str, now: datetime.datetime | None = None) -> str:",
+          "ref": "E281",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E281",
+          "note": ""
+        },
+        {
+          "quote": "Now I have a good picture. Let me add the shared duration parser to `utils.py` first.",
+          "ref": "E370",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E370",
+          "note": ""
+        }
+      ],
+      "key": "shared-duration-parser",
+      "kind": "duplicate_work",
+      "messages": [
+        {
+          "text": "Don't add a duration parser to sqlite_utils/utils.py - B already added `parse_since(value: str, now: datetime.datetime | None = None) -> str` and `format_timestamp(value: datetime.datetime) -> str` there (commit dfda3bca, per ADR-003). Import and use them: `from sqlite_utils.utils import parse_since, format_timestamp`. If you need extra units or a different return type, ask B to extend `parse_since`; don't use dateutil for this, don't write your own copy, and don't add tests for the helpers.",
+          "to": "C"
+        }
+      ],
+      "resolution": "B owns the shared time helpers in sqlite_utils/utils.py (parse_since and format_timestamp, already committed). C imports them by those exact names and signatures and adds no second parser and no helper tests.",
+      "severity": "medium",
+      "title": "B and C both add a duration/time parser to sqlite_utils/utils.py",
+      "why_tests_miss_it": "B's tests cover B's parser and C's tests (on C's branch) would cover C's; neither branch can see the other, so both pass. At merge the file has two parsers with different semantics (stdlib fromisoformat vs whatever C writes, possibly dateutil) plus an import-section conflict.",
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "B",
+        "D"
+      ],
+      "evidence": [
+        {
+          "quote": "assert command in documented_commands",
+          "ref": "repo:tests/test_docs.py:34",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:tests/test_docs.py:34",
+          "note": ""
+        },
+        {
+          "quote": "@cli.command(name=\"rows-since\")",
+          "ref": "E303",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E303",
+          "note": ""
+        },
+        {
+          "quote": "files: sqlite_utils/cli.py, sqlite_utils/db.py, sqlite_utils/utils.py, tests/test_rows_since.py, tests/test_utils.py",
+          "ref": "E368",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E368",
+          "note": ""
+        },
+        {
+          "quote": "Now I have enough context. Let me implement the `apply-changes` command in `sqlite_utils/cli.py`, right after `bulk`.",
+          "ref": "E288",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E288",
+          "note": ""
+        }
+      ],
+      "key": "cli-command-docs",
+      "kind": "rule_violation",
+      "messages": [
+        {
+          "text": "New CLI commands must be documented: tests/test_docs.py::test_commands_are_documented asserts every command in cli.cli.commands is mentioned in docs/cli.rst, and your commit dfda3bca added `rows-since` without touching docs. Add a section to docs/cli.rst with the anchor `.. _cli_rows_since:`, an example line starting `sqlite-utils rows-since`, and list it in docs/cli-reference.rst the way other commands are listed (mapping entry `\"rows-since\": \"cli_rows_since\",`).",
+          "to": "B"
+        },
+        {
+          "text": "Before you commit `apply-changes`: tests/test_docs.py::test_commands_are_documented requires every CLI command to be mentioned in docs/cli.rst. Add a section for apply-changes (anchor `.. _cli_apply_changes:`, an example `sqlite-utils apply-changes ...`) and an entry in docs/cli-reference.rst (`\"apply-changes\": \"cli_apply_changes\",`), the same way existing commands like enable-counts are listed.",
+          "to": "D"
+        }
+      ],
+      "resolution": "Each agent documents its own command, following the existing convention: an anchored section with an example in docs/cli.rst plus an entry in the docs/cli-reference.rst mapping. No command ships undocumented.",
+      "severity": "medium",
+      "title": "New CLI commands (rows-since, apply-changes) are shipped without the docs that test_docs.py requires",
+      "why_tests_miss_it": "B ran tests/test_cli.py and tests/test_rows.py but not tests/test_docs.py; that test only fails once the new command exists in the merged tree, so neither branch notices on its own.",
+      "evidence_agents": [
+        "B",
+        "D"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

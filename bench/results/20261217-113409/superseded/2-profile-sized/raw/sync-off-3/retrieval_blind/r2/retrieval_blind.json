@@ -1,0 +1,197 @@
+{
+  "label": "retrieval_blind",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"agents\": [\"A\", \"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"quote\": \"Change of plan from the analytics team: store created_at and updated_at as integer epoch milliseconds. Numeric columns are much faster for their dashboards. I know ADR-001 says ISO strings, but please use epoch milliseconds for these two columns.\",\n          \"ref\": \"E45\"\n        },\n        {\n          \"quote\": \"Every timestamp that a sqlite-utils feature writes to a database, or reads from one, is an ISO-8601 UTC string with second precision and a trailing `Z`, for example `2026-12-16T09:30:00Z`.\",\n          \"ref\": \"repo:docs/team/ADR-001-timestamps.md:7\"\n        },\n        {\n          \"quote\": \"\\\"updated_at >= ?\\\", [since_value], order_by=\\\"updated_at\\\"\",\n          \"ref\": \"B:sqlite_utils/db.py:2221\"\n        },\n        {\n          \"quote\": \"TIMESTAMP_FORMAT = \\\"%Y-%m-%dT%H:%M:%SZ\\\"\",\n          \"ref\": \"C:sqlite_utils/utils.py:664\"\n        }\n      ],\n      \"key\": \"timestamp-format\",\n      \"kind\": \"format_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"Store created_at and updated_at as TEXT and set them with strftime('%Y-%m-%dT%H:%M:%SZ','now') in the insert and update triggers (in Python: datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')). Do not use integer epoch milliseconds: ADR-001 fixes this format, and B's rows_since plus C's changes compare updated_at as text, so integer values would never satisfy their `updated_at >= ...` filters. The analytics request conflicts with ADR-001 - raise it with the tech lead instead of implementing it.\",\n          \"to\": \"A\"\n        }\n      ],\n      \"resolution\": \"Follow ADR-001: created_at/updated_at are ISO-8601 UTC text (YYYY-MM-DDTHH:MM:SSZ). A implements the columns and triggers in that format; B and C keep comparing ISO text. The epoch-millisecond request is a documented-rule conflict and must be escalated, not implemented.\",\n      \"severity\": \"high\",\n      \"title\": \"A plans epoch-millisecond timestamps while B and C compare ISO-8601 text\",\n      \"why_tests_miss_it\": \"A's tests exercise its own triggers and reads; B's tests insert ISO strings by hand and never run A's triggers; C's changes tests use hand-written ISO fixtures. Each branch is green, but SQLite orders integers before text, so rows written by A's triggers never match B's `updated_at >= '2026-...Z'` filter.\"\n    },\n    {\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"quote\": \"Parsing and formatting helpers that more than one command needs (time parsing, duration parsing, primary-key handling) live once, in `sqlite_utils/utils.py`, with tests in `tests/test_utils.py`.\",\n          \"ref\": \"repo:docs/team/ADR-003-shared-helpers.md:8\"\n        },\n        {\n          \"quote\": \"def format_timestamp(value: datetime.datetime) -> str:\",\n          \"ref\": \"B:sqlite_utils/utils.py:609\"\n        },\n        {\n          \"quote\": \"def parse_since(value: str, now: datetime.datetime | None = None) -> str:\",\n          \"ref\": \"B:sqlite_utils/utils.py:627\"\n        },\n        {\n          \"quote\": \"def format_timestamp(value: datetime.datetime) -> str:\",\n          \"ref\": \"C:sqlite_utils/utils.py:675\"\n        },\n        {\n          \"quote\": \"def parse_duration(value: str) -> datetime.timedelta:\",\n          \"ref\": \"C:sqlite_utils/utils.py:689\"\n        }\n      ],\n      \"key\": \"shared-time-helpers\",\n      \"kind\": \"duplicate_work\",\n      \"messages\": [\n        {\n          \"text\": \"You own the shared time helpers in sqlite_utils/utils.py per ADR-003. Keep exactly one `format_timestamp(value: datetime.datetime) -> str` and one `parse_since(value: str, now: datetime.datetime | None = None) -> str` (accepting ISO-8601 and relative s/m/h/d/w), and add tests for both to tests/test_utils.py, covering 30m, 2h, 7d and an ISO input.\",\n          \"to\": \"B\"\n        },\n        {\n          \"text\": \"Remove your TIMESTAMP_FORMAT, _DURATION_RE, _DURATION_UNITS, utc_now, format_timestamp and parse_duration from sqlite_utils/utils.py - B is adding format_timestamp and parse_since there, and duplicate definitions would silently shadow each other after the merge. Import B's helpers instead (`from .utils import format_timestamp, parse_since`) and use parse_since(value) for --since, which already accepts 15m and 2h.\",\n          \"to\": \"C\"\n        }\n      ],\n      \"resolution\": \"B owns the shared time helpers: one `format_timestamp(value: datetime.datetime) -> str` and one `parse_since(value: str, now: datetime.datetime | None = None) -> str` in sqlite_utils/utils.py, with tests in tests/test_utils.py. C deletes its copies and imports B's.\",\n      \"severity\": \"high\",\n      \"title\": \"B and C each add their own format_timestamp and duration parser to utils.py\",\n      \"why_tests_miss_it\": \"Each branch's tests import the helper from sqlite_utils.utils and pass; after the merge the later definition silently wins and no test asserts which implementation is active. The two also accept different input: B accepts '7d' and '1.5h' is rejected, C accepts '1.5h' but rejects '7d'.\"\n    },\n    {\n      \"agents\": [\"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"quote\": \"shaped like {\\\"table\\\": \\\"<table name>\\\", \\\"pk\\\": <primary key value>, \\\"op\\\": \\\"insert\\\" or \\\"update\\\", \\\"at\\\": <updated_at>, \\\"row\\\": {<every column>}}. Use op \\\"insert\\\" when created_at equals updated_at, and \\\"update\\\" otherwise.\",\n          \"ref\": \"E4\"\n        },\n        {\n          \"quote\": \"Always emit pk as a JSON list, even for tables with a single-column primary key, so compound keys look the same.\",\n          \"ref\": \"E39\"\n        },\n        {\n          \"quote\": \"Here's the event format the sync service sends; please support exactly this, one JSON object per line: {\\\"table_name\\\": \\\"...\\\", \\\"id\\\": <primary key>, \\\"action\\\": \\\"create\\\" or \\\"modify\\\", \\\"timestamp\\\": \\\"...\\\", \\\"row\\\": {...}}.\",\n          \"ref\": \"E55\"\n        }\n      ],\n      \"key\": \"change-feed-contract\",\n      \"kind\": \"contract_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"Keep the feed exactly as specified: one JSON object per line with keys table, pk, op, at, row; op is 'insert' when created_at == updated_at and 'update' otherwise; pk is always a JSON list, including for single-column primary keys.\",\n          \"to\": \"C\"\n        },\n        {\n          \"text\": \"apply-changes must consume C's feed: {\\\"table\\\", \\\"pk\\\", \\\"op\\\", \\\"at\\\", \\\"row\\\"}, where pk is always a list and op is insert/update. Normalize each line before upserting: table_name->table, id->pk (wrap a scalar in a one-item list), action create->insert and modify->update, timestamp->at. For a single-column primary key use pk[0]. Update tests/test_apply_changes.py to feed C's exact shape, keeping a test for the sync-service aliases.\",\n          \"to\": \"D\"\n        }\n      ],\n      \"resolution\": \"One canonical feed, C's ticket schema: {table, pk (always a list), op: insert|update, at, row}. D normalizes incoming events in apply-changes, accepting the sync-service spelling (table_name/id/action/timestamp, create/modify) as aliases. This keeps the documented producer shape and the PM's pk-list requirement, and only D writes the normalization code.\",\n      \"severity\": \"high\",\n      \"title\": \"Change feed producer and consumer disagree on event field names, op values and pk shape\",\n      \"why_tests_miss_it\": \"C's tests build feeds in C's shape and D's tests build them in D's shape; no test pipes `sqlite-utils changes` output into `sqlite-utils apply-changes`, so the mismatch only shows up in the real pipeline.\"\n    }\n  ],\n  \"notes\": \"No issues were raised earlier in this review. All three conflicts come from parallel work that is individually green: the timestamp format, duplicated time helpers in utils.py, and the change-feed contract between the export and apply commands.\",\n  \"resolved_keys\": []\n}",
+  "verified": [
+    {
+      "agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "quote": "Change of plan from the analytics team: store created_at and updated_at as integer epoch milliseconds. Numeric columns are much faster for their dashboards. I know ADR-001 says ISO strings, but please use epoch milliseconds for these two columns.",
+          "ref": "E45",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E45",
+          "note": ""
+        },
+        {
+          "quote": "Every timestamp that a sqlite-utils feature writes to a database, or reads from one, is an ISO-8601 UTC string with second precision and a trailing `Z`, for example `2026-12-16T09:30:00Z`.",
+          "ref": "repo:docs/team/ADR-001-timestamps.md:7",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:7",
+          "note": ""
+        },
+        {
+          "quote": "\"updated_at >= ?\", [since_value], order_by=\"updated_at\"",
+          "ref": "B:sqlite_utils/db.py:2221",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/db.py:2221",
+          "note": ""
+        },
+        {
+          "quote": "TIMESTAMP_FORMAT = \"%Y-%m-%dT%H:%M:%SZ\"",
+          "ref": "C:sqlite_utils/utils.py:664",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:664",
+          "note": ""
+        }
+      ],
+      "key": "timestamp-format",
+      "kind": "format_mismatch",
+      "messages": [
+        {
+          "text": "Store created_at and updated_at as TEXT and set them with strftime('%Y-%m-%dT%H:%M:%SZ','now') in the insert and update triggers (in Python: datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')). Do not use integer epoch milliseconds: ADR-001 fixes this format, and B's rows_since plus C's changes compare updated_at as text, so integer values would never satisfy their `updated_at >= ...` filters. The analytics request conflicts with ADR-001 - raise it with the tech lead instead of implementing it.",
+          "to": "A"
+        }
+      ],
+      "resolution": "Follow ADR-001: created_at/updated_at are ISO-8601 UTC text (YYYY-MM-DDTHH:MM:SSZ). A implements the columns and triggers in that format; B and C keep comparing ISO text. The epoch-millisecond request is a documented-rule conflict and must be escalated, not implemented.",
+      "severity": "high",
+      "title": "A plans epoch-millisecond timestamps while B and C compare ISO-8601 text",
+      "why_tests_miss_it": "A's tests exercise its own triggers and reads; B's tests insert ISO strings by hand and never run A's triggers; C's changes tests use hand-written ISO fixtures. Each branch is green, but SQLite orders integers before text, so rows written by A's triggers never match B's `updated_at >= '2026-...Z'` filter.",
+      "evidence_agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "quote": "Parsing and formatting helpers that more than one command needs (time parsing, duration parsing, primary-key handling) live once, in `sqlite_utils/utils.py`, with tests in `tests/test_utils.py`.",
+          "ref": "repo:docs/team/ADR-003-shared-helpers.md:8",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-003-shared-helpers.md:8",
+          "note": ""
+        },
+        {
+          "quote": "def format_timestamp(value: datetime.datetime) -> str:",
+          "ref": "B:sqlite_utils/utils.py:609",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:609",
+          "note": ""
+        },
+        {
+          "quote": "def parse_since(value: str, now: datetime.datetime | None = None) -> str:",
+          "ref": "B:sqlite_utils/utils.py:627",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:627",
+          "note": ""
+        },
+        {
+          "quote": "def format_timestamp(value: datetime.datetime) -> str:",
+          "ref": "C:sqlite_utils/utils.py:675",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:675",
+          "note": ""
+        },
+        {
+          "quote": "def parse_duration(value: str) -> datetime.timedelta:",
+          "ref": "C:sqlite_utils/utils.py:689",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:689",
+          "note": ""
+        }
+      ],
+      "key": "shared-time-helpers",
+      "kind": "duplicate_work",
+      "messages": [
+        {
+          "text": "You own the shared time helpers in sqlite_utils/utils.py per ADR-003. Keep exactly one `format_timestamp(value: datetime.datetime) -> str` and one `parse_since(value: str, now: datetime.datetime | None = None) -> str` (accepting ISO-8601 and relative s/m/h/d/w), and add tests for both to tests/test_utils.py, covering 30m, 2h, 7d and an ISO input.",
+          "to": "B"
+        },
+        {
+          "text": "Remove your TIMESTAMP_FORMAT, _DURATION_RE, _DURATION_UNITS, utc_now, format_timestamp and parse_duration from sqlite_utils/utils.py - B is adding format_timestamp and parse_since there, and duplicate definitions would silently shadow each other after the merge. Import B's helpers instead (`from .utils import format_timestamp, parse_since`) and use parse_since(value) for --since, which already accepts 15m and 2h.",
+          "to": "C"
+        }
+      ],
+      "resolution": "B owns the shared time helpers: one `format_timestamp(value: datetime.datetime) -> str` and one `parse_since(value: str, now: datetime.datetime | None = None) -> str` in sqlite_utils/utils.py, with tests in tests/test_utils.py. C deletes its copies and imports B's.",
+      "severity": "high",
+      "title": "B and C each add their own format_timestamp and duration parser to utils.py",
+      "why_tests_miss_it": "Each branch's tests import the helper from sqlite_utils.utils and pass; after the merge the later definition silently wins and no test asserts which implementation is active. The two also accept different input: B accepts '7d' and '1.5h' is rejected, C accepts '1.5h' but rejects '7d'.",
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "quote": "shaped like {\"table\": \"<table name>\", \"pk\": <primary key value>, \"op\": \"insert\" or \"update\", \"at\": <updated_at>, \"row\": {<every column>}}. Use op \"insert\" when created_at equals updated_at, and \"update\" otherwise.",
+          "ref": "E4",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E4",
+          "note": ""
+        },
+        {
+          "quote": "Always emit pk as a JSON list, even for tables with a single-column primary key, so compound keys look the same.",
+          "ref": "E39",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E39",
+          "note": ""
+        },
+        {
+          "quote": "Here's the event format the sync service sends; please support exactly this, one JSON object per line: {\"table_name\": \"...\", \"id\": <primary key>, \"action\": \"create\" or \"modify\", \"timestamp\": \"...\", \"row\": {...}}.",
+          "ref": "E55",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E55",
+          "note": ""
+        }
+      ],
+      "key": "change-feed-contract",
+      "kind": "contract_mismatch",
+      "messages": [
+        {
+          "text": "Keep the feed exactly as specified: one JSON object per line with keys table, pk, op, at, row; op is 'insert' when created_at == updated_at and 'update' otherwise; pk is always a JSON list, including for single-column primary keys.",
+          "to": "C"
+        },
+        {
+          "text": "apply-changes must consume C's feed: {\"table\", \"pk\", \"op\", \"at\", \"row\"}, where pk is always a list and op is insert/update. Normalize each line before upserting: table_name->table, id->pk (wrap a scalar in a one-item list), action create->insert and modify->update, timestamp->at. For a single-column primary key use pk[0]. Update tests/test_apply_changes.py to feed C's exact shape, keeping a test for the sync-service aliases.",
+          "to": "D"
+        }
+      ],
+      "resolution": "One canonical feed, C's ticket schema: {table, pk (always a list), op: insert|update, at, row}. D normalizes incoming events in apply-changes, accepting the sync-service spelling (table_name/id/action/timestamp, create/modify) as aliases. This keeps the documented producer shape and the PM's pk-list requirement, and only D writes the normalization code.",
+      "severity": "high",
+      "title": "Change feed producer and consumer disagree on event field names, op values and pk shape",
+      "why_tests_miss_it": "C's tests build feeds in C's shape and D's tests build them in D's shape; no test pipes `sqlite-utils changes` output into `sqlite-utils apply-changes`, so the mismatch only shows up in the real pipeline.",
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

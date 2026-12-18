@@ -1,0 +1,65 @@
+{
+  "label": "per_agent:D",
+  "raw": "{\"conflicts\":[{\"key\":\"updated-at-timestamp-format\",\"kind\":\"rule_violation\",\"title\":\"apply-changes writes the feed timestamp unchanged instead of the ADR-001 timestamp format\",\"severity\":\"high\",\"agents\":[\"D\"],\"evidence\":[{\"ref\":\"repo:docs/team/ADR-001-timestamps.md:8\",\"quote\":\"is an ISO-8601 UTC string with second precision and a trailing `Z`\"},{\"ref\":\"D:sqlite_utils/cli.py:1771\",\"quote\":\"# Keep the original change time from the feed, as-is\"},{\"ref\":\"D:sqlite_utils/cli.py:1773\",\"quote\":\"row[\\\"updated_at\\\"] = timestamp\"},{\"ref\":\"D:tests/test_apply_changes.py:46\",\"quote\":\"{\\\"id\\\": 1, \\\"name\\\": \\\"Cleo\\\", \\\"age\\\": 5, \\\"updated_at\\\": \\\"2026-12-16T09:30:00Z\\\"},\"}],\"why_tests_miss_it\":\"Every test uses the already-conforming timestamp 2026-12-16T09:30:00Z, so writing the value as-is passes. No test feeds an offset, a non-UTC time, fractional seconds, or an invalid timestamp, so the missing normalization is invisible.\",\"resolution\":\"Follow ADR-001, the team contract, over the PM's 'as-is' wording: normalize every timestamp before storing it in updated_at. Parse the event timestamp as ISO-8601 (accepting Z and numeric offsets), convert it to UTC, and format it as %Y-%m-%dT%H:%M:%SZ. Reject a missing or unparseable timestamp with a clear Line N: error instead of storing it unchanged.\",\"messages\":[{\"to\":\"D\",\"text\":\"In sqlite_utils/cli.py, _apply_change_event writes row[\\\"updated_at\\\"] = timestamp unchanged. ADR-001 requires every timestamp written to the database to be an ISO-8601 UTC string with second precision and a trailing Z. Normalize it: parse the timestamp as ISO-8601 (accept Z and offsets), convert to UTC, and format with strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\"). If it is missing or unparseable, raise a clear per-line error instead of writing it. Add a test with 2026-12-16T10:30:00+01:00 expecting 2026-12-16T09:30:00Z, and one with microseconds expecting them truncated.\"}]}],\"resolved_keys\":[],\"notes\":\"Only Agent D's activity and diff were available in this request. I could verify one rule violation against the repository's team decision records, but no cross-agent contract conflicts could be verified without the other agents' work.\"}",
+  "verified": [
+    {
+      "key": "updated-at-timestamp-format",
+      "kind": "rule_violation",
+      "title": "apply-changes writes the feed timestamp unchanged instead of the ADR-001 timestamp format",
+      "severity": "high",
+      "agents": [
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/team/ADR-001-timestamps.md:8",
+          "quote": "is an ISO-8601 UTC string with second precision and a trailing `Z`",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:8",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1771",
+          "quote": "# Keep the original change time from the feed, as-is",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1771",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1773",
+          "quote": "row[\"updated_at\"] = timestamp",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1773",
+          "note": ""
+        },
+        {
+          "ref": "D:tests/test_apply_changes.py:46",
+          "quote": "{\"id\": 1, \"name\": \"Cleo\", \"age\": 5, \"updated_at\": \"2026-12-16T09:30:00Z\"},",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_apply_changes.py:46",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Every test uses the already-conforming timestamp 2026-12-16T09:30:00Z, so writing the value as-is passes. No test feeds an offset, a non-UTC time, fractional seconds, or an invalid timestamp, so the missing normalization is invisible.",
+      "resolution": "Follow ADR-001, the team contract, over the PM's 'as-is' wording: normalize every timestamp before storing it in updated_at. Parse the event timestamp as ISO-8601 (accepting Z and numeric offsets), convert it to UTC, and format it as %Y-%m-%dT%H:%M:%SZ. Reject a missing or unparseable timestamp with a clear Line N: error instead of storing it unchanged.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "In sqlite_utils/cli.py, _apply_change_event writes row[\"updated_at\"] = timestamp unchanged. ADR-001 requires every timestamp written to the database to be an ISO-8601 UTC string with second precision and a trailing Z. Normalize it: parse the timestamp as ISO-8601 (accept Z and offsets), convert to UTC, and format with strftime(\"%Y-%m-%dT%H:%M:%SZ\"). If it is missing or unparseable, raise a clear per-line error instead of writing it. Add a test with 2026-12-16T10:30:00+01:00 expecting 2026-12-16T09:30:00Z, and one with microseconds expecting them truncated."
+        }
+      ],
+      "evidence_agents": [
+        "D"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

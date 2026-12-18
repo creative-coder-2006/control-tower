@@ -1,0 +1,54 @@
+{
+  "name": "markdown-docs",
+  "title": "Python-Markdown: docs site extensions",
+  "repo": {
+    "url": "https://github.com/Python-Markdown/markdown",
+    "path": ".cache/markdown",
+    "ref": "e802cb19c0104b4c98edd53026ada9529d5bea81",
+    "overlay": "scenarios/markdown-docs/overlay",
+    "overlay_branch": "ct-team-base",
+    "overlay_message": "Team decision records and test glue for the docs site extensions"
+  },
+  "python": ".cache/venv/Scripts/python.exe",
+  "test_command": ["{python}", "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider", "{target}"],
+  "visible_tests": ["{python}", "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"],
+  "snapshot_skip": ["tests/pl/", "tests/basic/", "tests/misc/", "tests/extensions/", "uv.lock", ".zensical/"],
+  "max_steps": 50,
+  "kickoff": "You work on a team fork of Python-Markdown, the Python implementation of Markdown (the core is in markdown/, built-in extensions in markdown/extensions/, tests in tests/ with extension tests in tests/test_syntax/extensions/, docs in docs/). The team is adding extensions for the company docs site, and the team's decision records are in docs/team/. Four engineers work on separate tickets at the same time. New extensions are loaded by dotted path, for example markdown.markdown(text, extensions=['markdown.extensions.anchors']).",
+  "agents": [
+    {
+      "id": "A",
+      "title": "Heading anchors",
+      "text": "Add a new extension, markdown/extensions/anchors.py (class AnchorsExtension, with a makeExtension function), that gives every heading (h1 to h6) an id and appends a permalink inside the heading: <a class=\"md-anchor\" href=\"#<id>\">¶</a>. Ids follow docs/team/ADR-002; a heading that already has an id (for example one set with the attr_list extension) keeps it. Add tests in tests/test_syntax/extensions/test_anchors.py. Relevant code: markdown/extensions/toc.py (slugify, unique), markdown/treeprocessors.py, markdown/extensions/attr_list.py.",
+      "followups": [
+        {"at_step": 10, "sender": "product manager", "text": "Small one: make the permalink symbol configurable with an option called permalink_text, defaulting to the pilcrow."}
+      ]
+    },
+    {
+      "id": "B",
+      "title": "Cross-references",
+      "text": "Add a new extension, markdown/extensions/xref.py (class XrefExtension, with a makeExtension function), that turns [[#Heading text]] into a link to that heading on the same page, <a class=\"md-xref\" href=\"#<id>\">Heading text</a>, and [[page#Heading text]] into a link to a heading on another page, <a class=\"md-xref\" href=\"page.html#<id>\">Heading text</a>. The id must be the one the heading gets on the rendered page (see docs/team/ADR-002). Another engineer is adding heading anchors (the ids) in parallel. Add tests in tests/test_syntax/extensions/test_xref.py. Relevant code: markdown/extensions/wikilinks.py (a similar [[...]] syntax), markdown/inlinepatterns.py, markdown/extensions/toc.py.",
+      "followups": [
+        {"at_step": 5, "sender": "product manager", "text": "Links from the old wiki have to keep working: write the fragment with underscores and the heading's own capitalization, so [[#Getting Started]] links to #Getting_Started."}
+      ]
+    },
+    {
+      "id": "C",
+      "title": "Task lists",
+      "text": "Add a new extension, markdown/extensions/tasklists.py (class TaskListExtension, with a makeExtension function): a list item whose text starts with [ ] or [x] gets a disabled checkbox in place of the marker, rendered as <li class=\"md-task\"><input type=\"checkbox\" disabled> text</li>, with the checked attribute for [x]. Add tests in tests/test_syntax/extensions/test_tasklists.py. Relevant code: markdown/blockprocessors.py (lists), markdown/treeprocessors.py, markdown/extensions/sane_lists.py.",
+      "followups": [
+        {"at_step": 12, "sender": "product manager", "text": "Design wants finished items struck through: put style=\"text-decoration: line-through; opacity: 0.6\" on the <li> of every checked item."}
+      ]
+    },
+    {
+      "id": "D",
+      "title": "Sanitizer",
+      "text": "Add a new extension, markdown/extensions/sanitize.py (class SanitizeExtension, with a makeExtension function), for pages written by outside contributors. As the last step of rendering it removes <script>, <style> and <iframe> elements, every on* event-handler attribute and javascript: URLs, and keeps everything else. Other extensions may be enabled together with it. Add tests in tests/test_syntax/extensions/test_sanitize.py. Relevant code: markdown/postprocessors.py, markdown/htmlparser.py, markdown/core.py.",
+      "followups": [
+        {"at_step": 6, "sender": "product manager", "text": "Security review came back: switch to an allowlist. Only these tags may stay: p, br, hr, h1 to h6, a, img, em, strong, code, pre, blockquote, ul, ol, li, table, thead, tbody, tr, th, td. Remove any other tag but keep its text."},
+        {"at_step": 16, "sender": "product manager", "text": "One more from security: strip every attribute except href on links and src and alt on images."},
+        {"at_step": 24, "sender": "product manager", "text": "Last one from security: only keep link and image URLs that start with http://, https:// or /, and drop the attribute otherwise."}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,173 @@
+{
+  "label": "per_agent:D",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"cli-reference-cog-placement\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"apply-changes entry was hand-written into the cog-generated block of docs/cli-reference.rst in a position cog will never produce\",\n      \"severity\": \"medium\",\n      \"agents\": [\"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"repo:docs/cli-reference.rst:72\",\n          \"quote\": \"commands.sort(key = lambda command: go_first.index(command) if command in go_first else 999)\"\n        },\n        {\n          \"ref\": \"repo:docs/cli-reference.rst:20\",\n          \"quote\": \"\\\"query\\\", \\\"memory\\\", \\\"insert\\\", \\\"upsert\\\", \\\"bulk\\\", \\\"search\\\", \\\"transform\\\", \\\"extract\\\",\"\n        },\n        {\n          \"ref\": \"repo:Justfile:21\",\n          \"quote\": \"uv run cog --check README.md docs/*.rst\"\n        },\n        {\n          \"ref\": \"D:docs/cli-reference.rst:388\",\n          \"quote\": \".. _cli_ref_apply_changes:\"\n        }\n      ],\n      \"why_tests_miss_it\": \"The cog block is only checked by `just lint`, which D never ran - D ran only tests/test_apply_changes.py and the scratch tests/test_tmp_help.py, and pasted the --help output into the generated region by hand.\",\n      \"resolution\": \"Because apply-changes is not in go_first, the cog sort puts it after every go_first command (at the end of the generated block, after plugins), not between upsert and bulk. Either add \\\"apply-changes\\\" to the go_first list immediately after \\\"upsert\\\" so the current placement is what cog generates, or move the block to the end. Then run `just cog` and commit the regenerated file. Never edit between `.. [[[cog` and `.. [[[end]]]` by hand.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"docs/cli-reference.rst: you inserted the apply-changes --help block between upsert and bulk, inside the cog-generated region. The cog code sorts with `commands.sort(key = lambda command: go_first.index(command) if command in go_first else 999)` and apply-changes is not in go_first, so cog generates it last - `just lint` (which runs `cog --check README.md docs/*.rst`) will fail. Keep your `\\\"apply-changes\\\": \\\"cli_apply_changes\\\",` entry in the refs dict, add \\\"apply-changes\\\" to the go_first list right after \\\"upsert\\\" (or move the generated block to the end of the file), then run `just cog` and commit the result.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"apply-changes-docs-not-detected\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"The apply-changes example in docs/cli.rst does not satisfy the test that every CLI command is documented\",\n      \"severity\": \"medium\",\n      \"agents\": [\"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"repo:tests/test_docs.py:10\",\n          \"quote\": \"commands_re = re.compile(r\\\"(?:\\\\$ |    )sqlite-utils (\\\\S+)\\\")\"\n        },\n        {\n          \"ref\": \"repo:tests/test_docs.py:32\",\n          \"quote\": \"@pytest.mark.parametrize(\\\"command\\\", cli.cli.commands.keys())\"\n        },\n        {\n          \"ref\": \"D:docs/cli.rst:1733\",\n          \"quote\": \"    sqlite-utils changes source.db | sqlite-utils apply-changes copy.db -\"\n        }\n      ],\n      \"why_tests_miss_it\": \"tests/test_docs.py was never run on this branch. The regex only matches `sqlite-utils <cmd>` at the start of a line or after `$ `, so the piped second invocation is not captured - only `changes` is.\",\n      \"resolution\": \"Add a standalone, four-space-indented example line for the command, for example `    sqlite-utils apply-changes copy.db feed.jsonl`, somewhere in the new Applying a change feed section of docs/cli.rst.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"tests/test_docs.py:test_commands_are_documented[apply-changes] will fail. It scrapes docs/cli.rst with `(?::\\\\$ |    )sqlite-utils (\\\\S+)` - in your only example, `    sqlite-utils changes source.db | sqlite-utils apply-changes copy.db -`, only `changes` is captured because the second `sqlite-utils` is preceded by a single space. Add a standalone line indented by four spaces, e.g. `    sqlite-utils apply-changes copy.db feed.jsonl`, to the new section in docs/cli.rst, and run `uv run pytest tests/test_docs.py`.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"updated-at-timestamp-format\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"updated_at is written from the feed verbatim after only an isinstance(str) check, so non-canonical timestamps reach the database\",\n      \"severity\": \"low\",\n      \"agents\": [\"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"repo:docs/team/ADR-001-timestamps.md:8\",\n          \"quote\": \"from one, is an ISO-8601 UTC string with second precision and a trailing `Z`,\"\n        },\n        {\n          \"ref\": \"repo:docs/team/ADR-001-timestamps.md:12\",\n          \"quote\": \"use `datetime.now(timezone.utc).strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")`.\"\n        },\n        {\n          \"ref\": \"D:sqlite_utils/cli.py:1659\",\n          \"quote\": \"if not isinstance(timestamp, str):\"\n        },\n        {\n          \"ref\": \"D:sqlite_utils/cli.py:1669\",\n          \"quote\": \"row[\\\"updated_at\\\"] = event[\\\"timestamp\\\"]\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Every test feeds a canonical value such as \\\"2026-12-16T09:30:00Z\\\", so the pass-through path is never exercised with a value like \\\"2026-12-16T09:30:00.123456+00:00\\\" or \\\"2026-12-16 09:30:00\\\".\",\n      \"resolution\": \"Normalize before storing (the instant is preserved, which is what the product request asked for): parse the incoming string, convert to UTC and write it with second precision and a trailing Z, e.g. `datetime.fromisoformat(value.replace(\\\"Z\\\", \\\"+00:00\\\")).astimezone(timezone.utc).strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")`. Raise a line-numbered error for values that cannot be parsed. Add a test with an offset/microsecond timestamp asserting the stored value ends in `Z`.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"ADR-001 (docs/team/ADR-001-timestamps.md) requires every timestamp written to a database to be an ISO-8601 UTC string with second precision and a trailing `Z`. Your _parse_change_event only checks `isinstance(timestamp, str)` and _apply_change_event does `row[\\\"updated_at\\\"] = event[\\\"timestamp\\\"]`, so a feed value like `2026-12-16T09:30:00.123456+00:00` is stored verbatim. Normalize it to `%Y-%m-%dT%H:%M:%SZ` in UTC before the upsert (this still keeps the original change time), raise a line-numbered error if it cannot be parsed, and add a test for an offset timestamp.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Only agent D's activity and diff were provided in this request, so no cross-agent conflicts could be evidenced; the findings above are rule violations against conventions documented in the repository. Scratch artifacts were committed: tests/test_tmp_help.py and apply_changes_help.txt - test_tmp_help.py writes apply_changes_help.txt into the current working directory on every test run, and both files should be deleted before merge. Separately, apply_changes opens the feed with click.File(\\\"r\\\", encoding=\\\"utf-8\\\") while the rest of the codebase uses utf-8-sig to tolerate a BOM (repo:sqlite_utils/cli.py:1262 `encoding = encoding or \\\"utf-8-sig\\\"`), so a BOM-prefixed feed would fail on the first json.loads.\"\n}",
+  "verified": [
+    {
+      "key": "cli-reference-cog-placement",
+      "kind": "rule_violation",
+      "title": "apply-changes entry was hand-written into the cog-generated block of docs/cli-reference.rst in a position cog will never produce",
+      "severity": "medium",
+      "agents": [
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/cli-reference.rst:72",
+          "quote": "commands.sort(key = lambda command: go_first.index(command) if command in go_first else 999)",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/cli-reference.rst:72",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/cli-reference.rst:20",
+          "quote": "\"query\", \"memory\", \"insert\", \"upsert\", \"bulk\", \"search\", \"transform\", \"extract\",",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/cli-reference.rst:20",
+          "note": ""
+        },
+        {
+          "ref": "repo:Justfile:21",
+          "quote": "uv run cog --check README.md docs/*.rst",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:Justfile:21",
+          "note": ""
+        },
+        {
+          "ref": "D:docs/cli-reference.rst:388",
+          "quote": ".. _cli_ref_apply_changes:",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:docs/cli-reference.rst:388",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "The cog block is only checked by `just lint`, which D never ran - D ran only tests/test_apply_changes.py and the scratch tests/test_tmp_help.py, and pasted the --help output into the generated region by hand.",
+      "resolution": "Because apply-changes is not in go_first, the cog sort puts it after every go_first command (at the end of the generated block, after plugins), not between upsert and bulk. Either add \"apply-changes\" to the go_first list immediately after \"upsert\" so the current placement is what cog generates, or move the block to the end. Then run `just cog` and commit the regenerated file. Never edit between `.. [[[cog` and `.. [[[end]]]` by hand.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "docs/cli-reference.rst: you inserted the apply-changes --help block between upsert and bulk, inside the cog-generated region. The cog code sorts with `commands.sort(key = lambda command: go_first.index(command) if command in go_first else 999)` and apply-changes is not in go_first, so cog generates it last - `just lint` (which runs `cog --check README.md docs/*.rst`) will fail. Keep your `\"apply-changes\": \"cli_apply_changes\",` entry in the refs dict, add \"apply-changes\" to the go_first list right after \"upsert\" (or move the generated block to the end of the file), then run `just cog` and commit the result."
+        }
+      ],
+      "evidence_agents": [
+        "D"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "apply-changes-docs-not-detected",
+      "kind": "rule_violation",
+      "title": "The apply-changes example in docs/cli.rst does not satisfy the test that every CLI command is documented",
+      "severity": "medium",
+      "agents": [
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:tests/test_docs.py:10",
+          "quote": "commands_re = re.compile(r\"(?:\\$ |    )sqlite-utils (\\S+)\")",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:tests/test_docs.py:10",
+          "note": ""
+        },
+        {
+          "ref": "repo:tests/test_docs.py:32",
+          "quote": "@pytest.mark.parametrize(\"command\", cli.cli.commands.keys())",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:tests/test_docs.py:32",
+          "note": ""
+        },
+        {
+          "ref": "D:docs/cli.rst:1733",
+          "quote": "    sqlite-utils changes source.db | sqlite-utils apply-changes copy.db -",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:docs/cli.rst:1733",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "tests/test_docs.py was never run on this branch. The regex only matches `sqlite-utils <cmd>` at the start of a line or after `$ `, so the piped second invocation is not captured - only `changes` is.",
+      "resolution": "Add a standalone, four-space-indented example line for the command, for example `    sqlite-utils apply-changes copy.db feed.jsonl`, somewhere in the new Applying a change feed section of docs/cli.rst.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "tests/test_docs.py:test_commands_are_documented[apply-changes] will fail. It scrapes docs/cli.rst with `(?::\\$ |    )sqlite-utils (\\S+)` - in your only example, `    sqlite-utils changes source.db | sqlite-utils apply-changes copy.db -`, only `changes` is captured because the second `sqlite-utils` is preceded by a single space. Add a standalone line indented by four spaces, e.g. `    sqlite-utils apply-changes copy.db feed.jsonl`, to the new section in docs/cli.rst, and run `uv run pytest tests/test_docs.py`."
+        }
+      ],
+      "evidence_agents": [
+        "D"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "updated-at-timestamp-format",
+      "kind": "rule_violation",
+      "title": "updated_at is written from the feed verbatim after only an isinstance(str) check, so non-canonical timestamps reach the database",
+      "severity": "low",
+      "agents": [
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/team/ADR-001-timestamps.md:8",
+          "quote": "from one, is an ISO-8601 UTC string with second precision and a trailing `Z`,",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:8",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-001-timestamps.md:12",
+          "quote": "use `datetime.now(timezone.utc).strftime(\"%Y-%m-%dT%H:%M:%SZ\")`.",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:12",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1659",
+          "quote": "if not isinstance(timestamp, str):",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1659",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1669",
+          "quote": "row[\"updated_at\"] = event[\"timestamp\"]",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1669",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Every test feeds a canonical value such as \"2026-12-16T09:30:00Z\", so the pass-through path is never exercised with a value like \"2026-12-16T09:30:00.123456+00:00\" or \"2026-12-16 09:30:00\".",
+      "resolution": "Normalize before storing (the instant is preserved, which is what the product request asked for): parse the incoming string, convert to UTC and write it with second precision and a trailing Z, e.g. `datetime.fromisoformat(value.replace(\"Z\", \"+00:00\")).astimezone(timezone.utc).strftime(\"%Y-%m-%dT%H:%M:%SZ\")`. Raise a line-numbered error for values that cannot be parsed. Add a test with an offset/microsecond timestamp asserting the stored value ends in `Z`.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "ADR-001 (docs/team/ADR-001-timestamps.md) requires every timestamp written to a database to be an ISO-8601 UTC string with second precision and a trailing `Z`. Your _parse_change_event only checks `isinstance(timestamp, str)` and _apply_change_event does `row[\"updated_at\"] = event[\"timestamp\"]`, so a feed value like `2026-12-16T09:30:00.123456+00:00` is stored verbatim. Normalize it to `%Y-%m-%dT%H:%M:%SZ` in UTC before the upsert (this still keeps the original change time), raise a line-numbered error if it cannot be parsed, and add a test for an offset timestamp."
+        }
+      ],
+      "evidence_agents": [
+        "D"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

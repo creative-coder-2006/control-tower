@@ -1,0 +1,191 @@
+{
+  "label": "windows:9/9",
+  "raw": "{\"conflicts\":[{\"key\":\"change-feed-format\",\"kind\":\"contract_mismatch\",\"title\":\"`changes` emits a different event shape than `apply-changes` reads, so the documented `changes | apply-changes` pipeline fails\",\"severity\":\"high\",\"agents\":[\"C\",\"D\"],\"evidence\":[{\"ref\":\"C:sqlite_utils/cli.py:2656\",\"quote\":\"\\\"table\\\": table,\"},{\"ref\":\"C:sqlite_utils/cli.py:2657\",\"quote\":\"\\\"pk\\\": pk_values,\"},{\"ref\":\"C:sqlite_utils/cli.py:2659\",\"quote\":\"\\\"at\\\": row_payload.get(\\\"updated_at\\\"),\"},{\"ref\":\"C:sqlite_utils/cli.py:2652\",\"quote\":\"op = \\\"insert\\\" if row_payload.get(\\\"created_at\\\") == row_payload.get(\\\"updated_at\\\") else \\\"update\\\"\"},{\"ref\":\"C:docs/cli.rst:751\",\"quote\":\"The ``op`` key is ``\\\"insert\\\"`` when ``created_at`` equals ``updated_at``, and ``\\\"update\\\"`` otherwise.\"},{\"ref\":\"D:sqlite_utils/cli.py:1760\",\"quote\":\"table_name = event.get(\\\"table_name\\\")\"},{\"ref\":\"D:sqlite_utils/cli.py:1771\",\"quote\":\"timestamp = event.get(\\\"timestamp\\\")\"},{\"ref\":\"D:sqlite_utils/cli.py:1767\",\"quote\":\"if action is not None and action not in (\\\"create\\\", \\\"modify\\\"):\"},{\"ref\":\"D:sqlite_utils/cli.py:1775\",\"quote\":\"pk = _change_event_pk(table, row, event.get(\\\"id\\\"))\"},{\"ref\":\"D:docs/cli.rst:1766\",\"quote\":\"sqlite-utils changes source.db | sqlite-utils apply-changes target.db -\"},{\"ref\":\"C:sqlite_utils/cli.py:2634\",\"quote\":\"use_rowid = table_obj.use_rowid and \\\"rowid\\\" not in column_names\"},{\"ref\":\"D:sqlite_utils/cli.py:1723\",\"quote\":\"raise ValueError(f\\\"table {table.name} has no primary key\\\")\"}],\"why_tests_miss_it\":\"C's tests only invoke `changes` and parse its own `table`/`pk`/`op`/`at` output; D's tests only feed hand-written events already in the `table_name`/`id`/`action`/`timestamp` shape into `apply-changes`. No test pipes real `changes` output into `apply-changes`, so both suites pass while the pipeline documented in docs/cli.rst breaks on the first event (no `table_name`) and cannot represent rowid tables (`changes` emits `\\\"pk\\\": [<rowid>]`, `apply-changes` raises `table ... has no primary key`).\",\"resolution\":\"Adopt the `changes` event shape as the canonical feed format - it is the documented, tested producer and its `pk` list already handles compound and rowid primary keys - and make `apply-changes` consume it. C changes nothing.\",\"messages\":[{\"to\":\"D\",\"text\":\"`apply-changes` cannot read the feed `changes` writes. In `_apply_change_event` accept the `changes` event shape: `table` (fall back to `table_name`), `pk` - always a list, for single, compound and rowid keys - (fall back to `id`), `op` with values `insert`/`update` as well as `create`/`modify`, and `at` (fall back to `timestamp`) as the value written to `updated_at`. Seed the row's primary key from the `pk` list when the row is missing it, and when the target table has no primary key do not raise `ValueError(f\\\"table {table.name} has no primary key\\\")` - use the `pk` value as the row's rowid (set `row[\\\"rowid\\\"]` and upsert with `pk=\\\"rowid\\\"`). Then fix docs/cli.rst:1766 to pass a table - `sqlite-utils changes source.db dogs | sqlite-utils apply-changes target.db -` - and document the real event shape (`table`/`pk`/`op`/`at`/`row`, with `pk` always a list).\"}]},{\"key\":\"cog-test-duplicate\",\"kind\":\"duplicate_work\",\"title\":\"Two new test modules both regenerate docs/cli-reference.rst with cog\",\"severity\":\"low\",\"agents\":[\"C\",\"D\"],\"evidence\":[{\"ref\":\"C:tests/test_tmp_cog.py:11\",\"quote\":\"path = Path(__file__).parent.parent / \\\"docs\\\" / \\\"cli-reference.rst\\\"\"},{\"ref\":\"C:tests/test_tmp_cog.py:13\",\"quote\":\"[sys.executable, \\\"-m\\\", \\\"cogapp\\\", \\\"-r\\\", str(path)],\"},{\"ref\":\"D:tests/test_zz_cog.py:7\",\"quote\":\"path = pathlib.Path(\\\"docs/cli-reference.rst\\\")\"},{\"ref\":\"D:tests/test_zz_cog.py:8\",\"quote\":\"Cog().main([\\\"-r\\\", str(path)])\"}],\"why_tests_miss_it\":\"Each test passes on its own, so nothing flags that two test modules rewrite the same generated file during a run; D's version additionally depends on the cwd being the repo root and on `from cogapp import Cog` at import time, which fails collection when cogapp is not installed.\",\"resolution\":\"Keep one test: C's (it uses `pytest.importorskip(\\\"cogapp\\\")` and an absolute path). D deletes his copy.\",\"messages\":[{\"to\":\"D\",\"text\":\"Delete tests/test_zz_cog.py. tests/test_tmp_cog.py already runs cog over docs/cli-reference.rst, using `pytest.importorskip(\\\"cogapp\\\")` and a path built from `__file__`; your copy duplicates it, and its top-level `from cogapp import Cog` plus cwd-relative path break collection when cogapp is missing or pytest is run from another directory.\"}]}],\"resolved_keys\":[],\"notes\":\"The docs/cli-reference.rst regenerated in C's diff contains the `changes` section but no `apply-changes` section, and the cog block's `refs` dict has no entry for `changes`, so the generated entry has no `See :ref:`cli_changes`` line even though docs/cli.rst defines that label; once D's command merges the committed snapshot is stale until cog is re-run. Both are single-branch doc gaps rather than cross-agent conflicts, so they are not reported as conflicts.\"}",
+  "verified": [
+    {
+      "key": "change-feed-format",
+      "kind": "contract_mismatch",
+      "title": "`changes` emits a different event shape than `apply-changes` reads, so the documented `changes | apply-changes` pipeline fails",
+      "severity": "high",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "C:sqlite_utils/cli.py:2656",
+          "quote": "\"table\": table,",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2656",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2657",
+          "quote": "\"pk\": pk_values,",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2657",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2659",
+          "quote": "\"at\": row_payload.get(\"updated_at\"),",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2659",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2652",
+          "quote": "op = \"insert\" if row_payload.get(\"created_at\") == row_payload.get(\"updated_at\") else \"update\"",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2652",
+          "note": ""
+        },
+        {
+          "ref": "C:docs/cli.rst:751",
+          "quote": "The ``op`` key is ``\"insert\"`` when ``created_at`` equals ``updated_at``, and ``\"update\"`` otherwise.",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:docs/cli.rst:751",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1760",
+          "quote": "table_name = event.get(\"table_name\")",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1760",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1771",
+          "quote": "timestamp = event.get(\"timestamp\")",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1771",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1767",
+          "quote": "if action is not None and action not in (\"create\", \"modify\"):",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1767",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1775",
+          "quote": "pk = _change_event_pk(table, row, event.get(\"id\"))",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1775",
+          "note": ""
+        },
+        {
+          "ref": "D:docs/cli.rst:1766",
+          "quote": "sqlite-utils changes source.db | sqlite-utils apply-changes target.db -",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:docs/cli.rst:1766",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2634",
+          "quote": "use_rowid = table_obj.use_rowid and \"rowid\" not in column_names",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2634",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1723",
+          "quote": "raise ValueError(f\"table {table.name} has no primary key\")",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1723",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's tests only invoke `changes` and parse its own `table`/`pk`/`op`/`at` output; D's tests only feed hand-written events already in the `table_name`/`id`/`action`/`timestamp` shape into `apply-changes`. No test pipes real `changes` output into `apply-changes`, so both suites pass while the pipeline documented in docs/cli.rst breaks on the first event (no `table_name`) and cannot represent rowid tables (`changes` emits `\"pk\": [<rowid>]`, `apply-changes` raises `table ... has no primary key`).",
+      "resolution": "Adopt the `changes` event shape as the canonical feed format - it is the documented, tested producer and its `pk` list already handles compound and rowid primary keys - and make `apply-changes` consume it. C changes nothing.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "`apply-changes` cannot read the feed `changes` writes. In `_apply_change_event` accept the `changes` event shape: `table` (fall back to `table_name`), `pk` - always a list, for single, compound and rowid keys - (fall back to `id`), `op` with values `insert`/`update` as well as `create`/`modify`, and `at` (fall back to `timestamp`) as the value written to `updated_at`. Seed the row's primary key from the `pk` list when the row is missing it, and when the target table has no primary key do not raise `ValueError(f\"table {table.name} has no primary key\")` - use the `pk` value as the row's rowid (set `row[\"rowid\"]` and upsert with `pk=\"rowid\"`). Then fix docs/cli.rst:1766 to pass a table - `sqlite-utils changes source.db dogs | sqlite-utils apply-changes target.db -` - and document the real event shape (`table`/`pk`/`op`/`at`/`row`, with `pk` always a list)."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 12,
+      "quotes_verified": 12,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "cog-test-duplicate",
+      "kind": "duplicate_work",
+      "title": "Two new test modules both regenerate docs/cli-reference.rst with cog",
+      "severity": "low",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "C:tests/test_tmp_cog.py:11",
+          "quote": "path = Path(__file__).parent.parent / \"docs\" / \"cli-reference.rst\"",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_tmp_cog.py:11",
+          "note": ""
+        },
+        {
+          "ref": "C:tests/test_tmp_cog.py:13",
+          "quote": "[sys.executable, \"-m\", \"cogapp\", \"-r\", str(path)],",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_tmp_cog.py:13",
+          "note": ""
+        },
+        {
+          "ref": "D:tests/test_zz_cog.py:7",
+          "quote": "path = pathlib.Path(\"docs/cli-reference.rst\")",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_zz_cog.py:7",
+          "note": ""
+        },
+        {
+          "ref": "D:tests/test_zz_cog.py:8",
+          "quote": "Cog().main([\"-r\", str(path)])",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_zz_cog.py:8",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each test passes on its own, so nothing flags that two test modules rewrite the same generated file during a run; D's version additionally depends on the cwd being the repo root and on `from cogapp import Cog` at import time, which fails collection when cogapp is not installed.",
+      "resolution": "Keep one test: C's (it uses `pytest.importorskip(\"cogapp\")` and an absolute path). D deletes his copy.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "Delete tests/test_zz_cog.py. tests/test_tmp_cog.py already runs cog over docs/cli-reference.rst, using `pytest.importorskip(\"cogapp\")` and a path built from `__file__`; your copy duplicates it, and its top-level `from cogapp import Cog` plus cwd-relative path break collection when cogapp is missing or pytest is run from another directory."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

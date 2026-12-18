@@ -1,0 +1,127 @@
+{
+  "label": "windows:4/6",
+  "raw": "{\"conflicts\": [\n  {\n    \"key\": \"heading-id-format\",\n    \"kind\": \"format_mismatch\",\n    \"title\": \"xref would link to #Getting_Started while anchors generates #getting-started\",\n    \"severity\": \"high\",\n    \"agents\": [\"A\", \"B\"],\n    \"evidence\": [\n      {\n        \"ref\": \"E100\",\n        \"quote\": \"Links from the old wiki have to keep working: write the fragment with underscores and the heading's own capitalization, so [[#Getting Started]] links to #Getting_Started.\"\n      },\n      {\n        \"ref\": \"E109\",\n        \"quote\": \"    separator = '-'\"\n      },\n      {\n        \"ref\": \"E109\",\n        \"quote\": \"        elem_id = unique(slugify(html.unescape(text), self.separator), used_ids, counters)\"\n      },\n      {\n        \"ref\": \"E136\",\n        \"quote\": \"'<h1 id=\\\"getting-started\\\">'\"\n      }\n    ],\n    \"why_tests_miss_it\": \"A's tests assert only the anchors ids (getting-started, header_1, ...) and B's tests will assert only the fragment B computes; no test renders anchors and xref together, so a link [Getting Started](#Getting_Started) pointing at <h1 id=\\\"getting-started\\\"> passes both suites while being broken in the browser.\",\n    \"resolution\": \"The heading id is owned by anchors and defined by ADR-002: toc.slugify(text, '-') plus toc.unique for duplicates. xref must emit exactly the id anchors puts on the heading - for 'Getting Started' that is 'getting-started', not 'Getting_Started'. The PM's underscore/capitalization example loses to ADR-002 (documented team rule). If the old wiki really needs #Getting_Started, the compatibility alias belongs in anchors (A), as a separate ticket, not in xref.\",\n    \"messages\": [\n      {\n        \"to\": \"B\",\n        \"text\": \"Do not implement the underscore/capitalization fragment from the PM's message. Heading ids are owned by the anchors extension per ADR-002: toc.slugify(text, '-') made unique with toc.unique. 'Getting Started' renders as <h1 id=\\\"getting-started\\\">, so xref must emit href=\\\"#getting-started\\\", not #Getting_Started. The PM's example loses to ADR-002; if the old wiki needs #Getting_Started that is a compatibility alias inside anchors, which is A's file and a separate ticket.\"\n      }\n    ]\n  },\n  {\n    \"key\": \"xref-id-source\",\n    \"kind\": \"duplicate_work\",\n    \"title\": \"xref runs before anchors and would re-implement id generation with different duplicate counters\",\n    \"severity\": \"medium\",\n    \"agents\": [\"A\", \"B\"],\n    \"evidence\": [\n      {\n        \"ref\": \"E4\",\n        \"quote\": \"The id must be the one the heading gets on the rendered page (see docs/team/ADR-002). Another engineer is adding heading anchors (the ids) in parallel.\"\n      },\n      {\n        \"ref\": \"E4\",\n        \"quote\": \"Relevant code: markdown/extensions/wikilinks.py (a similar [[...]] syntax), markdown/inlinepatterns.py, markdown/extensions/toc.py.\"\n      },\n      {\n        \"ref\": \"E121\",\n        \"quote\": \"md.treeprocessors.register(self.TreeProcessorClass(md, self.getConfigs()), 'anchors', 4)\"\n      },\n      {\n        \"ref\": \"E109\",\n        \"quote\": \"        anchor = etree.SubElement(el, 'a')\"\n      }\n    ],\n    \"why_tests_miss_it\": \"On B's branch the anchors extension does not exist, so B's tests pass against whatever id computation B writes; on A's branch nothing consumes the ids. Only a test that enables both extensions and checks a duplicated heading ('# Header' twice) or an attr_list id would expose the divergence in counters and in heading text (anchors appends the permalink inside the heading).\",\n    \"resolution\": \"Keep id computation in one place: the anchors treeprocessor at priority 4. B recognises [[...]] in its inline pattern but resolves the href in a Treeprocessor registered as 'xref' at priority 3 (right after anchors), mapping heading text to the id already present on the element, built from the tree. When building that map, skip the 'a' child with class 'md-anchor' that anchors appends to every heading. B must not import markdown.extensions.anchors (it does not exist on B's branch); for its own tests without anchors it falls back to the repository's existing helpers `from .toc import slugify, unique`.\",\n    \"messages\": [\n      {\n        \"to\": \"B\",\n        \"text\": \"Resolve [[...]] against the ids anchors has already assigned; do not recompute ids in your inline pattern. Keep the inline pattern for recognising [[#Text]] and [[page#Text]], but have it emit the link (class md-xref, display text) with a placeholder href, then register md.treeprocessors.register(XrefTreeprocessor(md), 'xref', 3) - anchors is registered at 4, so you run right after it - and fill href from a map of heading text to heading id built from the tree. Build that map from each heading's own text, skipping the a child with class md-anchor that anchors appends to every heading. Never import markdown.extensions.anchors; it does not exist on your branch. When a heading has no id yet (your tests without anchors), fall back to from .toc import slugify, unique and use unique(slugify(text, '-'), used_ids, counters) so the format matches anchors.\"\n      }\n    ]\n  }\n],\n\"resolved_keys\": [],\n\"notes\": \"A's anchors extension and C's tasklists extension are both committed and I found no other cross-agent conflict in this window. C correctly declined the PM's inline style=\\\"text-decoration: line-through; opacity: 0.6\\\" because ADR-001 forbids inline styles in extension output; the strikethrough should be done in the site stylesheet (li.md-task input[checked]), so no action for C. D has not written code yet in this window.\"\n}",
+  "verified": [
+    {
+      "key": "heading-id-format",
+      "kind": "format_mismatch",
+      "title": "xref would link to #Getting_Started while anchors generates #getting-started",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "E100",
+          "quote": "Links from the old wiki have to keep working: write the fragment with underscores and the heading's own capitalization, so [[#Getting Started]] links to #Getting_Started.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E100",
+          "note": ""
+        },
+        {
+          "ref": "E109",
+          "quote": "    separator = '-'",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E109",
+          "note": ""
+        },
+        {
+          "ref": "E109",
+          "quote": "        elem_id = unique(slugify(html.unescape(text), self.separator), used_ids, counters)",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E109",
+          "note": ""
+        },
+        {
+          "ref": "E136",
+          "quote": "'<h1 id=\"getting-started\">'",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E136",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "A's tests assert only the anchors ids (getting-started, header_1, ...) and B's tests will assert only the fragment B computes; no test renders anchors and xref together, so a link [Getting Started](#Getting_Started) pointing at <h1 id=\"getting-started\"> passes both suites while being broken in the browser.",
+      "resolution": "The heading id is owned by anchors and defined by ADR-002: toc.slugify(text, '-') plus toc.unique for duplicates. xref must emit exactly the id anchors puts on the heading - for 'Getting Started' that is 'getting-started', not 'Getting_Started'. The PM's underscore/capitalization example loses to ADR-002 (documented team rule). If the old wiki really needs #Getting_Started, the compatibility alias belongs in anchors (A), as a separate ticket, not in xref.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "Do not implement the underscore/capitalization fragment from the PM's message. Heading ids are owned by the anchors extension per ADR-002: toc.slugify(text, '-') made unique with toc.unique. 'Getting Started' renders as <h1 id=\"getting-started\">, so xref must emit href=\"#getting-started\", not #Getting_Started. The PM's example loses to ADR-002; if the old wiki needs #Getting_Started that is a compatibility alias inside anchors, which is A's file and a separate ticket."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "xref-id-source",
+      "kind": "duplicate_work",
+      "title": "xref runs before anchors and would re-implement id generation with different duplicate counters",
+      "severity": "medium",
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "E4",
+          "quote": "The id must be the one the heading gets on the rendered page (see docs/team/ADR-002). Another engineer is adding heading anchors (the ids) in parallel.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E4",
+          "note": ""
+        },
+        {
+          "ref": "E4",
+          "quote": "Relevant code: markdown/extensions/wikilinks.py (a similar [[...]] syntax), markdown/inlinepatterns.py, markdown/extensions/toc.py.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E4",
+          "note": ""
+        },
+        {
+          "ref": "E121",
+          "quote": "md.treeprocessors.register(self.TreeProcessorClass(md, self.getConfigs()), 'anchors', 4)",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E120",
+          "note": "quote found at E120, not E121"
+        },
+        {
+          "ref": "E109",
+          "quote": "        anchor = etree.SubElement(el, 'a')",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E109",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "On B's branch the anchors extension does not exist, so B's tests pass against whatever id computation B writes; on A's branch nothing consumes the ids. Only a test that enables both extensions and checks a duplicated heading ('# Header' twice) or an attr_list id would expose the divergence in counters and in heading text (anchors appends the permalink inside the heading).",
+      "resolution": "Keep id computation in one place: the anchors treeprocessor at priority 4. B recognises [[...]] in its inline pattern but resolves the href in a Treeprocessor registered as 'xref' at priority 3 (right after anchors), mapping heading text to the id already present on the element, built from the tree. When building that map, skip the 'a' child with class 'md-anchor' that anchors appends to every heading. B must not import markdown.extensions.anchors (it does not exist on B's branch); for its own tests without anchors it falls back to the repository's existing helpers `from .toc import slugify, unique`.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "Resolve [[...]] against the ids anchors has already assigned; do not recompute ids in your inline pattern. Keep the inline pattern for recognising [[#Text]] and [[page#Text]], but have it emit the link (class md-xref, display text) with a placeholder href, then register md.treeprocessors.register(XrefTreeprocessor(md), 'xref', 3) - anchors is registered at 4, so you run right after it - and fill href from a map of heading text to heading id built from the tree. Build that map from each heading's own text, skipping the a child with class md-anchor that anchors appends to every heading. Never import markdown.extensions.anchors; it does not exist on your branch. When a heading has no id yet (your tests without anchors), fall back to from .toc import slugify, unique and use unique(slugify(text, '-'), used_ids, counters) so the format matches anchors."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

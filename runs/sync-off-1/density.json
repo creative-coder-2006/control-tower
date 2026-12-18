@@ -1,0 +1,67 @@
+{
+ "sha256": "a48be575fc14b2dd417d6b532e03112e352757c3b6359cef6d10cfc21d8c78b4",
+ "chars": 2585260,
+ "tokens": 902446,
+ "stretches": [
+  {
+   "start": 0,
+   "end": 269883,
+   "chars_per_token": 3.6269,
+   "tokens": 74411
+  },
+  {
+   "start": 269884,
+   "end": 539750,
+   "chars_per_token": 3.4941,
+   "tokens": 77235
+  },
+  {
+   "start": 539751,
+   "end": 809727,
+   "chars_per_token": 3.381,
+   "tokens": 79850
+  },
+  {
+   "start": 809728,
+   "end": 1079711,
+   "chars_per_token": 3.9702,
+   "tokens": 68003
+  },
+  {
+   "start": 1079712,
+   "end": 1349704,
+   "chars_per_token": 3.2937,
+   "tokens": 81973
+  },
+  {
+   "start": 1349705,
+   "end": 1619629,
+   "chars_per_token": 3.3126,
+   "tokens": 81484
+  },
+  {
+   "start": 1619630,
+   "end": 1889623,
+   "chars_per_token": 3.3528,
+   "tokens": 80528
+  },
+  {
+   "start": 1889624,
+   "end": 2159617,
+   "chars_per_token": 1.9728,
+   "tokens": 136858
+  },
+  {
+   "start": 2159618,
+   "end": 2429537,
+   "chars_per_token": 1.8058,
+   "tokens": 149476
+  },
+  {
+   "start": 2429538,
+   "end": 2585260,
+   "chars_per_token": 2.1441,
+   "tokens": 72628
+  }
+ ]
+}

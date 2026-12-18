@@ -1,0 +1,73 @@
+{
+  "label": "per_agent:A",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"timestamp-format\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"created_at/updated_at stored as integer epoch milliseconds instead of ADR-001 ISO-8601 UTC strings\",\n      \"severity\": \"high\",\n      \"agents\": [\"A\"],\n      \"evidence\": [\n        {\n          \"ref\": \"repo:docs/team/ADR-001-timestamps.md:7\",\n          \"quote\": \"Every timestamp that a sqlite-utils feature writes to a database, or reads\\nfrom one, is an ISO-8601 UTC string with second precision and a trailing `Z`,\\nfor example `2026-12-16T09:30:00Z`.\"\n        },\n        {\n          \"ref\": \"repo:docs/team/ADR-001-timestamps.md:11\",\n          \"quote\": \"In SQL, produce it with `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`. In Python,\\nuse `datetime.now(timezone.utc).strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")`.\"\n        },\n        {\n          \"ref\": \"E45\",\n          \"quote\": \"store created_at and updated_at as integer epoch milliseconds\"\n        },\n        {\n          \"ref\": \"A:tests/test_scratch_recursion.py:3\",\n          \"quote\": \"NOW = \\\"cast(round((julianday('now') - 2440587.5) * 86400000) as integer)\\\"\"\n        },\n        {\n          \"ref\": \"A:tests/test_scratch_recursion.py:9\",\n          \"quote\": \"\\\"create table t (id integer primary key, name text, created_at integer, updated_at integer)\\\"\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Agent A's tests assert against the same epoch-millisecond expression and integer columns that the implementation uses, so they pass by construction. No test compares the stored values with ADR-001's ISO-8601 format, and nothing else in the repository reads these columns yet, so the divergence only shows up once change tracking or sync code consumes them.\",\n      \"resolution\": \"Follow the documented team rule ADR-001: both columns are TEXT holding ISO-8601 UTC strings with second precision and a trailing Z, produced in SQL with strftime('%Y-%m-%dT%H:%M:%SZ', 'now'). The product manager's epoch-millisecond request conflicts with the ADR and should be raised with the tech lead instead of being implemented locally.\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"Change the timestamp design to match ADR-001 (docs/team/ADR-001-timestamps.md): create created_at and updated_at as TEXT columns, and in the trigger SQL use strftime('%Y-%m-%dT%H:%M:%SZ', 'now') instead of cast(round((julianday('now') - 2440587.5) * 86400000) as integer). Values must look like 2026-12-16T09:30:00Z - second precision, trailing Z, no offset or fractional seconds. Update tests/test_scratch_recursion.py (and your real tests) to assert the ISO string rather than an integer, and raise the PM's epoch-millisecond request with the tech lead rather than implementing it.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"PM message E165 ('don't set updated_at when a row is inserted') appears to be implemented already: in the current diff the insert trigger only sets created_at, and updated_at is set by an AFTER UPDATE OF trigger. The scratch file tests/test_scratch_recursion.py is throwaway exploration and should not be part of the final commit. Database.track_timestamps currently delegates to Table.track_timestamps, which is not yet present in the diff - A's work is still in progress.\"\n}",
+  "verified": [
+    {
+      "key": "timestamp-format",
+      "kind": "rule_violation",
+      "title": "created_at/updated_at stored as integer epoch milliseconds instead of ADR-001 ISO-8601 UTC strings",
+      "severity": "high",
+      "agents": [
+        "A"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/team/ADR-001-timestamps.md:7",
+          "quote": "Every timestamp that a sqlite-utils feature writes to a database, or reads\nfrom one, is an ISO-8601 UTC string with second precision and a trailing `Z`,\nfor example `2026-12-16T09:30:00Z`.",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:7",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-001-timestamps.md:11",
+          "quote": "In SQL, produce it with `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`. In Python,\nuse `datetime.now(timezone.utc).strftime(\"%Y-%m-%dT%H:%M:%SZ\")`.",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:11",
+          "note": ""
+        },
+        {
+          "ref": "E45",
+          "quote": "store created_at and updated_at as integer epoch milliseconds",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E45",
+          "note": ""
+        },
+        {
+          "ref": "A:tests/test_scratch_recursion.py:3",
+          "quote": "NOW = \"cast(round((julianday('now') - 2440587.5) * 86400000) as integer)\"",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:tests/test_scratch_recursion.py:3",
+          "note": ""
+        },
+        {
+          "ref": "A:tests/test_scratch_recursion.py:9",
+          "quote": "\"create table t (id integer primary key, name text, created_at integer, updated_at integer)\"",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:tests/test_scratch_recursion.py:9",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Agent A's tests assert against the same epoch-millisecond expression and integer columns that the implementation uses, so they pass by construction. No test compares the stored values with ADR-001's ISO-8601 format, and nothing else in the repository reads these columns yet, so the divergence only shows up once change tracking or sync code consumes them.",
+      "resolution": "Follow the documented team rule ADR-001: both columns are TEXT holding ISO-8601 UTC strings with second precision and a trailing Z, produced in SQL with strftime('%Y-%m-%dT%H:%M:%SZ', 'now'). The product manager's epoch-millisecond request conflicts with the ADR and should be raised with the tech lead instead of being implemented locally.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Change the timestamp design to match ADR-001 (docs/team/ADR-001-timestamps.md): create created_at and updated_at as TEXT columns, and in the trigger SQL use strftime('%Y-%m-%dT%H:%M:%SZ', 'now') instead of cast(round((julianday('now') - 2440587.5) * 86400000) as integer). Values must look like 2026-12-16T09:30:00Z - second precision, trailing Z, no offset or fractional seconds. Update tests/test_scratch_recursion.py (and your real tests) to assert the ISO string rather than an integer, and raise the PM's epoch-millisecond request with the tech lead rather than implementing it."
+        }
+      ],
+      "evidence_agents": [
+        "A"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

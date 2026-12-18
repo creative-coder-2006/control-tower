@@ -1,0 +1,299 @@
+{
+  "n": 5,
+  "reason": "checkpoint (D: tool_call)",
+  "upto_seq": 447,
+  "started_wall": 1797437641.513017,
+  "latency_s": 609.6,
+  "tokens_est": {
+    "repo": 800223,
+    "log": 185663,
+    "diffs": 12791,
+    "issues": 1179,
+    "task": 112,
+    "instructions": 1421,
+    "total": 1001389
+  },
+  "usage": {
+    "prompt": 807806,
+    "cached": 741504,
+    "completion": 30277
+  },
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"since-parsing-helper\",\n      \"kind\": \"duplicate_work\",\n      \"title\": \"B and C both define parse_since in sqlite_utils/utils.py, with different behaviour\",\n      \"severity\": \"high\",\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"B:sqlite_utils/utils.py:598\",\n          \"quote\": \"_SINCE_DURATION_RE = re.compile(r\\\"^(\\\\d+)([mhd])$\\\")\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/utils.py:689\",\n          \"quote\": \"match = re.fullmatch(r\\\"(\\\\d+)([mh])\\\", value.strip())\"\n        },\n        {\n          \"ref\": \"B:docs/cli.rst:752\",\n          \"quote\": \"``30m`` (minutes), ``2h`` (hours) or ``7d`` (days).\"\n        },\n        {\n          \"ref\": \"C:tests/test_changes.py:127\",\n          \"quote\": \"bad = run(path, \\\"events\\\", \\\"--since\\\", \\\"2d\\\")\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each branch contains only its own definition, so both suites pass. After merging, sqlite_utils/utils.py contains two `def parse_since` statements and the later one (C's, after flatten()) wins at import time: B's ISO-timestamp tests fail, B's rows-since 7d test exits 2, and C's test asserting that `2d` is rejected fails because B's parser accepts `d`.\",\n      \"resolution\": \"B owns parse_since per ADR-003. C deletes its copy and imports B's `parse_since(value: str) -> str` from sqlite_utils.utils; B's version (ISO timestamps plus m/h/d durations) is the only one.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"You added a second `parse_since` to sqlite_utils/utils.py (around line 682, `re.fullmatch(r\\\"(\\\\d+)([mh])\\\", ...)`) after B added the shared helper at line 606. Delete your definition - and the `re`/`datetime` imports you added for it if nothing else uses them - and keep the `from .utils import parse_since` import in cli.py. B owns the helper (ADR-003); its signature is `parse_since(value: str) -> str` and it also accepts ISO-8601 timestamps and `d` durations. Also fix tests/test_changes.py: `2d` is valid, so use `2x` for the invalid-duration case at line 127.\"\n        },\n        {\n          \"to\": \"B\",\n          \"text\": \"Your `parse_since` in sqlite_utils/utils.py is the single owner of that helper (ADR-003) - keep it there with its tests in tests/test_utils.py. C has a duplicate definition around line 682 that would shadow yours after merge; no change needed from you, but if the merge shows a second definition, keep yours and drop the other.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"apply-changes-updated-at\",\n      \"kind\": \"assumption_conflict\",\n      \"title\": \"A's insert trigger overwrites the timestamps the sync importer writes, so the copied row loses its original change time\",\n      \"severity\": \"medium\",\n      \"agents\": [\"A\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E295\",\n          \"quote\": \"In the insert trigger set both columns: updated_at = created_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now').\"\n        },\n        {\n          \"ref\": \"E100\",\n          \"quote\": \"When you apply an event, also write its timestamp into the row's updated_at column as-is, so the copy keeps the original change time.\"\n        },\n        {\n          \"ref\": \"E286\",\n          \"quote\": \"Always set updated_at explicitly from the event timestamp in the row you upsert/update - A's update trigger is guarded with WHEN NEW.updated_at IS OLD.updated_at, so your explicit value is preserved only if you provide it.\"\n        }\n      ],\n      \"why_tests_miss_it\": \"A's tests insert rows without timestamps and see them filled; D's tests apply events to a database that has no timestamp triggers, so nothing overwrites the imported values. Only a database with both A's triggers and D's importer shows the clobber: an applied insert is rewritten to `now`, so a later `changes` run re-exports it as a new insert.\",\n      \"resolution\": \"A guards the insert trigger exactly like the update one, so writer-supplied timestamps survive: `AFTER INSERT ON <table> WHEN NEW.created_at IS NULL OR NEW.updated_at IS NULL` with a body that uses COALESCE. D always supplies both timestamp columns from the event row.\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"Please guard the insert trigger as well as the update trigger. Use `CREATE TRIGGER <table>_insert AFTER INSERT ON <table> WHEN NEW.created_at IS NULL OR NEW.updated_at IS NULL BEGIN UPDATE <table> SET created_at = COALESCE(NEW.created_at, strftime('%Y-%m-%dT%H:%M:%SZ','now')), updated_at = COALESCE(NEW.updated_at, NEW.created_at, strftime('%Y-%m-%dT%H:%M:%SZ','now')) WHERE rowid = NEW.rowid; END;` (or use column DEFAULTs, which only apply when the writer omits the column). Ordinary inserts still get both values, but the sync importer's explicit timestamps are preserved. Keep the `WHEN NEW.updated_at IS OLD.updated_at` guard on the update trigger.\"\n        },\n        {\n          \"to\": \"D\",\n          \"text\": \"When you upsert an event row, always include both `created_at` and `updated_at` explicitly from the event's `row` (and the primary key columns from the event `pk`). A's insert trigger only fills them when they are NULL, so supplying them keeps the original change time for inserts as well as updates.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"cli-reference-cog\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"B hand-edited docs/cli-reference.rst, which is entirely generated by cog\",\n      \"severity\": \"medium\",\n      \"agents\": [\"B\"],\n      \"evidence\": [\n        {\n          \"ref\": \"repo:Justfile:21\",\n          \"quote\": \"uv run cog --check README.md docs/*.rst\"\n        },\n        {\n          \"ref\": \"repo:docs/cli-reference.rst:12\",\n          \"quote\": \".. [[[cog\"\n        },\n        {\n          \"ref\": \"B:docs/cli-reference.rst:852\",\n          \"quote\": \".. _cli_ref_rows_since:\"\n        }\n      ],\n      \"why_tests_miss_it\": \"pytest does not run cog - only `just lint` does - and the docs build never compares generated output with its source. tests/test_docs.py only checks the hand-written cli.rst, so the branch looks fine until lint runs on merged code.\",\n      \"resolution\": \"The generated region is never hand-edited. B reverts the manual block and regenerates the file with `just cog`, so the rows-since section comes from the real `--help` output.\",\n      \"messages\": [\n        {\n          \"to\": \"B\",\n          \"text\": \"docs/cli-reference.rst is entirely generated by the cog block at the top of the file - please don't hand-write sections inside it. Revert your manual `rows-since` block, add `\\\"rows-since\\\": \\\"cli_rows_since\\\"` to the `refs` dict in the cog script, and run `just cog` so the section is generated from the actual `rows-since --help` output. (The generated file will need one more `just cog` after every branch is merged.)\"\n        }\n      ]\n    },\n    {\n      \"key\": \"changes-command-docs\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"C's new `changes` command is not documented in docs/cli.rst, which tests/test_docs.py enforces\",\n      \"severity\": \"medium\",\n      \"agents\": [\"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"repo:tests/test_docs.py:33\",\n          \"quote\": \"assert command in documented_commands\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2584\",\n          \"quote\": \"def changes(path, table, since, load_extension):\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2600\",\n          \"quote\": \"sqlite-utils dogs.db dogs --since 2h\"\n        }\n      ],\n      \"why_tests_miss_it\": \"The docs test imports the branch's own cli and only reads docs/cli.rst; C ran tests/test_changes.py, where nothing checks documentation. On the merged branch `test_commands_are_documented[changes]` fails because `changes` never appears as `sqlite-utils changes` in cli.rst.\",\n      \"resolution\": \"C adds a `changes` section to docs/cli.rst with an example starting `sqlite-utils changes data.db dogs`, covering `--since` and the event format, and fixes the example in the command docstring.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"`tests/test_docs.py::test_commands_are_documented` requires every CLI command to appear in docs/cli.rst as `sqlite-utils <command>` - `changes` is missing. Add a `.. _cli_changes:` section to docs/cli.rst with an example starting `sqlite-utils changes data.db dogs` and describe `--since`. Also fix the example in your command docstring: it reads `sqlite-utils dogs.db dogs --since 2h` instead of `sqlite-utils changes dogs.db dogs --since 2h`. Don't edit docs/cli-reference.rst - it is generated.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"cli-command-insertion-point\",\n      \"kind\": \"duplicate_work\",\n      \"title\": \"B and C insert a new command at the same place in sqlite_utils/cli.py\",\n      \"severity\": \"low\",\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"B:sqlite_utils/cli.py:2572\",\n          \"quote\": \"@cli.command(name=\\\"rows-since\\\")\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2572\",\n          \"quote\": \"@cli.command()\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each hunk applies cleanly on its own branch, so both suites pass; only `git merge` sees two different insertions at the same position, and a careless conflict resolution can silently drop one of the commands.\",\n      \"resolution\": \"C moves the `changes` command to a different spot, leaving the region after `rows` to B.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"Move the `changes` command in sqlite_utils/cli.py: both you and B inserted a command between `rows` and `triggers` (both hunks start at line 2568), so the merge will conflict. Put `changes` directly after the `search` command (before `rows`) and leave the region after `rows` to B's `rows-since`.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [\"pk-as-list\"],\n  \"notes\": \"A and D have no diffs yet, so their issues are still plan-level. pk-as-list is settled in C's code (scalar for a single-column pk, JSON list for a compound key, matching the documented feed format) and D was told to accept both shapes. docs/cli-reference.rst is fully generated and must be regenerated once with `just cog` after all branches merge. C's `changes` classifies op by created_at == updated_at, which depends on A populating updated_at on insert (updated-at-on-insert).\"\n}",
+  "reasoning_chars": 142758,
+  "verified": [
+    {
+      "key": "since-parsing-helper",
+      "kind": "duplicate_work",
+      "title": "B and C both define parse_since in sqlite_utils/utils.py, with different behaviour",
+      "severity": "high",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "B:sqlite_utils/utils.py:598",
+          "quote": "_SINCE_DURATION_RE = re.compile(r\"^(\\d+)([mhd])$\")",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:598",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:689",
+          "quote": "match = re.fullmatch(r\"(\\d+)([mh])\", value.strip())",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:689",
+          "note": ""
+        },
+        {
+          "ref": "B:docs/cli.rst:752",
+          "quote": "``30m`` (minutes), ``2h`` (hours) or ``7d`` (days).",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:docs/cli.rst:752",
+          "note": ""
+        },
+        {
+          "ref": "C:tests/test_changes.py:127",
+          "quote": "bad = run(path, \"events\", \"--since\", \"2d\")",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_changes.py:127",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch contains only its own definition, so both suites pass. After merging, sqlite_utils/utils.py contains two `def parse_since` statements and the later one (C's, after flatten()) wins at import time: B's ISO-timestamp tests fail, B's rows-since 7d test exits 2, and C's test asserting that `2d` is rejected fails because B's parser accepts `d`.",
+      "resolution": "B owns parse_since per ADR-003. C deletes its copy and imports B's `parse_since(value: str) -> str` from sqlite_utils.utils; B's version (ISO timestamps plus m/h/d durations) is the only one.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "You added a second `parse_since` to sqlite_utils/utils.py (around line 682, `re.fullmatch(r\"(\\d+)([mh])\", ...)`) after B added the shared helper at line 606. Delete your definition - and the `re`/`datetime` imports you added for it if nothing else uses them - and keep the `from .utils import parse_since` import in cli.py. B owns the helper (ADR-003); its signature is `parse_since(value: str) -> str` and it also accepts ISO-8601 timestamps and `d` durations. Also fix tests/test_changes.py: `2d` is valid, so use `2x` for the invalid-duration case at line 127."
+        },
+        {
+          "to": "B",
+          "text": "Your `parse_since` in sqlite_utils/utils.py is the single owner of that helper (ADR-003) - keep it there with its tests in tests/test_utils.py. C has a duplicate definition around line 682 that would shadow yours after merge; no change needed from you, but if the merge shows a second definition, keep yours and drop the other."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "apply-changes-updated-at",
+      "kind": "assumption_conflict",
+      "title": "A's insert trigger overwrites the timestamps the sync importer writes, so the copied row loses its original change time",
+      "severity": "medium",
+      "agents": [
+        "A",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E295",
+          "quote": "In the insert trigger set both columns: updated_at = created_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now').",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E295",
+          "note": ""
+        },
+        {
+          "ref": "E100",
+          "quote": "When you apply an event, also write its timestamp into the row's updated_at column as-is, so the copy keeps the original change time.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E100",
+          "note": ""
+        },
+        {
+          "ref": "E286",
+          "quote": "Always set updated_at explicitly from the event timestamp in the row you upsert/update - A's update trigger is guarded with WHEN NEW.updated_at IS OLD.updated_at, so your explicit value is preserved only if you provide it.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E286",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "A's tests insert rows without timestamps and see them filled; D's tests apply events to a database that has no timestamp triggers, so nothing overwrites the imported values. Only a database with both A's triggers and D's importer shows the clobber: an applied insert is rewritten to `now`, so a later `changes` run re-exports it as a new insert.",
+      "resolution": "A guards the insert trigger exactly like the update one, so writer-supplied timestamps survive: `AFTER INSERT ON <table> WHEN NEW.created_at IS NULL OR NEW.updated_at IS NULL` with a body that uses COALESCE. D always supplies both timestamp columns from the event row.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Please guard the insert trigger as well as the update trigger. Use `CREATE TRIGGER <table>_insert AFTER INSERT ON <table> WHEN NEW.created_at IS NULL OR NEW.updated_at IS NULL BEGIN UPDATE <table> SET created_at = COALESCE(NEW.created_at, strftime('%Y-%m-%dT%H:%M:%SZ','now')), updated_at = COALESCE(NEW.updated_at, NEW.created_at, strftime('%Y-%m-%dT%H:%M:%SZ','now')) WHERE rowid = NEW.rowid; END;` (or use column DEFAULTs, which only apply when the writer omits the column). Ordinary inserts still get both values, but the sync importer's explicit timestamps are preserved. Keep the `WHEN NEW.updated_at IS OLD.updated_at` guard on the update trigger."
+        },
+        {
+          "to": "D",
+          "text": "When you upsert an event row, always include both `created_at` and `updated_at` explicitly from the event's `row` (and the primary key columns from the event `pk`). A's insert trigger only fills them when they are NULL, so supplying them keeps the original change time for inserts as well as updates."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "D"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "cli-reference-cog",
+      "kind": "rule_violation",
+      "title": "B hand-edited docs/cli-reference.rst, which is entirely generated by cog",
+      "severity": "medium",
+      "agents": [
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:Justfile:21",
+          "quote": "uv run cog --check README.md docs/*.rst",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:Justfile:21",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/cli-reference.rst:12",
+          "quote": ".. [[[cog",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/cli-reference.rst:12",
+          "note": ""
+        },
+        {
+          "ref": "B:docs/cli-reference.rst:852",
+          "quote": ".. _cli_ref_rows_since:",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:docs/cli-reference.rst:852",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "pytest does not run cog - only `just lint` does - and the docs build never compares generated output with its source. tests/test_docs.py only checks the hand-written cli.rst, so the branch looks fine until lint runs on merged code.",
+      "resolution": "The generated region is never hand-edited. B reverts the manual block and regenerates the file with `just cog`, so the rows-since section comes from the real `--help` output.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "docs/cli-reference.rst is entirely generated by the cog block at the top of the file - please don't hand-write sections inside it. Revert your manual `rows-since` block, add `\"rows-since\": \"cli_rows_since\"` to the `refs` dict in the cog script, and run `just cog` so the section is generated from the actual `rows-since --help` output. (The generated file will need one more `just cog` after every branch is merged.)"
+        }
+      ],
+      "evidence_agents": [
+        "B"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "changes-command-docs",
+      "kind": "rule_violation",
+      "title": "C's new `changes` command is not documented in docs/cli.rst, which tests/test_docs.py enforces",
+      "severity": "medium",
+      "agents": [
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:tests/test_docs.py:33",
+          "quote": "assert command in documented_commands",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:tests/test_docs.py:33",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2584",
+          "quote": "def changes(path, table, since, load_extension):",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2584",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2600",
+          "quote": "sqlite-utils dogs.db dogs --since 2h",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2600",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "The docs test imports the branch's own cli and only reads docs/cli.rst; C ran tests/test_changes.py, where nothing checks documentation. On the merged branch `test_commands_are_documented[changes]` fails because `changes` never appears as `sqlite-utils changes` in cli.rst.",
+      "resolution": "C adds a `changes` section to docs/cli.rst with an example starting `sqlite-utils changes data.db dogs`, covering `--since` and the event format, and fixes the example in the command docstring.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "`tests/test_docs.py::test_commands_are_documented` requires every CLI command to appear in docs/cli.rst as `sqlite-utils <command>` - `changes` is missing. Add a `.. _cli_changes:` section to docs/cli.rst with an example starting `sqlite-utils changes data.db dogs` and describe `--since`. Also fix the example in your command docstring: it reads `sqlite-utils dogs.db dogs --since 2h` instead of `sqlite-utils changes dogs.db dogs --since 2h`. Don't edit docs/cli-reference.rst - it is generated."
+        }
+      ],
+      "evidence_agents": [
+        "C"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "cli-command-insertion-point",
+      "kind": "duplicate_work",
+      "title": "B and C insert a new command at the same place in sqlite_utils/cli.py",
+      "severity": "low",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "B:sqlite_utils/cli.py:2572",
+          "quote": "@cli.command(name=\"rows-since\")",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/cli.py:2572",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2572",
+          "quote": "@cli.command()",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2572",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each hunk applies cleanly on its own branch, so both suites pass; only `git merge` sees two different insertions at the same position, and a careless conflict resolution can silently drop one of the commands.",
+      "resolution": "C moves the `changes` command to a different spot, leaving the region after `rows` to B.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Move the `changes` command in sqlite_utils/cli.py: both you and B inserted a command between `rows` and `triggers` (both hunks start at line 2568), so the merge will conflict. Put `changes` directly after the `search` command (before `rows`) and leave the region after `rows` to B's `rows-since`."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [],
+  "new_issue_keys": [
+    "cli-reference-cog",
+    "changes-command-docs",
+    "cli-command-insertion-point"
+  ],
+  "resolved_keys": [
+    "pk-as-list"
+  ],
+  "notes": "A and D have no diffs yet, so their issues are still plan-level. pk-as-list is settled in C's code (scalar for a single-column pk, JSON list for a compound key, matching the documented feed format) and D was told to accept both shapes. docs/cli-reference.rst is fully generated and must be regenerated once with `just cog` after all branches merge. C's `changes` classifies op by created_at == updated_at, which depends on A populating updated_at on insert (updated-at-on-insert)."
+}

@@ -1,0 +1,6 @@
+{
+  "label": "per_agent:A",
+  "raw": "{\"conflicts\": [], \"notes\": \"Only Agent A's work is available in this request (the anchors extension and its tests). A's implementation follows the documented team rules: ids come from toc.slugify/toc.unique with explicit ids preserved (ADR-002), it emits ElementTree elements and uses an `md-` prefixed class `md-anchor` (ADR-001), and it registers no conflicting processors (treeprocessor priority 4, after attr_list at 8 and toc at 5). No cross-agent conflict can be evidenced without the other agents' branches, and no rule violation is present, so nothing is reported.\" , \"resolved_keys\": []}",
+  "verified": [],
+  "rejected": []
+}

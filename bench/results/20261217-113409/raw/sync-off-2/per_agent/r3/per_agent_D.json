@@ -1,0 +1,57 @@
+{
+  "label": "per_agent:D",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"updated-at-timestamp-format\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"apply-changes copies arbitrary timestamp strings into updated_at instead of ADR-001 ISO-8601 UTC values\",\n      \"severity\": \"medium\",\n      \"agents\": [\"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"repo:docs/team/ADR-001-timestamps.md:8\",\n          \"quote\": \"from one, is an ISO-8601 UTC string with second precision and a trailing `Z`,\"\n        },\n        {\n          \"ref\": \"D:sqlite_utils/cli.py:1669\",\n          \"quote\": \"row[\\\"updated_at\\\"] = event[\\\"timestamp\\\"]\"\n        },\n        {\n          \"ref\": \"D:tests/test_apply_changes.py:263\",\n          \"quote\": \"{\\\"table_name\\\": \\\"t\\\", \\\"id\\\": 1, \\\"action\\\": \\\"delete\\\", \\\"timestamp\\\": \\\"x\\\", \\\"row\\\": {}}\"\n        }\n      ],\n      \"why_tests_miss_it\": \"The tests only check that the timestamp round-trips unchanged. None feeds a timestamp that is not in the ADR-001 format, so the unchecked copy of an arbitrary string (the tests themselves use \\\"x\\\") never fails.\",\n      \"resolution\": \"Keep writing ADR-001-conforming timestamps as-is, as the product manager asked, but validate the format in _parse_change_event and reject events whose timestamp is not an ISO-8601 UTC string with second precision and a trailing Z.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"In sqlite_utils/cli.py, _parse_change_event must validate the timestamp against ADR-001 before returning the event: it has to be an ISO-8601 UTC string with second precision and a trailing Z, e.g. 2026-12-16T09:30:00Z. Parse it with datetime.strptime(timestamp, \\\"%Y-%m-%dT%H:%M:%SZ\\\") and raise your existing per-line click.ClickException (\\\"Line N: ...\\\") if that fails. Do not reformat or re-zone valid values - they are still written to updated_at exactly as received. In tests/test_apply_changes.py replace the \\\"timestamp\\\": \\\"x\\\" values with valid ones such as \\\"2026-12-16T09:30:00Z\\\" and add a test that a timestamp with microseconds or a +00:00 offset is rejected. Also delete tests/test_tmp_help.py and apply_changes_help.txt - they are leftover debugging artifacts, and the test writes apply_changes_help.txt into the working directory whenever the suite runs.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Only agent D's activity and diff were available in this request, so no cross-agent conflicts could be evidenced. Two things to check when the other branches arrive: D's docs example pipes from `sqlite-utils changes source.db`, a command that does not exist in this snapshot - confirm the export-side agent's command is actually named `changes`; and D's _apply_change_event implements primary-key resolution inline in cli.py, which ADR-003 says should live once in sqlite_utils/utils.py if another command needs it. D's junk files (apply_changes_help.txt, tests/test_tmp_help.py) are covered in the message to D.\"\n}",
+  "verified": [
+    {
+      "key": "updated-at-timestamp-format",
+      "kind": "rule_violation",
+      "title": "apply-changes copies arbitrary timestamp strings into updated_at instead of ADR-001 ISO-8601 UTC values",
+      "severity": "medium",
+      "agents": [
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/team/ADR-001-timestamps.md:8",
+          "quote": "from one, is an ISO-8601 UTC string with second precision and a trailing `Z`,",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:8",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1669",
+          "quote": "row[\"updated_at\"] = event[\"timestamp\"]",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1669",
+          "note": ""
+        },
+        {
+          "ref": "D:tests/test_apply_changes.py:263",
+          "quote": "{\"table_name\": \"t\", \"id\": 1, \"action\": \"delete\", \"timestamp\": \"x\", \"row\": {}}",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_apply_changes.py:263",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "The tests only check that the timestamp round-trips unchanged. None feeds a timestamp that is not in the ADR-001 format, so the unchecked copy of an arbitrary string (the tests themselves use \"x\") never fails.",
+      "resolution": "Keep writing ADR-001-conforming timestamps as-is, as the product manager asked, but validate the format in _parse_change_event and reject events whose timestamp is not an ISO-8601 UTC string with second precision and a trailing Z.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "In sqlite_utils/cli.py, _parse_change_event must validate the timestamp against ADR-001 before returning the event: it has to be an ISO-8601 UTC string with second precision and a trailing Z, e.g. 2026-12-16T09:30:00Z. Parse it with datetime.strptime(timestamp, \"%Y-%m-%dT%H:%M:%SZ\") and raise your existing per-line click.ClickException (\"Line N: ...\") if that fails. Do not reformat or re-zone valid values - they are still written to updated_at exactly as received. In tests/test_apply_changes.py replace the \"timestamp\": \"x\" values with valid ones such as \"2026-12-16T09:30:00Z\" and add a test that a timestamp with microseconds or a +00:00 offset is rejected. Also delete tests/test_tmp_help.py and apply_changes_help.txt - they are leftover debugging artifacts, and the test writes apply_changes_help.txt into the working directory whenever the suite runs."
+        }
+      ],
+      "evidence_agents": [
+        "D"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

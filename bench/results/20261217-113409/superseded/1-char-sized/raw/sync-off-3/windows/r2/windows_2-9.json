@@ -1,0 +1,6 @@
+{
+  "label": "windows:2/9",
+  "raw": "{\n  \"conflicts\": [],\n  \"resolved_keys\": [],\n  \"notes\": \"Part 2 of 9 contains only the repository snapshot - docs/*.rst, docs/conf.py, docs/team/ADR-001..003, docs/tutorial.ipynb, mypy.ini, pyproject.toml, sqlite_utils/__init__.py, __main__.py and cli.py lines 1-1746. There are no activity-log entries, tickets, messages or agent diffs in this window, so no cross-agent coordination problem can be evidenced from it. Two pre-existing repo inconsistencies to watch for in later parts, which cannot be attributed to an agent yet: docs/upgrading.rst line 19 says 'Python 3.10 or higher is required.' while pyproject.toml line 10 sets 'requires-python = \\\">=3.11\\\"'; and docs/migrations.rst lines 145-146 show migration timestamps as '2026-06-09 17:23:12.048092+00:00' whereas ADR-001 requires second-precision UTC strings ending in 'Z'.\"\n}",
+  "verified": [],
+  "rejected": []
+}

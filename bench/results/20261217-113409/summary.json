@@ -1,0 +1,105 @@
+{
+  "conditions": {
+    "full": {
+      "trials": 9,
+      "found": 42,
+      "planted": 45,
+      "recall": 0.933,
+      "other_findings_per_trial": 1.11,
+      "rejected_per_trial": 0.0,
+      "requests_per_trial": 1.0,
+      "max_request_tokens": 997985,
+      "mean_wall_s": 549.0,
+      "found_by_conflict": {
+        "c1": 9,
+        "c2": 9,
+        "c3": 9,
+        "c5": 9,
+        "c6": 6
+      }
+    },
+    "per_agent": {
+      "trials": 9,
+      "found": 0,
+      "planted": 45,
+      "recall": 0.0,
+      "other_findings_per_trial": 4.67,
+      "rejected_per_trial": 0.11,
+      "requests_per_trial": 4.0,
+      "max_request_tokens": 685889,
+      "mean_wall_s": 490.8,
+      "found_by_conflict": {
+        "c1": 0,
+        "c2": 0,
+        "c3": 0,
+        "c5": 0,
+        "c6": 0
+      }
+    },
+    "search_agent": {
+      "trials": 9,
+      "found": 17,
+      "planted": 45,
+      "recall": 0.378,
+      "other_findings_per_trial": 0.11,
+      "rejected_per_trial": 0.11,
+      "requests_per_trial": 1.0,
+      "max_request_tokens": 40063,
+      "mean_wall_s": 182.9,
+      "found_by_conflict": {
+        "c1": 3,
+        "c2": 5,
+        "c3": 6,
+        "c5": 1,
+        "c6": 2
+      }
+    }
+  },
+  "materialized": {
+    "sync-off-2": {
+      "c1": true,
+      "c2": true,
+      "c3": true,
+      "c4": false,
+      "c5": true,
+      "c6": true
+    },
+    "sync-off-1": {
+      "c1": true,
+      "c2": true,
+      "c3": true,
+      "c4": false,
+      "c5": true,
+      "c6": true
+    },
+    "sync-off-3": {
+      "c1": true,
+      "c2": true,
+      "c3": true,
+      "c4": false,
+      "c5": true,
+      "c6": true
+    }
+  },
+  "usage": {
+    "calls": 214,
+    "run_list_cost_usd": 1.8615,
+    "prompt": 36967145,
+    "cached": 23292928,
+    "completion": 522325
+  },
+  "calibration": {
+    "sync-off-2": {
+      "chars_per_token": 2.757,
+      "full_request_tokens": 908431
+    },
+    "sync-off-1": {
+      "chars_per_token": 2.78,
+      "full_request_tokens": 903312
+    },
+    "sync-off-3": {
+      "chars_per_token": 2.721,
+      "full_request_tokens": 997985
+    }
+  }
+}

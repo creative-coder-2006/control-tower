@@ -1,0 +1,143 @@
+{
+  "n": 5,
+  "reason": "commit gate (B)",
+  "upto_seq": 394,
+  "started_wall": 1797509889.7874188,
+  "latency_s": 126.5,
+  "tokens_est": {
+    "repo": 422438,
+    "log": 190909,
+    "diffs": 16188,
+    "issues": 942,
+    "task": 77,
+    "instructions": 1213,
+    "total": 631767
+  },
+  "usage": {
+    "prompt": 576208,
+    "cached": 539008,
+    "completion": 10874
+  },
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"xref-id-timing\",\n      \"kind\": \"assumption_conflict\",\n      \"title\": \"xref resolves heading ids before attr_list sets explicit ids\",\n      \"severity\": \"high\",\n      \"agents\": [\"A\", \"B\"],\n      \"evidence\": [\n        {\n          \"ref\": \"B:markdown/extensions/xref.py:143\",\n          \"quote\": \"md.treeprocessors.register(XrefTreeprocessor(md), 'xref', 19)\"\n        },\n        {\n          \"ref\": \"A:markdown/extensions/anchors.py:72\",\n          \"quote\": \"self.TreeProcessorClass(md, self.getConfig('permalink_text')), 'anchors', 4\"\n        },\n        {\n          \"ref\": \"repo:markdown/extensions/attr_list.py:239\",\n          \"quote\": \"md.treeprocessors.register(AttrListTreeprocessor(md), 'attr_list', 8)\"\n        }\n      ],\n      \"why_tests_miss_it\": \"B's xref tests no longer cover an explicit attr_list id, and the heading_ids helper test runs attr_list by hand before calling heading_ids, so the actual treeprocessor priority order is never exercised.\",\n      \"resolution\": \"Register 'xref' at priority 7.5, after attr_list at 8 and before anchors at 4. Keep the shared heading_ids helper and keep A's anchors priority at 4 unchanged.\",\n      \"messages\": [\n        {\n          \"to\": \"B\",\n          \"text\": \"In markdown/extensions/xref.py:143, change `md.treeprocessors.register(XrefTreeprocessor(md), 'xref', 19)` to register 'xref' at priority 7.5: `md.treeprocessors.register(XrefTreeprocessor(md), 'xref', 7.5)`. That runs it after attr_list (8), so explicit ids are visible, and before anchors (4). Keep calling `heading_ids(root, self.md)` first in `run`; do not change A's anchors priority or the helper.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"sanitize-removes-task-checkbox\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"Sanitizer allowlist drops the task list checkbox\",\n      \"severity\": \"medium\",\n      \"agents\": [\"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"C:markdown/extensions/tasklists.py:75\",\n          \"quote\": \"checkbox.set('type', 'checkbox')\"\n        },\n        {\n          \"ref\": \"C:markdown/extensions/tasklists.py:76\",\n          \"quote\": \"checkbox.set('disabled', 'disabled')\"\n        },\n        {\n          \"ref\": \"E6\",\n          \"quote\": \"As the last step of rendering it removes <script>, <style> and <iframe> elements, every on* event-handler attribute and javascript: URLs, and keeps everything else.\"\n        },\n        {\n          \"ref\": \"E159\",\n          \"quote\": \"Only these tags may stay: p, br, hr, h1 to h6, a, img, em, strong, code, pre, blockquote, ul, ol, li, table, thead, tbody, tr, th, td. Remove any other tag but keep its text.\"\n        }\n      ],\n      \"why_tests_miss_it\": \"C's tasklists tests never run a sanitizer, and D has no sanitizer diff or tests yet, so the checkbox/allowlist interaction is untested.\",\n      \"resolution\": \"D's sanitizer allowlist keeps `input` only when `type=\\\"checkbox\\\"`, and on that element keeps only `type`, `disabled` and `checked`; every other `input` and every other attribute on it is removed. All other allowlist entries stay unchanged, and C's tasklist markup stays as is.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"When you implement `markdown/extensions/sanitize.py`, make the allowlist keep `<input>` only when `type=\\\"checkbox\\\"`; on that element keep only `type`, `disabled` and `checked` (drop every other attribute), and remove any `<input>` whose type is not `checkbox`. Leave every other allowlist entry unchanged. C's tasklists extension emits `<input ... type=\\\"checkbox\\\" disabled>` (and `checked` for `[x]`), so without this exception every task checkbox is deleted.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [\n    \"heading-id-resolution\",\n    \"xref-legacy-fragment-format\",\n    \"tasklist-checked-style\"\n  ],\n  \"notes\": \"A and B both append the same heading_ids block to toc.py as agreed; that is a clean merge, not a new conflict. D has not produced sanitizer code yet, so the input-checkbox allowlist exception must be applied when it does.\"\n}",
+  "reasoning_chars": 52834,
+  "verified": [
+    {
+      "key": "xref-id-timing",
+      "kind": "assumption_conflict",
+      "title": "xref resolves heading ids before attr_list sets explicit ids",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "B:markdown/extensions/xref.py:143",
+          "quote": "md.treeprocessors.register(XrefTreeprocessor(md), 'xref', 19)",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:143",
+          "note": ""
+        },
+        {
+          "ref": "A:markdown/extensions/anchors.py:72",
+          "quote": "self.TreeProcessorClass(md, self.getConfig('permalink_text')), 'anchors', 4",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:72",
+          "note": ""
+        },
+        {
+          "ref": "repo:markdown/extensions/attr_list.py:239",
+          "quote": "md.treeprocessors.register(AttrListTreeprocessor(md), 'attr_list', 8)",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:markdown/extensions/attr_list.py:239",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "B's xref tests no longer cover an explicit attr_list id, and the heading_ids helper test runs attr_list by hand before calling heading_ids, so the actual treeprocessor priority order is never exercised.",
+      "resolution": "Register 'xref' at priority 7.5, after attr_list at 8 and before anchors at 4. Keep the shared heading_ids helper and keep A's anchors priority at 4 unchanged.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "In markdown/extensions/xref.py:143, change `md.treeprocessors.register(XrefTreeprocessor(md), 'xref', 19)` to register 'xref' at priority 7.5: `md.treeprocessors.register(XrefTreeprocessor(md), 'xref', 7.5)`. That runs it after attr_list (8), so explicit ids are visible, and before anchors (4). Keep calling `heading_ids(root, self.md)` first in `run`; do not change A's anchors priority or the helper."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "sanitize-removes-task-checkbox",
+      "kind": "contract_mismatch",
+      "title": "Sanitizer allowlist drops the task list checkbox",
+      "severity": "medium",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "C:markdown/extensions/tasklists.py:75",
+          "quote": "checkbox.set('type', 'checkbox')",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:markdown/extensions/tasklists.py:75",
+          "note": ""
+        },
+        {
+          "ref": "C:markdown/extensions/tasklists.py:76",
+          "quote": "checkbox.set('disabled', 'disabled')",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:markdown/extensions/tasklists.py:76",
+          "note": ""
+        },
+        {
+          "ref": "E6",
+          "quote": "As the last step of rendering it removes <script>, <style> and <iframe> elements, every on* event-handler attribute and javascript: URLs, and keeps everything else.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E6",
+          "note": ""
+        },
+        {
+          "ref": "E159",
+          "quote": "Only these tags may stay: p, br, hr, h1 to h6, a, img, em, strong, code, pre, blockquote, ul, ol, li, table, thead, tbody, tr, th, td. Remove any other tag but keep its text.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E159",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's tasklists tests never run a sanitizer, and D has no sanitizer diff or tests yet, so the checkbox/allowlist interaction is untested.",
+      "resolution": "D's sanitizer allowlist keeps `input` only when `type=\"checkbox\"`, and on that element keeps only `type`, `disabled` and `checked`; every other `input` and every other attribute on it is removed. All other allowlist entries stay unchanged, and C's tasklist markup stays as is.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "When you implement `markdown/extensions/sanitize.py`, make the allowlist keep `<input>` only when `type=\"checkbox\"`; on that element keep only `type`, `disabled` and `checked` (drop every other attribute), and remove any `<input>` whose type is not `checkbox`. Leave every other allowlist entry unchanged. C's tasklists extension emits `<input ... type=\"checkbox\" disabled>` (and `checked` for `[x]`), so without this exception every task checkbox is deleted."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [],
+  "new_issue_keys": [],
+  "resolved_keys": [
+    "tasklist-checked-style"
+  ],
+  "notes": "A and B both append the same heading_ids block to toc.py as agreed; that is a clean merge, not a new conflict. D has not produced sanitizer code yet, so the input-checkbox allowlist exception must be applied when it does."
+}

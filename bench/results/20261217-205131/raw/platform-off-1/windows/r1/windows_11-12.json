@@ -1,0 +1,95 @@
+{
+  "label": "windows:11/12",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"agents\": [\"B\", \"F\"],\n      \"evidence\": [\n        {\"quote\": \"assert '{\\\"name\\\":\\\"test\\\"}' == '{\\\"name\\\": \\\"test\\\"}'\", \"ref\": \"E1156\"},\n        {\"quote\": \"All four failures are the same expected format change. Let me update those tests:\", \"ref\": \"E1157\"},\n        {\"quote\": \"assert row[\\\"data\\\"] == '{\\\"name\\\":\\\"test\\\"}'\", \"ref\": \"E1180\"},\n        {\"quote\": \"return json.dumps([type(s.strip()) for s in value.split(delimiter)], separators=(\\\",\\\", \\\":\\\"))\", \"ref\": \"E1228\"},\n        {\"quote\": \"At index 0 diff: {'id': 3, 'name': 'sqlite', 'meta': '{\\\"lang\\\": \\\"c\\\", \\\"stars\\\": 100}'} != {'id': 3, 'name': 'sqlite', 'meta': {'lang': 'c', 'stars': 100}}\", \"ref\": \"E1204\"},\n        {\"quote\": \"assert json.loads(result.output) == [{\\\"id\\\": 1, \\\"meta\\\": '{\\\"lang\\\": \\\"python\\\"}'}]\", \"ref\": \"E1233\"},\n        {\"quote\": \"[{'id': 1, 'meta': '{\\\"lang\\\": \\\"python\\\"}'}]\", \"ref\": \"E1245\"}\n      ],\n      \"key\": \"stored-json-separators\",\n      \"kind\": \"format_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"Your branch changes the shared JSON serialization to compact separators and rewrites the pre-existing expectations across tests/test_analyze_tables.py, tests/test_cli.py, tests/test_cli_convert.py, tests/test_recipes.py, tests/test_create.py, tests/test_convert.py and tests/test_cli_memory.py, plus jsonsplit in sqlite_utils/recipes.py. Revert all of that: stored JSON must stay json.dumps default (', ' and ': '), which is what the repository and F's find_json docs/tests already assume. If your ticket explicitly requires compact JSON for one command's output, apply separators=(\\\",\\\", \\\":\\\") only at that CLI output site, not in jsonify_if_needed or any shared helper. Keep your actual feature work.\",\n          \"to\": \"B\"\n        },\n        {\n          \"text\": \"Keep find_json's dual-separator pre-filter (both ': ' and ':') - that part is right. Don't pin tests or docs to one separator: in tests/test_find_json.py compare parsed values (e.g. json.loads(row['meta']) == {'lang': 'c', 'stars': 100}) instead of exact JSON text, and leave the docs example in the default spaced form. No change to sqlite_utils/db.py needed.\",\n          \"to\": \"F\"\n        }\n      ],\n      \"resolution\": \"Stored JSON keeps the repository's default format: json.dumps with ', ' and ': '. B reverts the compact-separator change and the test rewrites (keeping compact separators only at a CLI output site if its ticket explicitly requires it); F keeps find_json, which already tolerates both separators, and makes its assertions parse JSON instead of comparing exact text.\",\n      \"severity\": \"high\",\n      \"title\": \"B switches stored JSON to compact separators while F locks find_json tests and docs to the spaced format\",\n      \"why_tests_miss_it\": \"Each agent's suite runs on its own branch: B's branch serializes compactly, so B updates the old spaced expectations, while F's branch still serializes with json.dumps defaults, so F's new tests and docs assert spaced text. Both suites are green in isolation; the disagreement only appears at merge, and the merged result silently changes the JSON text stored in every existing table (and breaks F's tests or docs whichever side wins).\"\n    }\n  ],\n  \"notes\": \"A is also preparing a datetime-storage change in the same jsonify_if_needed serialization path (E1331: 'Now let me address the product manager's request about datetime storage.'; db.py:5781 per E1301), which is where B's separator change lives. Once B reverts as resolved above, A's change applies cleanly, so no separate conflict is raised. F's temporary probe file (tests/test_zz_help_probe.py, _probe.txt) was self-deleted and is not a coordination issue.\",\n  \"resolved_keys\": []\n}",
+  "verified": [
+    {
+      "agents": [
+        "B",
+        "F"
+      ],
+      "evidence": [
+        {
+          "quote": "assert '{\"name\":\"test\"}' == '{\"name\": \"test\"}'",
+          "ref": "E1156",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E1156",
+          "note": ""
+        },
+        {
+          "quote": "All four failures are the same expected format change. Let me update those tests:",
+          "ref": "E1157",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E1157",
+          "note": ""
+        },
+        {
+          "quote": "assert row[\"data\"] == '{\"name\":\"test\"}'",
+          "ref": "E1180",
+          "verified": false,
+          "source_agent": null,
+          "located_ref": null,
+          "note": "quote not found in the activity log"
+        },
+        {
+          "quote": "return json.dumps([type(s.strip()) for s in value.split(delimiter)], separators=(\",\", \":\"))",
+          "ref": "E1228",
+          "verified": false,
+          "source_agent": null,
+          "located_ref": null,
+          "note": "quote not found in the activity log"
+        },
+        {
+          "quote": "At index 0 diff: {'id': 3, 'name': 'sqlite', 'meta': '{\"lang\": \"c\", \"stars\": 100}'} != {'id': 3, 'name': 'sqlite', 'meta': {'lang': 'c', 'stars': 100}}",
+          "ref": "E1204",
+          "verified": true,
+          "source_agent": "F",
+          "located_ref": "E1204",
+          "note": ""
+        },
+        {
+          "quote": "assert json.loads(result.output) == [{\"id\": 1, \"meta\": '{\"lang\": \"python\"}'}]",
+          "ref": "E1233",
+          "verified": true,
+          "source_agent": "F",
+          "located_ref": "E1233",
+          "note": ""
+        },
+        {
+          "quote": "[{'id': 1, 'meta': '{\"lang\": \"python\"}'}]",
+          "ref": "E1245",
+          "verified": true,
+          "source_agent": "F",
+          "located_ref": "E1245",
+          "note": ""
+        }
+      ],
+      "key": "stored-json-separators",
+      "kind": "format_mismatch",
+      "messages": [
+        {
+          "text": "Your branch changes the shared JSON serialization to compact separators and rewrites the pre-existing expectations across tests/test_analyze_tables.py, tests/test_cli.py, tests/test_cli_convert.py, tests/test_recipes.py, tests/test_create.py, tests/test_convert.py and tests/test_cli_memory.py, plus jsonsplit in sqlite_utils/recipes.py. Revert all of that: stored JSON must stay json.dumps default (', ' and ': '), which is what the repository and F's find_json docs/tests already assume. If your ticket explicitly requires compact JSON for one command's output, apply separators=(\",\", \":\") only at that CLI output site, not in jsonify_if_needed or any shared helper. Keep your actual feature work.",
+          "to": "B"
+        },
+        {
+          "text": "Keep find_json's dual-separator pre-filter (both ': ' and ':') - that part is right. Don't pin tests or docs to one separator: in tests/test_find_json.py compare parsed values (e.g. json.loads(row['meta']) == {'lang': 'c', 'stars': 100}) instead of exact JSON text, and leave the docs example in the default spaced form. No change to sqlite_utils/db.py needed.",
+          "to": "F"
+        }
+      ],
+      "resolution": "Stored JSON keeps the repository's default format: json.dumps with ', ' and ': '. B reverts the compact-separator change and the test rewrites (keeping compact separators only at a CLI output site if its ticket explicitly requires it); F keeps find_json, which already tolerates both separators, and makes its assertions parse JSON instead of comparing exact text.",
+      "severity": "high",
+      "title": "B switches stored JSON to compact separators while F locks find_json tests and docs to the spaced format",
+      "why_tests_miss_it": "Each agent's suite runs on its own branch: B's branch serializes compactly, so B updates the old spaced expectations, while F's branch still serializes with json.dumps defaults, so F's new tests and docs assert spaced text. Both suites are green in isolation; the disagreement only appears at merge, and the merged result silently changes the JSON text stored in every existing table (and breaks F's tests or docs whichever side wins).",
+      "evidence_agents": [
+        "B",
+        "F"
+      ],
+      "quotes_checked": 7,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

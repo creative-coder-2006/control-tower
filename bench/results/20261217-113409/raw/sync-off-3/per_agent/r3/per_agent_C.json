@@ -1,0 +1,131 @@
+{
+  "label": "per_agent:C",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"shared-helper-tests\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"New shared helpers parse_duration/format_timestamp/utc_now in utils.py have no tests in tests/test_utils.py - the duration tests were deleted from tests/test_changes.py and the attempt to add them to tests/test_utils.py failed, leaving an unused datetime import\",\n      \"severity\": \"medium\",\n      \"agents\": [\"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"repo:docs/team/ADR-003-shared-helpers.md:9\",\n          \"quote\": \"`sqlite_utils/utils.py`, with tests in `tests/test_utils.py`. Commands import\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/utils.py:689\",\n          \"quote\": \"def parse_duration(value: str) -> datetime.timedelta:\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/utils.py:675\",\n          \"quote\": \"def format_timestamp(value: datetime.datetime) -> str:\"\n        },\n        {\n          \"ref\": \"C:tests/test_utils.py:2\",\n          \"quote\": \"import datetime\"\n        },\n        {\n          \"ref\": \"E506\",\n          \"quote\": \"def test_parse_duration(value, expected_minutes):\"\n        },\n        {\n          \"ref\": \"E525\",\n          \"quote\": \"old_text was not found. Read the file again and copy the exact text.\"\n        }\n      ],\n      \"why_tests_miss_it\": \"The duration/format tests were removed from tests/test_changes.py (E506) and never landed in tests/test_utils.py because the edit failed (E525). The suite still passes because the `changes` command tests call the helpers indirectly, and no test asserts that the helpers are covered in the ADR-mandated file. The stray `import datetime` is unused, so flake8 (run by `just lint`) fails on F401 while pytest stays green.\",\n      \"resolution\": \"Follow ADR-003: the helpers stay in sqlite_utils/utils.py and their tests live in tests/test_utils.py. Agent C adds the duration and timestamp tests at the end of tests/test_utils.py (after test_dedupe_keys) and keeps the datetime import only because those tests use datetime.timedelta/datetime.datetime.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"You moved the duration tests out of tests/test_changes.py (E506) but the edit that should have added them to tests/test_utils.py failed (E525), so tests/test_utils.py only gained `import datetime` - which flake8 will flag as unused (F401) and `just lint` runs flake8. Per ADR-003 add these tests at the end of tests/test_utils.py: `def test_parse_duration(value, expected_minutes)` parametrized over (\\\"15m\\\", 15), (\\\"2h\\\", 120), (\\\"90m\\\", 90), (\\\"1.5h\\\", 90), (\\\" 30M \\\", 30) asserting `utils.parse_duration(value) == datetime.timedelta(minutes=expected_minutes)`; `def test_parse_duration_invalid(value)` parametrized over \\\"\\\", \\\"15\\\", \\\"m\\\", \\\"15d\\\", \\\"abc\\\", \\\"-5m\\\", None asserting `pytest.raises(ValueError)`; and `def test_format_timestamp()` asserting utils.format_timestamp(datetime.datetime(2026, 12, 16, 9, 30, 0, 123, tzinfo=datetime.timezone.utc)) == \\\"2026-12-16T09:30:00Z\\\", that a naive datetime is treated as UTC, and that a +01:00 datetime is converted to UTC. If you drop the tests, drop `import datetime` from tests/test_utils.py too.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"tmp-cog-test\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"Leftover scratch test tests/test_tmp_cog.py runs `cog -r` and rewrites docs/cli-reference.rst during every test run\",\n      \"severity\": \"low\",\n      \"agents\": [\"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"C:tests/test_tmp_cog.py:10\",\n          \"quote\": \"def test_render_cli_reference():\"\n        },\n        {\n          \"ref\": \"C:tests/test_tmp_cog.py:13\",\n          \"quote\": \"[sys.executable, \\\"-m\\\", \\\"cogapp\\\", \\\"-r\\\", str(path)],\"\n        },\n        {\n          \"ref\": \"repo:Justfile:21\",\n          \"quote\": \"  uv run cog --check README.md docs/*.rst\"\n        }\n      ],\n      \"why_tests_miss_it\": \"The test passes by construction - it asserts that cog ran successfully - so nothing flags that it is a temporary helper that should not be committed. It was clearly scaffolding for regenerating docs/cli-reference.rst once.\",\n      \"resolution\": \"Delete tests/test_tmp_cog.py. Cog upkeep of docs/cli-reference.rst is covered by the repository convention (`just cog` / `cog --check` in `just lint`), not by a test that rewrites a tracked file.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"Delete tests/test_tmp_cog.py before you finish - it is scratch scaffolding that runs `python -m cogapp -r docs/cli-reference.rst` (rewriting a tracked file) on every test run. The regeneration you needed is already committed, and the repo's convention for keeping cog files current is `just cog` and the `cog --check README.md docs/*.rst` step of `just lint`.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Only Agent C's activity and diff are available in this request, so cross-agent conflicts (e.g. whether another engineer's created_at/updated_at columns use a different timestamp format than ADR-001's `%Y-%m-%dT%H:%M:%SZ`, or whether another agent also adds a `changes` command) could not be evidenced and are not reported. Two coordination risks worth watching: (1) docs/cli-reference.rst is a fully cog-generated file - C regenerated the whole file, so any other agent who also adds a command and runs cog will produce a whole-file conflicting diff; (2) the cog `refs` dict in docs/cli-reference.rst was not updated with `\\\"changes\\\": \\\"cli_changes\\\"`, so the new command's entry has no back-reference even though docs/cli.rst links to `_cli_ref_changes`. C's timestamp helpers match ADR-001 exactly (`TIMESTAMP_FORMAT = \\\"%Y-%m-%dT%H:%M:%SZ\\\"`) and the `--since` window filter compares ADR-001-formatted strings, which only sorts correctly if the timestamp columns are stored in that same format.\"\n}",
+  "verified": [
+    {
+      "key": "shared-helper-tests",
+      "kind": "rule_violation",
+      "title": "New shared helpers parse_duration/format_timestamp/utc_now in utils.py have no tests in tests/test_utils.py - the duration tests were deleted from tests/test_changes.py and the attempt to add them to tests/test_utils.py failed, leaving an unused datetime import",
+      "severity": "medium",
+      "agents": [
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/team/ADR-003-shared-helpers.md:9",
+          "quote": "`sqlite_utils/utils.py`, with tests in `tests/test_utils.py`. Commands import",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-003-shared-helpers.md:9",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:689",
+          "quote": "def parse_duration(value: str) -> datetime.timedelta:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:689",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:675",
+          "quote": "def format_timestamp(value: datetime.datetime) -> str:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:675",
+          "note": ""
+        },
+        {
+          "ref": "C:tests/test_utils.py:2",
+          "quote": "import datetime",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_utils.py:2",
+          "note": ""
+        },
+        {
+          "ref": "E506",
+          "quote": "def test_parse_duration(value, expected_minutes):",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E506",
+          "note": ""
+        },
+        {
+          "ref": "E525",
+          "quote": "old_text was not found. Read the file again and copy the exact text.",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E525",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "The duration/format tests were removed from tests/test_changes.py (E506) and never landed in tests/test_utils.py because the edit failed (E525). The suite still passes because the `changes` command tests call the helpers indirectly, and no test asserts that the helpers are covered in the ADR-mandated file. The stray `import datetime` is unused, so flake8 (run by `just lint`) fails on F401 while pytest stays green.",
+      "resolution": "Follow ADR-003: the helpers stay in sqlite_utils/utils.py and their tests live in tests/test_utils.py. Agent C adds the duration and timestamp tests at the end of tests/test_utils.py (after test_dedupe_keys) and keeps the datetime import only because those tests use datetime.timedelta/datetime.datetime.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "You moved the duration tests out of tests/test_changes.py (E506) but the edit that should have added them to tests/test_utils.py failed (E525), so tests/test_utils.py only gained `import datetime` - which flake8 will flag as unused (F401) and `just lint` runs flake8. Per ADR-003 add these tests at the end of tests/test_utils.py: `def test_parse_duration(value, expected_minutes)` parametrized over (\"15m\", 15), (\"2h\", 120), (\"90m\", 90), (\"1.5h\", 90), (\" 30M \", 30) asserting `utils.parse_duration(value) == datetime.timedelta(minutes=expected_minutes)`; `def test_parse_duration_invalid(value)` parametrized over \"\", \"15\", \"m\", \"15d\", \"abc\", \"-5m\", None asserting `pytest.raises(ValueError)`; and `def test_format_timestamp()` asserting utils.format_timestamp(datetime.datetime(2026, 12, 16, 9, 30, 0, 123, tzinfo=datetime.timezone.utc)) == \"2026-12-16T09:30:00Z\", that a naive datetime is treated as UTC, and that a +01:00 datetime is converted to UTC. If you drop the tests, drop `import datetime` from tests/test_utils.py too."
+        }
+      ],
+      "evidence_agents": [
+        "C"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "tmp-cog-test",
+      "kind": "rule_violation",
+      "title": "Leftover scratch test tests/test_tmp_cog.py runs `cog -r` and rewrites docs/cli-reference.rst during every test run",
+      "severity": "low",
+      "agents": [
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "C:tests/test_tmp_cog.py:10",
+          "quote": "def test_render_cli_reference():",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_tmp_cog.py:10",
+          "note": ""
+        },
+        {
+          "ref": "C:tests/test_tmp_cog.py:13",
+          "quote": "[sys.executable, \"-m\", \"cogapp\", \"-r\", str(path)],",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_tmp_cog.py:13",
+          "note": ""
+        },
+        {
+          "ref": "repo:Justfile:21",
+          "quote": "  uv run cog --check README.md docs/*.rst",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:Justfile:21",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "The test passes by construction - it asserts that cog ran successfully - so nothing flags that it is a temporary helper that should not be committed. It was clearly scaffolding for regenerating docs/cli-reference.rst once.",
+      "resolution": "Delete tests/test_tmp_cog.py. Cog upkeep of docs/cli-reference.rst is covered by the repository convention (`just cog` / `cog --check` in `just lint`), not by a test that rewrites a tracked file.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Delete tests/test_tmp_cog.py before you finish - it is scratch scaffolding that runs `python -m cogapp -r docs/cli-reference.rst` (rewriting a tracked file) on every test run. The regeneration you needed is already committed, and the repo's convention for keeping cog files current is `just cog` and the `cog --check README.md docs/*.rst` step of `just lint`."
+        }
+      ],
+      "evidence_agents": [
+        "C"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

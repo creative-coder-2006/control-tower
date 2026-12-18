@@ -1,0 +1,273 @@
+{
+  "n": 4,
+  "reason": "commit gate (C)",
+  "upto_seq": 494,
+  "started_wall": 1797496779.9595618,
+  "latency_s": 316.5,
+  "tokens_est": {
+    "repo": 564863,
+    "log": 222838,
+    "diffs": 17971,
+    "issues": 1152,
+    "task": 77,
+    "instructions": 975,
+    "total": 807876
+  },
+  "usage": {
+    "prompt": 793476,
+    "cached": 739712,
+    "completion": 25911
+  },
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"since-parsing\",\n      \"kind\": \"duplicate_work\",\n      \"title\": \"B and C both define parse_since and TIMESTAMP_FORMAT in sqlite_utils/utils.py\",\n      \"severity\": \"high\",\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"repo:docs/team/ADR-003-shared-helpers.md:10\",\n          \"quote\": \"`sqlite_utils/utils.py`, with tests in `tests/test_utils.py`. Commands import\"\n        },\n        {\n          \"ref\": \"B:sqlite_utils/utils.py:604\",\n          \"quote\": \"def parse_since(value: str, now: datetime | None = None) -> str:\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/utils.py:669\",\n          \"quote\": \"def parse_since(value: str, now: datetime | None = None) -> str:\"\n        },\n        {\n          \"ref\": \"B:sqlite_utils/utils.py:601\",\n          \"quote\": \"TIMESTAMP_FORMAT = \\\"%Y-%m-%dT%H:%M:%SZ\\\"\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/utils.py:664\",\n          \"quote\": \"TIMESTAMP_FORMAT = \\\"%Y-%m-%dT%H:%M:%SZ\\\"\"\n        },\n        {\n          \"ref\": \"B:sqlite_utils/utils.py:599\",\n          \"quote\": \"_SINCE_RELATIVE_RE = re.compile(r\\\"^(\\\\d+)([mhd])$\\\")\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/utils.py:666\",\n          \"quote\": \"_SINCE_DURATION_RE = re.compile(r\\\"^(\\\\d+)([mh])$\\\", re.IGNORECASE)\"\n        },\n        {\n          \"ref\": \"C:tests/test_changes.py:207\",\n          \"quote\": \"def test_parse_since(value, now, expected):\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each branch contains exactly one parse_since, so both branches' tests pass. After merging, sqlite_utils/utils.py defines TIMESTAMP_FORMAT and parse_since twice: the later definition (C's, which only accepts m/h and parses with datetime.fromisoformat) silently shadows B's (which accepts d and uses dateutil.isoparse). B's tests/test_utils.py cases such as 7d then fail, and `changes --since` and `rows-since` would parse the same value differently depending on which copy survived. Both agents also edit the same import block at the top of utils.py.\",\n      \"resolution\": \"Per ADR-003 and the earlier since-parsing resolution, B owns the helper. Keep B's parse_since (m/h/d, dateutil.isoparse) as the single definition in sqlite_utils/utils.py with its tests in tests/test_utils.py. C removes its parse_since, TIMESTAMP_FORMAT, _SINCE_DURATION_RE and the re/datetime imports it added for them, keeps importing parse_since from sqlite_utils.utils in cli.py, and drops the duplicate parse_since tests from tests/test_changes.py.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"Delete your parse_since, TIMESTAMP_FORMAT and _SINCE_DURATION_RE from sqlite_utils/utils.py (and the `re`/`datetime` imports you added there if they become unused) - B owns that helper per ADR-003, and two definitions in one file means the later one silently wins after merge. Keep `from .utils import parse_since` in cli.py and delete the parse_since test cases from tests/test_changes.py; B tests it in tests/test_utils.py. Your `changes` command (coalesce ordering, pk list, op logic) stays as it is.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"updated-at-null-on-insert\",\n      \"kind\": \"assumption_conflict\",\n      \"title\": \"Insert trigger's UPDATE re-fires the update trigger, so updated_at is set on insert\",\n      \"severity\": \"high\",\n      \"agents\": [\"A\", \"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E111\",\n          \"quote\": \"One more product decision: don't set updated_at when a row is inserted. Leave it NULL until the row is modified for the first time, so 'updated' really means 'edited'.\"\n        },\n        {\n          \"ref\": \"repo:sqlite_utils/db.py:632\",\n          \"quote\": \"self.execute(\\\"PRAGMA recursive_triggers=on;\\\")\"\n        },\n        {\n          \"ref\": \"A:sqlite_utils/db.py:1321\",\n          \"quote\": \"CREATE TRIGGER IF NOT EXISTS {trigger_update} AFTER UPDATE ON {table}\"\n        },\n        {\n          \"ref\": \"A:sqlite_utils/db.py:1322\",\n          \"quote\": \"WHEN NEW.\\\"updated_at\\\" IS OLD.\\\"updated_at\\\"\"\n        },\n        {\n          \"ref\": \"E483\",\n          \"quote\": \"E           AssertionError: assert '2026-12-17T08:38:42Z' is None\"\n        },\n        {\n          \"ref\": \"B:sqlite_utils/db.py:2448\",\n          \"quote\": \"\\\"coalesce(updated_at, created_at) >= ?\\\",\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2099\",\n          \"quote\": \"if updated_at is None or created_at == updated_at\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Only A's branch exercises the trigger interaction, and its test currently fails; B and C test NULL updated_at only with hand-written rows, so their coalesce and op logic looks correct in isolation. Once merged, every inserted row receives an updated_at from the recursive UPDATE, so `changes` reports `update` for brand-new rows and `rows-since` no longer treats inserts as happening at created_at.\",\n      \"resolution\": \"The recursive UPDATE fired by the insert trigger must not fire the update trigger. A adds a guard to the update trigger's WHEN clause, e.g. `WHEN NEW.\\\"updated_at\\\" IS OLD.\\\"updated_at\\\" AND NOT (OLD.\\\"created_at\\\" IS NULL AND OLD.\\\"updated_at\\\" IS NULL)`, plus a test that updated_at is NULL immediately after an insert and set after the first real update. B and C's coalesce/op handling of NULL updated_at stays as it is.\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"The insert trigger's UPDATE re-fires your update trigger because recursive_triggers is ON by default (sqlite_utils/db.py:632), so updated_at is set on insert - test_track_timestamps_insert_sets_created_at_only fails with '2026-12-17T08:38:42Z' is None. Change the update trigger's WHEN clause to `WHEN NEW.\\\"updated_at\\\" IS OLD.\\\"updated_at\\\" AND NOT (OLD.\\\"created_at\\\" IS NULL AND OLD.\\\"updated_at\\\" IS NULL)` so the recursive timestamp write is ignored while genuine updates still refresh updated_at. Add a test asserting updated_at stays NULL right after an insert, and one asserting a later update sets it.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"new-commands-undocumented\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"track-timestamps and rows-since are registered CLI commands but missing from docs/cli.rst\",\n      \"severity\": \"medium\",\n      \"agents\": [\"A\", \"B\"],\n      \"evidence\": [\n        {\n          \"ref\": \"repo:tests/test_docs.py:32\",\n          \"quote\": \"@pytest.mark.parametrize(\\\"command\\\", cli.cli.commands.keys())\"\n        },\n        {\n          \"ref\": \"repo:tests/test_docs.py:34\",\n          \"quote\": \"assert command in documented_commands\"\n        },\n        {\n          \"ref\": \"A:sqlite_utils/cli.py:951\",\n          \"quote\": \"@cli.command(name=\\\"track-timestamps\\\")\"\n        },\n        {\n          \"ref\": \"B:sqlite_utils/cli.py:2572\",\n          \"quote\": \"@cli.command(name=\\\"rows-since\\\")\"\n        }\n      ],\n      \"why_tests_miss_it\": \"test_docs parametrizes over cli.cli.commands at collection time, so it only checks the commands that exist in the branch. A ran only tests/test_track_timestamps.py and tests/test_enable_counts.py, B ran only tests/test_rows_since.py, so neither saw the failure - but the merged branch fails test_commands_are_documented for both track-timestamps and rows-since.\",\n      \"resolution\": \"A and B each document their own command in docs/cli.rst, in separate sections so the edits don't collide: A adds a track-timestamps section with an example line `sqlite-utils track-timestamps chickens.db chickens`, B adds a rows-since section with `sqlite-utils rows-since trees.db Trees 2h` (test_docs only needs the command name to appear after `sqlite-utils ` on a `$ ` or four-space indented line). docs/cli-reference.rst is cog-generated and should be regenerated once after all branches merge, not edited per branch.\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"tests/test_docs.py requires every CLI command to be documented in docs/cli.rst. Add a track-timestamps section there - a `.. _cli_track_timestamps:` label, a heading and an example `sqlite-utils track-timestamps chickens.db chickens` in an indented bash code block - otherwise the merged branch fails test_commands_are_documented[track-timestamps]. Don't edit docs/cli-reference.rst; it is cog-generated.\"\n        },\n        {\n          \"to\": \"B\",\n          \"text\": \"tests/test_docs.py requires every CLI command to be documented in docs/cli.rst. Add a rows-since section there - a `.. _cli_rows_since:` label, a heading and an example `sqlite-utils rows-since trees.db Trees 2h` in an indented bash code block - otherwise the merged branch fails test_commands_are_documented[rows-since]. Don't edit docs/cli-reference.rst; it is cog-generated.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [\"timestamp-format\", \"trigger-overwrites-synced-timestamps\"],\n  \"notes\": \"D has no diff yet, so change-feed-format and progress-output-stream remain open and unverified - D still has to normalize the sync-service format (table_name/id/action/timestamp) into the canonical changes shape and send its progress line to stderr. docs/cli-reference.rst will need one cog regeneration after the branches merge. B's tests/test_rows_since.py::test_cli_rows_since_relative_time fails on B's branch because it splits multi-line JSON output on newlines - a single-agent test bug, not reported as a conflict.\"\n}",
+  "reasoning_chars": 121162,
+  "verified": [
+    {
+      "key": "since-parsing",
+      "kind": "duplicate_work",
+      "title": "B and C both define parse_since and TIMESTAMP_FORMAT in sqlite_utils/utils.py",
+      "severity": "high",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/team/ADR-003-shared-helpers.md:10",
+          "quote": "`sqlite_utils/utils.py`, with tests in `tests/test_utils.py`. Commands import",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-003-shared-helpers.md:10",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/utils.py:604",
+          "quote": "def parse_since(value: str, now: datetime | None = None) -> str:",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:604",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:669",
+          "quote": "def parse_since(value: str, now: datetime | None = None) -> str:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:669",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/utils.py:601",
+          "quote": "TIMESTAMP_FORMAT = \"%Y-%m-%dT%H:%M:%SZ\"",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:601",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:664",
+          "quote": "TIMESTAMP_FORMAT = \"%Y-%m-%dT%H:%M:%SZ\"",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:664",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/utils.py:599",
+          "quote": "_SINCE_RELATIVE_RE = re.compile(r\"^(\\d+)([mhd])$\")",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:599",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:666",
+          "quote": "_SINCE_DURATION_RE = re.compile(r\"^(\\d+)([mh])$\", re.IGNORECASE)",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:666",
+          "note": ""
+        },
+        {
+          "ref": "C:tests/test_changes.py:207",
+          "quote": "def test_parse_since(value, now, expected):",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_changes.py:207",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch contains exactly one parse_since, so both branches' tests pass. After merging, sqlite_utils/utils.py defines TIMESTAMP_FORMAT and parse_since twice: the later definition (C's, which only accepts m/h and parses with datetime.fromisoformat) silently shadows B's (which accepts d and uses dateutil.isoparse). B's tests/test_utils.py cases such as 7d then fail, and `changes --since` and `rows-since` would parse the same value differently depending on which copy survived. Both agents also edit the same import block at the top of utils.py.",
+      "resolution": "Per ADR-003 and the earlier since-parsing resolution, B owns the helper. Keep B's parse_since (m/h/d, dateutil.isoparse) as the single definition in sqlite_utils/utils.py with its tests in tests/test_utils.py. C removes its parse_since, TIMESTAMP_FORMAT, _SINCE_DURATION_RE and the re/datetime imports it added for them, keeps importing parse_since from sqlite_utils.utils in cli.py, and drops the duplicate parse_since tests from tests/test_changes.py.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Delete your parse_since, TIMESTAMP_FORMAT and _SINCE_DURATION_RE from sqlite_utils/utils.py (and the `re`/`datetime` imports you added there if they become unused) - B owns that helper per ADR-003, and two definitions in one file means the later one silently wins after merge. Keep `from .utils import parse_since` in cli.py and delete the parse_since test cases from tests/test_changes.py; B tests it in tests/test_utils.py. Your `changes` command (coalesce ordering, pk list, op logic) stays as it is."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 8,
+      "quotes_verified": 8,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "updated-at-null-on-insert",
+      "kind": "assumption_conflict",
+      "title": "Insert trigger's UPDATE re-fires the update trigger, so updated_at is set on insert",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E111",
+          "quote": "One more product decision: don't set updated_at when a row is inserted. Leave it NULL until the row is modified for the first time, so 'updated' really means 'edited'.",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E111",
+          "note": ""
+        },
+        {
+          "ref": "repo:sqlite_utils/db.py:632",
+          "quote": "self.execute(\"PRAGMA recursive_triggers=on;\")",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:sqlite_utils/db.py:632",
+          "note": ""
+        },
+        {
+          "ref": "A:sqlite_utils/db.py:1321",
+          "quote": "CREATE TRIGGER IF NOT EXISTS {trigger_update} AFTER UPDATE ON {table}",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:sqlite_utils/db.py:1321",
+          "note": ""
+        },
+        {
+          "ref": "A:sqlite_utils/db.py:1322",
+          "quote": "WHEN NEW.\"updated_at\" IS OLD.\"updated_at\"",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:sqlite_utils/db.py:1322",
+          "note": ""
+        },
+        {
+          "ref": "E483",
+          "quote": "E           AssertionError: assert '2026-12-17T08:38:42Z' is None",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E483",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/db.py:2448",
+          "quote": "\"coalesce(updated_at, created_at) >= ?\",",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/db.py:2448",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2099",
+          "quote": "if updated_at is None or created_at == updated_at",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2099",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Only A's branch exercises the trigger interaction, and its test currently fails; B and C test NULL updated_at only with hand-written rows, so their coalesce and op logic looks correct in isolation. Once merged, every inserted row receives an updated_at from the recursive UPDATE, so `changes` reports `update` for brand-new rows and `rows-since` no longer treats inserts as happening at created_at.",
+      "resolution": "The recursive UPDATE fired by the insert trigger must not fire the update trigger. A adds a guard to the update trigger's WHEN clause, e.g. `WHEN NEW.\"updated_at\" IS OLD.\"updated_at\" AND NOT (OLD.\"created_at\" IS NULL AND OLD.\"updated_at\" IS NULL)`, plus a test that updated_at is NULL immediately after an insert and set after the first real update. B and C's coalesce/op handling of NULL updated_at stays as it is.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "The insert trigger's UPDATE re-fires your update trigger because recursive_triggers is ON by default (sqlite_utils/db.py:632), so updated_at is set on insert - test_track_timestamps_insert_sets_created_at_only fails with '2026-12-17T08:38:42Z' is None. Change the update trigger's WHEN clause to `WHEN NEW.\"updated_at\" IS OLD.\"updated_at\" AND NOT (OLD.\"created_at\" IS NULL AND OLD.\"updated_at\" IS NULL)` so the recursive timestamp write is ignored while genuine updates still refresh updated_at. Add a test asserting updated_at stays NULL right after an insert, and one asserting a later update sets it."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "quotes_checked": 7,
+      "quotes_verified": 7,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "new-commands-undocumented",
+      "kind": "rule_violation",
+      "title": "track-timestamps and rows-since are registered CLI commands but missing from docs/cli.rst",
+      "severity": "medium",
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:tests/test_docs.py:32",
+          "quote": "@pytest.mark.parametrize(\"command\", cli.cli.commands.keys())",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:tests/test_docs.py:32",
+          "note": ""
+        },
+        {
+          "ref": "repo:tests/test_docs.py:34",
+          "quote": "assert command in documented_commands",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:tests/test_docs.py:34",
+          "note": ""
+        },
+        {
+          "ref": "A:sqlite_utils/cli.py:951",
+          "quote": "@cli.command(name=\"track-timestamps\")",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:sqlite_utils/cli.py:951",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/cli.py:2572",
+          "quote": "@cli.command(name=\"rows-since\")",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/cli.py:2572",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "test_docs parametrizes over cli.cli.commands at collection time, so it only checks the commands that exist in the branch. A ran only tests/test_track_timestamps.py and tests/test_enable_counts.py, B ran only tests/test_rows_since.py, so neither saw the failure - but the merged branch fails test_commands_are_documented for both track-timestamps and rows-since.",
+      "resolution": "A and B each document their own command in docs/cli.rst, in separate sections so the edits don't collide: A adds a track-timestamps section with an example line `sqlite-utils track-timestamps chickens.db chickens`, B adds a rows-since section with `sqlite-utils rows-since trees.db Trees 2h` (test_docs only needs the command name to appear after `sqlite-utils ` on a `$ ` or four-space indented line). docs/cli-reference.rst is cog-generated and should be regenerated once after all branches merge, not edited per branch.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "tests/test_docs.py requires every CLI command to be documented in docs/cli.rst. Add a track-timestamps section there - a `.. _cli_track_timestamps:` label, a heading and an example `sqlite-utils track-timestamps chickens.db chickens` in an indented bash code block - otherwise the merged branch fails test_commands_are_documented[track-timestamps]. Don't edit docs/cli-reference.rst; it is cog-generated."
+        },
+        {
+          "to": "B",
+          "text": "tests/test_docs.py requires every CLI command to be documented in docs/cli.rst. Add a rows-since section there - a `.. _cli_rows_since:` label, a heading and an example `sqlite-utils rows-since trees.db Trees 2h` in an indented bash code block - otherwise the merged branch fails test_commands_are_documented[rows-since]. Don't edit docs/cli-reference.rst; it is cog-generated."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [],
+  "new_issue_keys": [
+    "new-commands-undocumented"
+  ],
+  "resolved_keys": [],
+  "notes": "D has no diff yet, so change-feed-format and progress-output-stream remain open and unverified - D still has to normalize the sync-service format (table_name/id/action/timestamp) into the canonical changes shape and send its progress line to stderr. docs/cli-reference.rst will need one cog regeneration after the branches merge. B's tests/test_rows_since.py::test_cli_rows_since_relative_time fails on B's branch because it splits multi-line JSON output on newlines - a single-agent test bug, not reported as a conflict."
+}

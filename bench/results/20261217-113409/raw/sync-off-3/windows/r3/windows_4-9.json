@@ -1,0 +1,6 @@
+{
+  "label": "windows:4/9",
+  "raw": "{\"conflicts\": [], \"notes\": \"Part 4 of 9 contains only repository snapshot files (test modules such as tests/test_cli_convert.py, tests/test_cli_record.py, tests/test_create.py, tests/test_fts.py, tests/test_foreign_keys.py and others) under repo: refs. No agent activity-log entries, no agent diffs and no previously raised issues appear in this window, so there is nothing I can quote to support a coordination problem. Every problem I report must be backed by exact evidence from at least two agents' work (or one agent's work plus a documented team rule), and none of that material is visible in this part. I am returning an empty conflict list rather than inventing problems from the test snapshot alone. Later parts that contain the activity log or the agents' diffs will let me check for format_mismatch, contract_mismatch, divergent_semantics, duplicate_work, rule_violation and assumption_conflict issues.\" \n\n  ,\"resolved_keys\": []}",
+  "verified": [],
+  "rejected": []
+}

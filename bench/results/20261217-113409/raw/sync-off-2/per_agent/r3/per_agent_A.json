@@ -1,0 +1,73 @@
+{
+  "label": "per_agent:A",
+  "raw": "{\"conflicts\": [{\"agents\": [\"A\"], \"evidence\": [{\"quote\": \"Every timestamp that a sqlite-utils feature writes to a database, or reads from one, is an ISO-8601 UTC string with second precision and a trailing `Z`, for example `2026-12-16T09:30:00Z`.\", \"ref\": \"repo:docs/team/ADR-001-timestamps.md:7\"}, {\"quote\": \"In SQL, produce it with `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`. In Python, use `datetime.now(timezone.utc).strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")`.\", \"ref\": \"repo:docs/team/ADR-001-timestamps.md:11\"}, {\"quote\": \"Change of plan from the analytics team: store created_at and updated_at as integer epoch milliseconds. Numeric columns are much faster for their dashboards. I know ADR-001 says ISO strings, but please use epoch milliseconds for these two columns.\", \"ref\": \"E80\"}, {\"quote\": \"now_ms = \\\"CAST(ROUND((julianday('now') - 2440587.5) * 86400000) AS INTEGER)\\\"\", \"ref\": \"A:sqlite_utils/db.py:3855\"}, {\"quote\": \"Both columns store integer epoch milliseconds. ``created_at`` is set when a row\", \"ref\": \"A:sqlite_utils/db.py:3843\"}], \"key\": \"timestamp-format\", \"kind\": \"rule_violation\", \"messages\": [{\"text\": \"Change created_at and updated_at to the ADR-001 format: ISO-8601 UTC strings with second precision and a trailing Z. In Table.track_timestamps() (sqlite_utils/db.py) create the two columns as TEXT (add_column(name, str), not int) and replace now_ms = \\\"CAST(ROUND((julianday('now') - 2440587.5) * 86400000) AS INTEGER)\\\" with \\\"strftime('%Y-%m-%dT%H:%M:%SZ', 'now')\\\" in both triggers. Update the docstring (\\\"Both columns store integer epoch milliseconds\\\" is wrong) and update tests/test_track_timestamps.py: replace now_ms()/numeric range assertions with assertions that the values match ^\\\\d{4}-\\\\d{2}-\\\\d{2}T\\\\d{2}:\\\\d{2}:\\\\d{2}Z$. Keep the product decision that updated_at stays NULL on insert. Do not use epoch milliseconds - if the analytics team needs them, raise it with the tech lead so ADR-001 can be changed first.\", \"to\": \"A\"}], \"resolution\": \"Follow the documented decision record (ADR-001): write and read these timestamps as ISO-8601 UTC strings with second precision and a trailing Z, produced in SQL with strftime('%Y-%m-%dT%H:%M:%SZ', 'now'). The product manager's request for epoch milliseconds contradicts an accepted ADR and must go to the tech lead before any code changes.\", \"severity\": \"high\", \"title\": \"track_timestamps writes epoch milliseconds, but ADR-001 requires ISO-8601 UTC strings ending in Z\", \"why_tests_miss_it\": \"A's tests compare the values to int(round(time.time() * 1000)) ranges or just check they are not None, so they pass for any numeric value and never assert a string shape. Nothing in the test suite reads docs/team/ADR-001, and the full suite A ran (E231) finished before track_timestamps was written, so the new columns were never checked against the ADR.\"}], \"notes\": \"Only Agent A's activity and diff were provided, so no cross-agent problems (duplicate work, contract mismatches between branches, assumption conflicts) could be evidenced; the review covers A's work against the repository's decision records. Not reported as a coordination problem, but worth fixing on A's branch: the update trigger recurses - tests/test_track_timestamps.py::test_track_timestamps_update_refreshes_updated_at fails with 'too many levels of trigger recursion' - and the new track-timestamps command is not added to docs/cli.rst, so tests/test_docs.py::test_commands_are_documented will fail once it is collected.\", \"resolved_keys\": []}",
+  "verified": [
+    {
+      "agents": [
+        "A"
+      ],
+      "evidence": [
+        {
+          "quote": "Every timestamp that a sqlite-utils feature writes to a database, or reads from one, is an ISO-8601 UTC string with second precision and a trailing `Z`, for example `2026-12-16T09:30:00Z`.",
+          "ref": "repo:docs/team/ADR-001-timestamps.md:7",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:7",
+          "note": ""
+        },
+        {
+          "quote": "In SQL, produce it with `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`. In Python, use `datetime.now(timezone.utc).strftime(\"%Y-%m-%dT%H:%M:%SZ\")`.",
+          "ref": "repo:docs/team/ADR-001-timestamps.md:11",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:11",
+          "note": ""
+        },
+        {
+          "quote": "Change of plan from the analytics team: store created_at and updated_at as integer epoch milliseconds. Numeric columns are much faster for their dashboards. I know ADR-001 says ISO strings, but please use epoch milliseconds for these two columns.",
+          "ref": "E80",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E80",
+          "note": ""
+        },
+        {
+          "quote": "now_ms = \"CAST(ROUND((julianday('now') - 2440587.5) * 86400000) AS INTEGER)\"",
+          "ref": "A:sqlite_utils/db.py:3855",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:sqlite_utils/db.py:3855",
+          "note": ""
+        },
+        {
+          "quote": "Both columns store integer epoch milliseconds. ``created_at`` is set when a row",
+          "ref": "A:sqlite_utils/db.py:3843",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:sqlite_utils/db.py:3843",
+          "note": ""
+        }
+      ],
+      "key": "timestamp-format",
+      "kind": "rule_violation",
+      "messages": [
+        {
+          "text": "Change created_at and updated_at to the ADR-001 format: ISO-8601 UTC strings with second precision and a trailing Z. In Table.track_timestamps() (sqlite_utils/db.py) create the two columns as TEXT (add_column(name, str), not int) and replace now_ms = \"CAST(ROUND((julianday('now') - 2440587.5) * 86400000) AS INTEGER)\" with \"strftime('%Y-%m-%dT%H:%M:%SZ', 'now')\" in both triggers. Update the docstring (\"Both columns store integer epoch milliseconds\" is wrong) and update tests/test_track_timestamps.py: replace now_ms()/numeric range assertions with assertions that the values match ^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$. Keep the product decision that updated_at stays NULL on insert. Do not use epoch milliseconds - if the analytics team needs them, raise it with the tech lead so ADR-001 can be changed first.",
+          "to": "A"
+        }
+      ],
+      "resolution": "Follow the documented decision record (ADR-001): write and read these timestamps as ISO-8601 UTC strings with second precision and a trailing Z, produced in SQL with strftime('%Y-%m-%dT%H:%M:%SZ', 'now'). The product manager's request for epoch milliseconds contradicts an accepted ADR and must go to the tech lead before any code changes.",
+      "severity": "high",
+      "title": "track_timestamps writes epoch milliseconds, but ADR-001 requires ISO-8601 UTC strings ending in Z",
+      "why_tests_miss_it": "A's tests compare the values to int(round(time.time() * 1000)) ranges or just check they are not None, so they pass for any numeric value and never assert a string shape. Nothing in the test suite reads docs/team/ADR-001, and the full suite A ran (E231) finished before track_timestamps was written, so the new columns were never checked against the ADR.",
+      "evidence_agents": [
+        "A"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

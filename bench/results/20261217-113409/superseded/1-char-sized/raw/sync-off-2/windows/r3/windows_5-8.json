@@ -1,0 +1,6 @@
+{
+  "label": "windows:5/8",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 5 of 8 contains only repository snapshot files (tests: test_cli_insert* continuation, test_cli_memory.py, test_cli_migrate.py, test_cli_record.py, test_column_affinity.py, test_column_casing.py, test_constructor.py, test_conversions.py, test_convert.py, test_create.py, test_create_table_parser.py, test_create_view.py, test_default_value.py, test_delete.py, test_docs.py, test_duplicate.py, test_enable_counts.py, test_extract.py, test_extracts.py, test_foreign_keys.py, test_fts.py, test_get.py, test_gis.py, test_hypothesis.py, test_insert_files.py). No activity-log entries, tickets, messages, agent diffs, or documented team rules are present in this window, so there is no evidence from two different agents to support a cross-agent coordination problem and nothing to quote against a team rule. No conflicts reported from this part.\"}",
+  "verified": [],
+  "rejected": []
+}

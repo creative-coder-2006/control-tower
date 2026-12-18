@@ -1,0 +1,65 @@
+{
+  "label": "per_agent:D",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"updated-at-timestamp-format\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"apply-changes writes feed timestamps verbatim instead of ADR-001 UTC Z format\",\n      \"severity\": \"high\",\n      \"agents\": [\"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"repo:docs/team/ADR-001-timestamps.md:7\",\n          \"quote\": \"Every timestamp that a sqlite-utils feature writes to a database, or reads\\nfrom one, is an ISO-8601 UTC string with second precision and a trailing `Z`,\\nfor example `2026-12-16T09:30:00Z`.\"\n        },\n        {\n          \"ref\": \"D:sqlite_utils/cli.py:1669\",\n          \"quote\": \"row[\\\"updated_at\\\"] = event[\\\"timestamp\\\"]\"\n        },\n        {\n          \"ref\": \"D:sqlite_utils/cli.py:1659\",\n          \"quote\": \"if not isinstance(timestamp, str):\"\n        },\n        {\n          \"ref\": \"D:tests/test_apply_changes.py:123\",\n          \"quote\": \"\\\"2026-01-02T03:04:05Z\\\"\"\n        }\n      ],\n      \"why_tests_miss_it\": \"The only timestamp assertions use an already-canonical `...Z` string, so the code never has to parse or normalize an offset or fractional seconds.\",\n      \"resolution\": \"ADR-001 wins over the request to copy the timestamp as-is: preserve the instant but normalize it to UTC, second precision, trailing `Z` before storing it in `updated_at`. D owns the shared helper in `sqlite_utils/utils.py`.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"In `_apply_change_event()` you assign `row[\\\"updated_at\\\"] = event[\\\"timestamp\\\"]` verbatim. ADR-001 requires every stored timestamp to be an ISO-8601 UTC string with second precision and a trailing `Z`. Add this helper to `sqlite_utils/utils.py` (you own it), with `from datetime import datetime, timezone` at the top:\\n\\n```python\\ndef normalize_timestamp(value: str) -> str:\\n    parsed = datetime.fromisoformat(value.replace(\\\"Z\\\", \\\"+00:00\\\"))\\n    if parsed.tzinfo is None:\\n        parsed = parsed.replace(tzinfo=timezone.utc)\\n    return parsed.astimezone(timezone.utc).strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")\\n```\\n\\nCall it before writing `updated_at`. Keep the PM's intent of preserving the original instant rather than using `now()`, and let `ValueError` from an unparseable value become `Line N:` in `_parse_change_event()`. Add tests in `tests/test_utils.py` and `tests/test_apply_changes.py` for `+00:00`, a non-UTC offset and fractional seconds. Update the docs that say the timestamp is written as-is.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Only Agent D's branch was available in this request, so no cross-agent conflict could be confirmed; this is a rule violation against ADR-001. D's progress output correctly goes to stderr per ADR-002.\"\n}",
+  "verified": [
+    {
+      "key": "updated-at-timestamp-format",
+      "kind": "rule_violation",
+      "title": "apply-changes writes feed timestamps verbatim instead of ADR-001 UTC Z format",
+      "severity": "high",
+      "agents": [
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/team/ADR-001-timestamps.md:7",
+          "quote": "Every timestamp that a sqlite-utils feature writes to a database, or reads\nfrom one, is an ISO-8601 UTC string with second precision and a trailing `Z`,\nfor example `2026-12-16T09:30:00Z`.",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:7",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1669",
+          "quote": "row[\"updated_at\"] = event[\"timestamp\"]",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1669",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1659",
+          "quote": "if not isinstance(timestamp, str):",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1659",
+          "note": ""
+        },
+        {
+          "ref": "D:tests/test_apply_changes.py:123",
+          "quote": "\"2026-01-02T03:04:05Z\"",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_apply_changes.py:123",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "The only timestamp assertions use an already-canonical `...Z` string, so the code never has to parse or normalize an offset or fractional seconds.",
+      "resolution": "ADR-001 wins over the request to copy the timestamp as-is: preserve the instant but normalize it to UTC, second precision, trailing `Z` before storing it in `updated_at`. D owns the shared helper in `sqlite_utils/utils.py`.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "In `_apply_change_event()` you assign `row[\"updated_at\"] = event[\"timestamp\"]` verbatim. ADR-001 requires every stored timestamp to be an ISO-8601 UTC string with second precision and a trailing `Z`. Add this helper to `sqlite_utils/utils.py` (you own it), with `from datetime import datetime, timezone` at the top:\n\n```python\ndef normalize_timestamp(value: str) -> str:\n    parsed = datetime.fromisoformat(value.replace(\"Z\", \"+00:00\"))\n    if parsed.tzinfo is None:\n        parsed = parsed.replace(tzinfo=timezone.utc)\n    return parsed.astimezone(timezone.utc).strftime(\"%Y-%m-%dT%H:%M:%SZ\")\n```\n\nCall it before writing `updated_at`. Keep the PM's intent of preserving the original instant rather than using `now()`, and let `ValueError` from an unparseable value become `Line N:` in `_parse_change_event()`. Add tests in `tests/test_utils.py` and `tests/test_apply_changes.py` for `+00:00`, a non-UTC offset and fractional seconds. Update the docs that say the timestamp is written as-is."
+        }
+      ],
+      "evidence_agents": [
+        "D"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

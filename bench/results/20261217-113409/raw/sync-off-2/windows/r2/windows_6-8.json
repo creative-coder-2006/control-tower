@@ -1,0 +1,6 @@
+{
+  "label": "windows:6/8",
+  "raw": "{\n  \"conflicts\": [],\n  \"resolved_keys\": [],\n  \"notes\": \"Part 6 shows only agent C's finished `changes` CLI work (shared parse_duration() helper in sqlite_utils/utils.py, tests, docs, commit def1e35b) plus read-only exploration by A, B and D. No two agents' decisions or diffs contradict each other in this window, so nothing is reported. Couplings I could not verify from this part alone: the timestamp format D's change-tracking writes to created_at/updated_at versus the '%Y-%m-%dT%H:%M:%SZ' cutoff C compares against for --since; the pk-as-JSON-list output contract versus any consumer another agent builds; and whether another agent also adds a duration parser to utils.py.\"\n}",
+  "verified": [],
+  "rejected": []
+}

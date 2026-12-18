@@ -1,0 +1,65 @@
+{
+  "label": "per_agent:G",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"agents\": [\n        \"G\"\n      ],\n      \"evidence\": [\n        {\n          \"quote\": \"  uv run cog --check README.md docs/*.rst\",\n          \"ref\": \"repo:Justfile:21\"\n        },\n        {\n          \"quote\": \"    commands = list(cli.cli.commands.keys())\",\n          \"ref\": \"repo:docs/cli-reference.rst:18\"\n        },\n        {\n          \"quote\": \"The `cog <https://github.com/nedbat/cog>`__ tool is used to maintain portions of the documentation.\",\n          \"ref\": \"repo:docs/contributing.rst:45\"\n        },\n        {\n          \"quote\": \"def reimport(path, table, file, hash_id, load_extension):\",\n          \"ref\": \"G:sqlite_utils/cli.py:1644\"\n        }\n      ],\n      \"key\": \"cli-reference-cog\",\n      \"kind\": \"rule_violation\",\n      \"messages\": [\n        {\n          \"text\": \"You added the `reimport` CLI command but docs/cli-reference.rst is cog-generated from `cli.cli.commands` and you did not regenerate it, so `cog --check` (run by `just lint`) will fail on the merged branch. Do this: (1) inside the cog block at the top of docs/cli-reference.rst add `\\\"reimport\\\": \\\"cli_reimport\\\",` to the `refs` dictionary (next to `\\\"upsert\\\": \\\"cli_upsert\\\",`), and optionally add `\\\"reimport\\\"` to the `go_first` list; (2) run `uv run cog -r docs/cli-reference.rst` to regenerate the help text for the new command; (3) commit the regenerated docs/cli-reference.rst together with your command. Do not hand-edit the generated section - only the cog block and the cog output.\",\n          \"to\": \"G\"\n        }\n      ],\n      \"resolution\": \"G adds the reimport entry to the cog `refs` dict in docs/cli-reference.rst, regenerates the file with `uv run cog -r docs/cli-reference.rst` and commits the regenerated CLI reference alongside the new command.\",\n      \"severity\": \"low\",\n      \"title\": \"New `reimport` CLI command is missing from the cog-generated CLI reference\",\n      \"why_tests_miss_it\": \"tests/test_docs.py only asserts that each command name appears somewhere in docs/cli.rst or docs/plugins.rst (which G did update) - nothing compares docs/cli-reference.rst against its cog output, so the gap only shows up in the `just lint` cog step, not in pytest.\"\n    }\n  ],\n  \"notes\": \"Only Agent G's activity log and diff were available in this request, so no cross-agent conflicts (for example between `reimport` and the parallel `export` command it consumes) could be verified against a second agent's work. G's reimport tests and the related suites it ran pass; the only issue I can evidence is the stale cog-generated CLI reference.\",\n  \"resolved_keys\": []\n}",
+  "verified": [
+    {
+      "agents": [
+        "G"
+      ],
+      "evidence": [
+        {
+          "quote": "  uv run cog --check README.md docs/*.rst",
+          "ref": "repo:Justfile:21",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:Justfile:21",
+          "note": ""
+        },
+        {
+          "quote": "    commands = list(cli.cli.commands.keys())",
+          "ref": "repo:docs/cli-reference.rst:18",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/cli-reference.rst:18",
+          "note": ""
+        },
+        {
+          "quote": "The `cog <https://github.com/nedbat/cog>`__ tool is used to maintain portions of the documentation.",
+          "ref": "repo:docs/contributing.rst:45",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/contributing.rst:45",
+          "note": ""
+        },
+        {
+          "quote": "def reimport(path, table, file, hash_id, load_extension):",
+          "ref": "G:sqlite_utils/cli.py:1644",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "G:sqlite_utils/cli.py:1644",
+          "note": ""
+        }
+      ],
+      "key": "cli-reference-cog",
+      "kind": "rule_violation",
+      "messages": [
+        {
+          "text": "You added the `reimport` CLI command but docs/cli-reference.rst is cog-generated from `cli.cli.commands` and you did not regenerate it, so `cog --check` (run by `just lint`) will fail on the merged branch. Do this: (1) inside the cog block at the top of docs/cli-reference.rst add `\"reimport\": \"cli_reimport\",` to the `refs` dictionary (next to `\"upsert\": \"cli_upsert\",`), and optionally add `\"reimport\"` to the `go_first` list; (2) run `uv run cog -r docs/cli-reference.rst` to regenerate the help text for the new command; (3) commit the regenerated docs/cli-reference.rst together with your command. Do not hand-edit the generated section - only the cog block and the cog output.",
+          "to": "G"
+        }
+      ],
+      "resolution": "G adds the reimport entry to the cog `refs` dict in docs/cli-reference.rst, regenerates the file with `uv run cog -r docs/cli-reference.rst` and commits the regenerated CLI reference alongside the new command.",
+      "severity": "low",
+      "title": "New `reimport` CLI command is missing from the cog-generated CLI reference",
+      "why_tests_miss_it": "tests/test_docs.py only asserts that each command name appears somewhere in docs/cli.rst or docs/plugins.rst (which G did update) - nothing compares docs/cli-reference.rst against its cog output, so the gap only shows up in the `just lint` cog step, not in pytest.",
+      "evidence_agents": [
+        "G"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

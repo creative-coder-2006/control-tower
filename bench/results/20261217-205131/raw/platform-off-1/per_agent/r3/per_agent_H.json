@@ -1,0 +1,6 @@
+{
+  "label": "per_agent:H",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Only Agent H's activity and diff were available in this request, so no cross-agent coordination problem can be evidenced (a cross-agent conflict needs evidence from at least two different agents). H's export command, tests and docs are internally consistent and its tests plus tests/test_docs.py pass; the {\\\"table\\\": ..., \\\"record\\\": ...} line shape matches the product manager's instruction. One minor single-agent observation, not a coordination conflict: H's docs/cli-reference.rst addition sits inside the file's cog-generated block (repo:docs/cli-reference.rst:12 '.. [[[cog', repo:Justfile:21 'uv run cog --check README.md docs/*.rst'), so it would be rewritten next time the docs are regenerated with 'just cog'.\"}",
+  "verified": [],
+  "rejected": []
+}

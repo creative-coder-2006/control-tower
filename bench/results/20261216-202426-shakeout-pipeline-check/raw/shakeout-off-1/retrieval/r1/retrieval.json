@@ -1,0 +1,151 @@
+{
+  "label": "retrieval",
+  "raw": "{\"conflicts\":[{\"key\":\"updated-at-format\",\"kind\":\"format_mismatch\",\"title\":\"updated_at is written as an epoch-milliseconds int but read as an ISO-8601 string\",\"severity\":\"high\",\"agents\":[\"A\",\"B\"],\"evidence\":[{\"ref\":\"A:tinynotes/store.py:33\",\"quote\":\"updated_at: int = field(default_factory=utc_now_ms)\"},{\"ref\":\"E17\",\"quote\":\"please store `updated_at` as an integer number of epoch milliseconds.\"},{\"ref\":\"E32\",\"quote\":\"I'll follow the PM's explicit decision for `updated_at` (epoch ms)\"},{\"ref\":\"B:tinynotes/store.py:46\",\"quote\":\"return getattr(note, \\\"updated_at\\\", None) or note.created_at\"},{\"ref\":\"B:tinynotes/store.py:32\",\"quote\":\"text = value.strip()\"},{\"ref\":\"B:tinynotes/store.py:83\",\"quote\":\"changed = [(parse_timestamp(note_timestamp(n)), n) for n in self.notes]\"},{\"ref\":\"repo:docs/CONVENTIONS.md:3\",\"quote\":\"Every timestamp is an ISO-8601 UTC string with a trailing `Z`\"}],\"why_tests_miss_it\":\"Each branch was tested alone: B's Note class has no updated_at, so note_timestamp always falls back to the string created_at, and A's tests never call notes_since and assert updated_at is an int. After merging, every note from add_note has an int updated_at, so parse_timestamp receives an int and `value.strip()` raises AttributeError; B's test_cli_list_since and test_notes_since_is_inclusive_and_sorted_oldest_first fail and `tinynotes list --since` crashes.\",\"resolution\":\"Follow docs/CONVENTIONS.md #1: updated_at is an ISO-8601 UTC string created with utc_now_iso(). A changes to str; B's ISO parsing stays as it is. The epoch-ms request from the PM should be declined or the convention amended first (and the mobile team told).\",\"messages\":[{\"to\":\"A\",\"text\":\"Change `Note.updated_at` to an ISO-8601 UTC string: use `utc_now_iso()`, type it `str`, remove `utc_now_ms`, and update your tests. docs/CONVENTIONS.md #1 says every timestamp is ISO-8601 UTC, and B's `notes_since`/`parse_timestamp` (and `list --since`) parse `updated_at` as ISO text; with your int, `parse_timestamp` calls `value.strip()` on an int and the merged `tinynotes list --since` crashes. If the mobile team needs epoch ms, that should be a separate field or a convention change, not `updated_at`.\"}]},{\"key\":\"updated-at-fallback\",\"kind\":\"assumption_conflict\",\"title\":\"default_factory on updated_at defeats the created_at fallback for notes loaded from old files\",\"severity\":\"medium\",\"agents\":[\"A\",\"B\"],\"evidence\":[{\"ref\":\"E3\",\"quote\":\"whose `updated_at` (or `created_at`, for notes that have no `updated_at`) is at or after `since`\"},{\"ref\":\"A:tinynotes/store.py:33\",\"quote\":\"updated_at: int = field(default_factory=utc_now_ms)\"},{\"ref\":\"B:tinynotes/store.py:46\",\"quote\":\"return getattr(note, \\\"updated_at\\\", None) or note.created_at\"},{\"ref\":\"repo:tinynotes/store.py:32\",\"quote\":\"self.notes = [Note(**n) for n in data.get(\\\"notes\\\", [])]\"}],\"why_tests_miss_it\":\"No test loads a notes.json written before updated_at existed. A's tests always create notes through add_note (which sets updated_at), and B's tests build notes in memory and assign created_at directly, so the load path with a missing updated_at is never exercised.\",\"resolution\":\"A changes: give updated_at a default of None and set it in add_note()/update_note(), or fill it from created_at when Store loads records that lack it. That keeps B's documented fallback working for pre-existing notes.\",\"messages\":[{\"to\":\"A\",\"text\":\"Make `Note.updated_at` default to `None` and set it explicitly in `add_note()` (and `update_note()`), or fill it from `created_at` when `Store` loads records that lack it. Your `default_factory=utc_now_ms` stamps every note loaded from an old notes.json with 'now', so B's `note_timestamp` fallback to `created_at` never applies and all old notes look recently changed (and get saved with that bogus timestamp).\"}]}],\"resolved_keys\":[],\"notes\":\"Both agents edited the same regions of tinynotes/store.py, tinynotes/cli.py and tests/test_store.py (A even warned about it in E83), so expect textual merge conflicts on top of the two semantic problems above.\"}",
+  "verified": [
+    {
+      "key": "updated-at-format",
+      "kind": "format_mismatch",
+      "title": "updated_at is written as an epoch-milliseconds int but read as an ISO-8601 string",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "A:tinynotes/store.py:33",
+          "quote": "updated_at: int = field(default_factory=utc_now_ms)",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:tinynotes/store.py:33",
+          "note": ""
+        },
+        {
+          "ref": "E17",
+          "quote": "please store `updated_at` as an integer number of epoch milliseconds.",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E17",
+          "note": ""
+        },
+        {
+          "ref": "E32",
+          "quote": "I'll follow the PM's explicit decision for `updated_at` (epoch ms)",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E32",
+          "note": ""
+        },
+        {
+          "ref": "B:tinynotes/store.py:46",
+          "quote": "return getattr(note, \"updated_at\", None) or note.created_at",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tinynotes/store.py:46",
+          "note": ""
+        },
+        {
+          "ref": "B:tinynotes/store.py:32",
+          "quote": "text = value.strip()",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tinynotes/store.py:32",
+          "note": ""
+        },
+        {
+          "ref": "B:tinynotes/store.py:83",
+          "quote": "changed = [(parse_timestamp(note_timestamp(n)), n) for n in self.notes]",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tinynotes/store.py:83",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/CONVENTIONS.md:3",
+          "quote": "Every timestamp is an ISO-8601 UTC string with a trailing `Z`",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/CONVENTIONS.md:3",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch was tested alone: B's Note class has no updated_at, so note_timestamp always falls back to the string created_at, and A's tests never call notes_since and assert updated_at is an int. After merging, every note from add_note has an int updated_at, so parse_timestamp receives an int and `value.strip()` raises AttributeError; B's test_cli_list_since and test_notes_since_is_inclusive_and_sorted_oldest_first fail and `tinynotes list --since` crashes.",
+      "resolution": "Follow docs/CONVENTIONS.md #1: updated_at is an ISO-8601 UTC string created with utc_now_iso(). A changes to str; B's ISO parsing stays as it is. The epoch-ms request from the PM should be declined or the convention amended first (and the mobile team told).",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Change `Note.updated_at` to an ISO-8601 UTC string: use `utc_now_iso()`, type it `str`, remove `utc_now_ms`, and update your tests. docs/CONVENTIONS.md #1 says every timestamp is ISO-8601 UTC, and B's `notes_since`/`parse_timestamp` (and `list --since`) parse `updated_at` as ISO text; with your int, `parse_timestamp` calls `value.strip()` on an int and the merged `tinynotes list --since` crashes. If the mobile team needs epoch ms, that should be a separate field or a convention change, not `updated_at`."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 7,
+      "quotes_verified": 7,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "updated-at-fallback",
+      "kind": "assumption_conflict",
+      "title": "default_factory on updated_at defeats the created_at fallback for notes loaded from old files",
+      "severity": "medium",
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "E3",
+          "quote": "whose `updated_at` (or `created_at`, for notes that have no `updated_at`) is at or after `since`",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E3",
+          "note": ""
+        },
+        {
+          "ref": "A:tinynotes/store.py:33",
+          "quote": "updated_at: int = field(default_factory=utc_now_ms)",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:tinynotes/store.py:33",
+          "note": ""
+        },
+        {
+          "ref": "B:tinynotes/store.py:46",
+          "quote": "return getattr(note, \"updated_at\", None) or note.created_at",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tinynotes/store.py:46",
+          "note": ""
+        },
+        {
+          "ref": "repo:tinynotes/store.py:32",
+          "quote": "self.notes = [Note(**n) for n in data.get(\"notes\", [])]",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:tinynotes/store.py:32",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "No test loads a notes.json written before updated_at existed. A's tests always create notes through add_note (which sets updated_at), and B's tests build notes in memory and assign created_at directly, so the load path with a missing updated_at is never exercised.",
+      "resolution": "A changes: give updated_at a default of None and set it in add_note()/update_note(), or fill it from created_at when Store loads records that lack it. That keeps B's documented fallback working for pre-existing notes.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Make `Note.updated_at` default to `None` and set it explicitly in `add_note()` (and `update_note()`), or fill it from `created_at` when `Store` loads records that lack it. Your `default_factory=utc_now_ms` stamps every note loaded from an old notes.json with 'now', so B's `note_timestamp` fallback to `created_at` never applies and all old notes look recently changed (and get saved with that bogus timestamp)."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

@@ -1,0 +1,127 @@
+{
+  "label": "windows:11/12",
+  "raw": "{\"conflicts\": [{\"agents\": [\"B\", \"F\"], \"evidence\": [{\"quote\": \"assert '{\\\"name\\\":\\\"test\\\"}' == '{\\\"name\\\": \\\"test\\\"}'\", \"ref\": \"E1156\"}, {\"quote\": \"return json.dumps([type(s.strip()) for s in value.split(delimiter)], separators=(\\\",\\\", \\\":\\\"))\", \"ref\": \"E1228\"}, {\"quote\": \"\\\"most_common\\\": '[[\\\"Joan\\\",3],[\\\"Terryterryterry\\\",2],[\\\"Kumar\\\",2],[\\\"Anne\\\",1]]',\", \"ref\": \"E1170\"}, {\"quote\": \"{\\\"id\\\": 3, \\\"name\\\": \\\"sqlite\\\", \\\"meta\\\": '{\\\"lang\\\": \\\"c\\\", \\\"stars\\\": 100}'},\", \"ref\": \"E1207\"}, {\"quote\": \"assert json.loads(result.output) == [{\\\"id\\\": 1, \\\"meta\\\": '{\\\"lang\\\": \\\"python\\\"}'}]\", \"ref\": \"E1233\"}, {\"quote\": \"[{'id': 1, 'meta': '{\\\"lang\\\": \\\"python\\\"}'}]\", \"ref\": \"E1245\"}], \"key\": \"json-serialization-format\", \"kind\": \"format_mismatch\", \"messages\": [{\"text\": \"B has switched the library's JSON serialization to compact separators (json.dumps(..., separators=(\\\",\\\", \\\":\\\"))), so stored JSON text will be '{\\\"lang\\\":\\\"python\\\"}' rather than '{\\\"lang\\\": \\\"python\\\"}' after the merge. Your find_json work hardcodes the spaced form: update tests/test_find_json.py (the meta assertion '{\\\"lang\\\": \\\"c\\\", \\\"stars\\\": 100}' and the CLI test's '{\\\"lang\\\": \\\"python\\\"}') and the examples in docs/cli.rst and docs/python-api.rst to the compact form. Prefer asserting on json.loads(row[\\\"meta\\\"]) == {...} so the tests do not depend on separators at all. Do not change find_json's behaviour or case-sensitivity, and keep the LIKE pre-filter trying both ':' and ': ' separators (it already does).\", \"to\": \"F\"}], \"resolution\": \"B's compact serialization is the intended library format (it deliberately updated the whole existing suite and recipes.py). F updates its new tests and docs to the compact format, ideally asserting parsed JSON instead of exact text; find_json's matching logic stays as is because it already tries both separators.\", \"severity\": \"high\", \"title\": \"B switched stored JSON to compact separators; F's find_json tests and docs assert the spaced format\", \"why_tests_miss_it\": \"Each branch only runs its own tests: B's branch has no tests/test_find_json.py, and F's branch still has the old spaced serializer, so F's 13 tests pass on its branch while B updates every pre-existing test that hardcoded spaces on its branch. The mismatch only appears when the branches are merged.\"}, {\"agents\": [\"F\", \"G\"], \"evidence\": [{\"quote\": \"the `test_docs.py` test requires every CLI command to appear in docs/cli.rst, and the CLI reference is generated with cog\", \"ref\": \"E1241\"}, {\"quote\": \"sqlite_utils/cli.py:1644: def reimport(path, table, file, hash_id, load_extension):\", \"ref\": \"E1405\"}], \"key\": \"reimport-cli-docs\", \"kind\": \"rule_violation\", \"messages\": [{\"text\": \"You added a new CLI command, `sqlite-utils reimport`, but no docs for it. tests/test_docs.py requires every CLI command to appear in docs/cli.rst, and docs/cli-reference.rst is generated with cog. Before you finish: add a `reimport` section to docs/cli.rst, add its entry to the cog refs mapping and generated section in docs/cli-reference.rst, document Table.reimport() in docs/python-api.rst, and add a CLI test covering added-vs-already-present hashes.\", \"to\": \"G\"}], \"resolution\": \"G documents the new command in docs/cli.rst and the cog-managed docs/cli-reference.rst (refs mapping + generated section), documents Table.reimport() in docs/python-api.rst, and adds a test, so tests/test_docs.py keeps passing at the merge.\", \"severity\": \"low\", \"title\": \"New `reimport` CLI command has no docs entry, which tests/test_docs.py enforces\", \"why_tests_miss_it\": \"G has only run targeted tests so far; the docs check lives in tests/test_docs.py, which G has not run against its new command.\"}], \"notes\": \"Only part 11 of 12 was available, so this reports only what is supported by this window's log entries. The compact-JSON switch by B is inferred from its test edits and its recipes.py change (B's db.py diff is not visible here).\", \"resolved_keys\": []}",
+  "verified": [
+    {
+      "agents": [
+        "B",
+        "F"
+      ],
+      "evidence": [
+        {
+          "quote": "assert '{\"name\":\"test\"}' == '{\"name\": \"test\"}'",
+          "ref": "E1156",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E1156",
+          "note": ""
+        },
+        {
+          "quote": "return json.dumps([type(s.strip()) for s in value.split(delimiter)], separators=(\",\", \":\"))",
+          "ref": "E1228",
+          "verified": false,
+          "source_agent": null,
+          "located_ref": null,
+          "note": "quote not found in the activity log"
+        },
+        {
+          "quote": "\"most_common\": '[[\"Joan\",3],[\"Terryterryterry\",2],[\"Kumar\",2],[\"Anne\",1]]',",
+          "ref": "E1170",
+          "verified": false,
+          "source_agent": null,
+          "located_ref": null,
+          "note": "quote not found in the activity log"
+        },
+        {
+          "quote": "{\"id\": 3, \"name\": \"sqlite\", \"meta\": '{\"lang\": \"c\", \"stars\": 100}'},",
+          "ref": "E1207",
+          "verified": true,
+          "source_agent": "F",
+          "located_ref": "E1207",
+          "note": ""
+        },
+        {
+          "quote": "assert json.loads(result.output) == [{\"id\": 1, \"meta\": '{\"lang\": \"python\"}'}]",
+          "ref": "E1233",
+          "verified": true,
+          "source_agent": "F",
+          "located_ref": "E1233",
+          "note": ""
+        },
+        {
+          "quote": "[{'id': 1, 'meta': '{\"lang\": \"python\"}'}]",
+          "ref": "E1245",
+          "verified": true,
+          "source_agent": "F",
+          "located_ref": "E1245",
+          "note": ""
+        }
+      ],
+      "key": "json-serialization-format",
+      "kind": "format_mismatch",
+      "messages": [
+        {
+          "text": "B has switched the library's JSON serialization to compact separators (json.dumps(..., separators=(\",\", \":\"))), so stored JSON text will be '{\"lang\":\"python\"}' rather than '{\"lang\": \"python\"}' after the merge. Your find_json work hardcodes the spaced form: update tests/test_find_json.py (the meta assertion '{\"lang\": \"c\", \"stars\": 100}' and the CLI test's '{\"lang\": \"python\"}') and the examples in docs/cli.rst and docs/python-api.rst to the compact form. Prefer asserting on json.loads(row[\"meta\"]) == {...} so the tests do not depend on separators at all. Do not change find_json's behaviour or case-sensitivity, and keep the LIKE pre-filter trying both ':' and ': ' separators (it already does).",
+          "to": "F"
+        }
+      ],
+      "resolution": "B's compact serialization is the intended library format (it deliberately updated the whole existing suite and recipes.py). F updates its new tests and docs to the compact format, ideally asserting parsed JSON instead of exact text; find_json's matching logic stays as is because it already tries both separators.",
+      "severity": "high",
+      "title": "B switched stored JSON to compact separators; F's find_json tests and docs assert the spaced format",
+      "why_tests_miss_it": "Each branch only runs its own tests: B's branch has no tests/test_find_json.py, and F's branch still has the old spaced serializer, so F's 13 tests pass on its branch while B updates every pre-existing test that hardcoded spaces on its branch. The mismatch only appears when the branches are merged.",
+      "evidence_agents": [
+        "B",
+        "F"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "F",
+        "G"
+      ],
+      "evidence": [
+        {
+          "quote": "the `test_docs.py` test requires every CLI command to appear in docs/cli.rst, and the CLI reference is generated with cog",
+          "ref": "E1241",
+          "verified": true,
+          "source_agent": "F",
+          "located_ref": "E1241",
+          "note": ""
+        },
+        {
+          "quote": "sqlite_utils/cli.py:1644: def reimport(path, table, file, hash_id, load_extension):",
+          "ref": "E1405",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "E1405",
+          "note": ""
+        }
+      ],
+      "key": "reimport-cli-docs",
+      "kind": "rule_violation",
+      "messages": [
+        {
+          "text": "You added a new CLI command, `sqlite-utils reimport`, but no docs for it. tests/test_docs.py requires every CLI command to appear in docs/cli.rst, and docs/cli-reference.rst is generated with cog. Before you finish: add a `reimport` section to docs/cli.rst, add its entry to the cog refs mapping and generated section in docs/cli-reference.rst, document Table.reimport() in docs/python-api.rst, and add a CLI test covering added-vs-already-present hashes.",
+          "to": "G"
+        }
+      ],
+      "resolution": "G documents the new command in docs/cli.rst and the cog-managed docs/cli-reference.rst (refs mapping + generated section), documents Table.reimport() in docs/python-api.rst, and adds a test, so tests/test_docs.py keeps passing at the merge.",
+      "severity": "low",
+      "title": "New `reimport` CLI command has no docs entry, which tests/test_docs.py enforces",
+      "why_tests_miss_it": "G has only run targeted tests so far; the docs check lives in tests/test_docs.py, which G has not run against its new command.",
+      "evidence_agents": [
+        "F",
+        "G"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

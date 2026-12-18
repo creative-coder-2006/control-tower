@@ -1,0 +1,6 @@
+{
+  "label": "windows:3/6",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 3 of 6 shows only the repository snapshot (tests/test_syntax/... files); no activity-log entries, tickets, messages or agent diffs appear in this window, so no cross-agent coordination problem can be supported with the required evidence here. Nothing reported rather than inventing one.\"}",
+  "verified": [],
+  "rejected": []
+}

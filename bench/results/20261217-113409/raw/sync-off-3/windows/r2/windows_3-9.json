@@ -1,0 +1,6 @@
+{
+  "label": "windows:3/9",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 3 of 9 contained only repository snapshot content (sqlite_utils source files, migrations.py, utils.py and test modules) - no agent activity-log entries, messages or diffs. A cross-agent coordination problem needs evidence from at least two agents, and a rule violation needs the rule plus the offending work, so nothing in this part can be evidenced. No conflicts reported from this window.\"}",
+  "verified": [],
+  "rejected": []
+}

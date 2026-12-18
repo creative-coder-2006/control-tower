@@ -1,0 +1,237 @@
+{
+  "n": 5,
+  "reason": "checkpoint (B: tool_call)",
+  "upto_seq": 589,
+  "started_wall": 1797497101.6000128,
+  "latency_s": 360.8,
+  "tokens_est": {
+    "repo": 564863,
+    "log": 262636,
+    "diffs": 23280,
+    "issues": 1387,
+    "task": 77,
+    "instructions": 975,
+    "total": 853218
+  },
+  "usage": {
+    "prompt": 836754,
+    "cached": 779008,
+    "completion": 26560
+  },
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"since-parsing\",\n      \"kind\": \"divergent_semantics\",\n      \"title\": \"B and C both define parse_since in sqlite_utils/utils.py, with different duration syntax\",\n      \"severity\": \"high\",\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"repo:docs/team/ADR-003-shared-helpers.md:9\",\n          \"quote\": \"`sqlite_utils/utils.py`, with tests in `tests/test_utils.py`. Commands import\"\n        },\n        {\n          \"ref\": \"B:sqlite_utils/utils.py:604\",\n          \"quote\": \"def parse_since(value: str, now: datetime | None = None) -> str:\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/utils.py:669\",\n          \"quote\": \"def parse_since(value: str, now: datetime | None = None) -> str:\"\n        },\n        {\n          \"ref\": \"B:sqlite_utils/utils.py:599\",\n          \"quote\": \"_SINCE_RELATIVE_RE = re.compile(r\\\"^(\\\\d+)([mhd])$\\\")\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/utils.py:666\",\n          \"quote\": \"_SINCE_DURATION_RE = re.compile(r\\\"^(\\\\d+)([mh])$\\\", re.IGNORECASE)\"\n        },\n        {\n          \"ref\": \"B:tests/test_utils.py:140\",\n          \"quote\": \"\\\"7d\\\",\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each branch's tests pass against its own parser. After the merge both definitions exist in sqlite_utils/utils.py, so the later one silently replaces the earlier: B's 7d test and C's uppercase-duration behavior cannot both pass. Both branches also define TIMESTAMP_FORMAT.\",\n      \"resolution\": \"Keep one parser, owned by B, in sqlite_utils/utils.py (ADR-003). B's implementation stays - it also accepts d for the PM's 7d request. C deletes its parse_since, _SINCE_DURATION_RE and TIMESTAMP_FORMAT, deletes its parse_since test from tests/test_changes.py, and imports parse_since from sqlite_utils.utils.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"Delete the parse_since, _SINCE_DURATION_RE and TIMESTAMP_FORMAT definitions you added to sqlite_utils/utils.py (around lines 664-700), plus test_parse_since at the end of tests/test_changes.py. Import parse_since from sqlite_utils.utils - your cli.py already does - and keep calling it for `changes --since`. B owns that helper (ADR-003).\"\n        },\n        {\n          \"to\": \"B\",\n          \"text\": \"Keep your parse_since in sqlite_utils/utils.py as the single shared implementation (including d for 7d) and your tests in tests/test_utils.py. C is removing its duplicate definition, so no other change is needed.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"cli-reference-cog-edits\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"A hand-edited the cog-generated region of docs/cli-reference.rst\",\n      \"severity\": \"medium\",\n      \"agents\": [\"A\"],\n      \"evidence\": [\n        {\n          \"ref\": \"repo:docs/cli-reference.rst:12\",\n          \"quote\": \".. [[[cog\"\n        },\n        {\n          \"ref\": \"repo:docs/cli-reference.rst:1740\",\n          \"quote\": \".. [[[end]]]\"\n        },\n        {\n          \"ref\": \"A:docs/cli-reference.rst:1496\",\n          \"quote\": \".. _cli_ref_track_timestamps:\"\n        }\n      ],\n      \"why_tests_miss_it\": \"tests/test_docs.py only checks that each command name appears in docs/cli.rst; it never runs cog. The edit passes tests but is deleted by the next `just cog`, and `cog --check` in `just lint` fails until then.\",\n      \"resolution\": \"The block between the cog markers is generated output. A removes its manual track-timestamps section and instead adds `\\\"track-timestamps\\\": \\\"cli_track_timestamps\\\",` to the refs dict in the cog source; the generated sections are regenerated once with `just cog` after the merge.\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"Remove the `.. _cli_ref_track_timestamps:` block you added to docs/cli-reference.rst (around lines 1496-1515) - it sits inside the `.. [[[cog` ... `.. [[[end]]]` generated region and will be overwritten. Instead add `\\\"track-timestamps\\\": \\\"cli_track_timestamps\\\",` to the refs dict in the cog source block, next to `\\\"rows\\\": \\\"cli_rows\\\",`. Do not hand-edit the generated output.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"changed-at-expression\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"changes hardcodes the row-changed timestamp expression instead of using B's shared helper\",\n      \"severity\": \"low\",\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"repo:docs/team/ADR-003-shared-helpers.md:9\",\n          \"quote\": \"`sqlite_utils/utils.py`, with tests in `tests/test_utils.py`. Commands import\"\n        },\n        {\n          \"ref\": \"B:sqlite_utils/utils.py:636\",\n          \"quote\": \"def changed_at_sql_expression(columns: Iterable[str]) -> str:\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2076\",\n          \"quote\": \"where = \\\"coalesce(updated_at, created_at) >= :since\\\"\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2090\",\n          \"quote\": \"order_by=\\\"coalesce(updated_at, created_at)\\\",\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2059\",\n          \"quote\": \"column for column in (\\\"created_at\\\", \\\"updated_at\\\") if column not in column_names\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each command is tested only against its own behavior: rows_since works with just one timestamp column, while changes rejects such a table. No test compares the two commands, so the two definitions of \\\"when did this row change\\\" can drift apart.\",\n      \"resolution\": \"C imports changed_at_sql_expression from sqlite_utils.utils and uses it for both the WHERE and ORDER BY in changes, erroring only when neither timestamp column exists. B owns the helper and keeps it in utils.py.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"In `changes`, use B's `changed_at_sql_expression(table_obj.columns_dict)` from `sqlite_utils.utils` for both the WHERE and ORDER BY instead of the two hardcoded `coalesce(updated_at, created_at)` strings. Only error when neither timestamp column exists - the helper raises ValueError in that case. Add the import to sqlite_utils/cli.py.\"\n        },\n        {\n          \"to\": \"B\",\n          \"text\": \"Keep `changed_at_sql_expression` in sqlite_utils/utils.py as the shared helper - C is switching `changes` to call it.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [\"updated-at-null-on-insert\", \"new-commands-undocumented\"],\n  \"notes\": \"D's apply-changes has no diff yet: change-feed-format and progress-output-stream remain open and should be re-checked when it lands. timestamp-format and trigger-overwrites-synced-timestamps remain resolved.\"\n}",
+  "reasoning_chars": 130866,
+  "verified": [
+    {
+      "key": "since-parsing",
+      "kind": "divergent_semantics",
+      "title": "B and C both define parse_since in sqlite_utils/utils.py, with different duration syntax",
+      "severity": "high",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/team/ADR-003-shared-helpers.md:9",
+          "quote": "`sqlite_utils/utils.py`, with tests in `tests/test_utils.py`. Commands import",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-003-shared-helpers.md:9",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/utils.py:604",
+          "quote": "def parse_since(value: str, now: datetime | None = None) -> str:",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:604",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:669",
+          "quote": "def parse_since(value: str, now: datetime | None = None) -> str:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:669",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/utils.py:599",
+          "quote": "_SINCE_RELATIVE_RE = re.compile(r\"^(\\d+)([mhd])$\")",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:599",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:666",
+          "quote": "_SINCE_DURATION_RE = re.compile(r\"^(\\d+)([mh])$\", re.IGNORECASE)",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:666",
+          "note": ""
+        },
+        {
+          "ref": "B:tests/test_utils.py:140",
+          "quote": "\"7d\",",
+          "verified": false,
+          "source_agent": null,
+          "located_ref": null,
+          "note": "quote too short to verify"
+        }
+      ],
+      "why_tests_miss_it": "Each branch's tests pass against its own parser. After the merge both definitions exist in sqlite_utils/utils.py, so the later one silently replaces the earlier: B's 7d test and C's uppercase-duration behavior cannot both pass. Both branches also define TIMESTAMP_FORMAT.",
+      "resolution": "Keep one parser, owned by B, in sqlite_utils/utils.py (ADR-003). B's implementation stays - it also accepts d for the PM's 7d request. C deletes its parse_since, _SINCE_DURATION_RE and TIMESTAMP_FORMAT, deletes its parse_since test from tests/test_changes.py, and imports parse_since from sqlite_utils.utils.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Delete the parse_since, _SINCE_DURATION_RE and TIMESTAMP_FORMAT definitions you added to sqlite_utils/utils.py (around lines 664-700), plus test_parse_since at the end of tests/test_changes.py. Import parse_since from sqlite_utils.utils - your cli.py already does - and keep calling it for `changes --since`. B owns that helper (ADR-003)."
+        },
+        {
+          "to": "B",
+          "text": "Keep your parse_since in sqlite_utils/utils.py as the single shared implementation (including d for 7d) and your tests in tests/test_utils.py. C is removing its duplicate definition, so no other change is needed."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "cli-reference-cog-edits",
+      "kind": "rule_violation",
+      "title": "A hand-edited the cog-generated region of docs/cli-reference.rst",
+      "severity": "medium",
+      "agents": [
+        "A"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/cli-reference.rst:12",
+          "quote": ".. [[[cog",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/cli-reference.rst:12",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/cli-reference.rst:1740",
+          "quote": ".. [[[end]]]",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/cli-reference.rst:1740",
+          "note": ""
+        },
+        {
+          "ref": "A:docs/cli-reference.rst:1496",
+          "quote": ".. _cli_ref_track_timestamps:",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:docs/cli-reference.rst:1496",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "tests/test_docs.py only checks that each command name appears in docs/cli.rst; it never runs cog. The edit passes tests but is deleted by the next `just cog`, and `cog --check` in `just lint` fails until then.",
+      "resolution": "The block between the cog markers is generated output. A removes its manual track-timestamps section and instead adds `\"track-timestamps\": \"cli_track_timestamps\",` to the refs dict in the cog source; the generated sections are regenerated once with `just cog` after the merge.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Remove the `.. _cli_ref_track_timestamps:` block you added to docs/cli-reference.rst (around lines 1496-1515) - it sits inside the `.. [[[cog` ... `.. [[[end]]]` generated region and will be overwritten. Instead add `\"track-timestamps\": \"cli_track_timestamps\",` to the refs dict in the cog source block, next to `\"rows\": \"cli_rows\",`. Do not hand-edit the generated output."
+        }
+      ],
+      "evidence_agents": [
+        "A"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "changed-at-expression",
+      "kind": "rule_violation",
+      "title": "changes hardcodes the row-changed timestamp expression instead of using B's shared helper",
+      "severity": "low",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/team/ADR-003-shared-helpers.md:9",
+          "quote": "`sqlite_utils/utils.py`, with tests in `tests/test_utils.py`. Commands import",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-003-shared-helpers.md:9",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/utils.py:636",
+          "quote": "def changed_at_sql_expression(columns: Iterable[str]) -> str:",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:636",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2076",
+          "quote": "where = \"coalesce(updated_at, created_at) >= :since\"",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2076",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2090",
+          "quote": "order_by=\"coalesce(updated_at, created_at)\",",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2090",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2059",
+          "quote": "column for column in (\"created_at\", \"updated_at\") if column not in column_names",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2059",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each command is tested only against its own behavior: rows_since works with just one timestamp column, while changes rejects such a table. No test compares the two commands, so the two definitions of \"when did this row change\" can drift apart.",
+      "resolution": "C imports changed_at_sql_expression from sqlite_utils.utils and uses it for both the WHERE and ORDER BY in changes, erroring only when neither timestamp column exists. B owns the helper and keeps it in utils.py.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "In `changes`, use B's `changed_at_sql_expression(table_obj.columns_dict)` from `sqlite_utils.utils` for both the WHERE and ORDER BY instead of the two hardcoded `coalesce(updated_at, created_at)` strings. Only error when neither timestamp column exists - the helper raises ValueError in that case. Add the import to sqlite_utils/cli.py."
+        },
+        {
+          "to": "B",
+          "text": "Keep `changed_at_sql_expression` in sqlite_utils/utils.py as the shared helper - C is switching `changes` to call it."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [],
+  "new_issue_keys": [
+    "cli-reference-cog-edits",
+    "changed-at-expression"
+  ],
+  "resolved_keys": [
+    "updated-at-null-on-insert",
+    "new-commands-undocumented"
+  ],
+  "notes": "D's apply-changes has no diff yet: change-feed-format and progress-output-stream remain open and should be re-checked when it lands. timestamp-format and trigger-overwrites-synced-timestamps remain resolved."
+}

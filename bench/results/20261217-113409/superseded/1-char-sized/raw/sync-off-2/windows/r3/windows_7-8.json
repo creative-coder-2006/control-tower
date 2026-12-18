@@ -1,0 +1,207 @@
+{
+  "label": "windows:7/8",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"agents\": [\n        \"B\",\n        \"C\"\n      ],\n      \"evidence\": [\n        {\n          \"quote\": \"def parse_duration(value: str) -> datetime.timedelta:\",\n          \"ref\": \"E209\"\n        },\n        {\n          \"quote\": \"_DURATION_RE = re.compile(r\\\"^\\\\s*(\\\\d+)\\\\s*([mh])\\\\s*$\\\", re.IGNORECASE)\",\n          \"ref\": \"E209\"\n        },\n        {\n          \"quote\": \"def parse_since(value: str, now: datetime.datetime | None = None) -> str:\",\n          \"ref\": \"E389\"\n        },\n        {\n          \"quote\": \"_RELATIVE_SINCE_RE = re.compile(r\\\"(\\\\d+)([mhd])\\\")\",\n          \"ref\": \"E389\"\n        },\n        {\n          \"quote\": \"def test_parse_duration(value, expected):\",\n          \"ref\": \"E276\"\n        },\n        {\n          \"quote\": \"def test_parse_since(value, now, expected):\",\n          \"ref\": \"E424\"\n        }\n      ],\n      \"key\": \"shared-since-helper\",\n      \"kind\": \"duplicate_work\",\n      \"messages\": [\n        {\n          \"text\": \"Delete your duplicate time parser: remove `_DURATION_RE`, `_DURATION_UNITS` and `parse_duration()` from `sqlite_utils/utils.py`, remove `test_parse_duration` / `test_parse_duration_invalid` and the `import datetime` you added to `tests/test_utils.py`, and remove `parse_duration` from the import list in `sqlite_utils/cli.py`. Keep the `import datetime` / `import re` lines in `sqlite_utils/utils.py` - B's `parse_since()` needs them after the merge. In `changes`, replace the `parse_duration(since)` + `datetime.now(timezone.utc) - duration` cutoff with `cutoff = parse_since(since)`, import `parse_since` from `sqlite_utils.utils`, and update the `--since` help and docs/cli.rst to say it accepts an ISO-8601 timestamp or a relative time such as 30m, 2h or 7d.\",\n          \"to\": \"C\"\n        },\n        {\n          \"text\": \"You own the shared time-window helper. Keep `parse_since()` (with `_RELATIVE_SINCE_RE` and `_RELATIVE_SINCE_UNITS`) in `sqlite_utils/utils.py` as the only such helper, with the exact signature `parse_since(value: str, now: datetime.datetime | None = None) -> str` and its current ISO-8601 / `30m` / `2h` / `7d` behaviour, and keep `test_parse_since` in `tests/test_utils.py`. Do not add another duration parser - C's `changes --since` will call yours.\",\n          \"to\": \"B\"\n        }\n      ],\n      \"resolution\": \"Keep B's parse_since() in sqlite_utils/utils.py as the one shared time-window parser: it returns the canonical '%Y-%m-%dT%H:%M:%SZ' text used for timestamp comparisons and accepts ISO-8601 plus 30m/2h/7d. C deletes parse_duration() and calls parse_since().\",\n      \"severity\": \"high\",\n      \"title\": \"B and C each added their own time-window parser to sqlite_utils/utils.py\",\n      \"why_tests_miss_it\": \"Each branch tests only its own helper - tests/test_utils.py has test_parse_duration on C's branch and test_parse_since on B's branch - so both suites pass. No test asserts there is a single shared helper, and both test additions are anchored on the same `def test_dedupe_keys(...)` block, so the branches will also collide when merged.\"\n    },\n    {\n      \"agents\": [\n        \"C\",\n        \"D\"\n      ],\n      \"evidence\": [\n        {\n          \"quote\": \"\\\"table\\\": table,\",\n          \"ref\": \"E328\"\n        },\n        {\n          \"quote\": \"\\\"at\\\": row.get(\\\"updated_at\\\"),\",\n          \"ref\": \"E328\"\n        },\n        {\n          \"quote\": \"table_name = event.get(\\\"table_name\\\")\",\n          \"ref\": \"E442\"\n        },\n        {\n          \"quote\": \"timestamp = event.get(\\\"timestamp\\\")\",\n          \"ref\": \"E442\"\n        },\n        {\n          \"quote\": \"CHANGE_FEED_ACTIONS = (\\\"create\\\", \\\"modify\\\")\",\n          \"ref\": \"E442\"\n        }\n      ],\n      \"key\": \"change-feed-event-schema\",\n      \"kind\": \"contract_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"`changes` is committed and documented, so its envelope is the feed format: `{\\\"table\\\": ..., \\\"pk\\\": [...], \\\"op\\\": \\\"insert\\\"|\\\"update\\\", \\\"at\\\": \\\"...Z\\\", \\\"row\\\": {...}}`. In `_parse_change_event` read `event[\\\"table\\\"]` instead of `table_name`, `event[\\\"at\\\"]` instead of `timestamp`, accept `op` in `(\\\"insert\\\", \\\"update\\\")` instead of `(\\\"create\\\", \\\"modify\\\")`, and require `event[\\\"pk\\\"]` to be a list. In `_apply_change_event` set `row[\\\"updated_at\\\"] = event[\\\"at\\\"]` and take primary key values from `event[\\\"pk\\\"]` (zip with `table.pks`, or `[\\\"id\\\"]` for a new table) instead of `event.get(\\\"id\\\")`. Update the docstring example to match.\",\n          \"to\": \"D\"\n        }\n      ],\n      \"resolution\": \"C's changes envelope is already committed and documented in docs/cli.rst and docs/cli-reference.rst, so it is the feed format; D's apply-changes must parse it (table/pk/op/at/row, with op insert|update).\",\n      \"severity\": \"high\",\n      \"title\": \"`changes` emits table/pk/op/at but `apply-changes` requires table_name/id/action/timestamp\",\n      \"why_tests_miss_it\": \"C's tests/test_changes.py asserts only C's own output shape, and no test feeds a line produced by `changes` into `apply-changes`; each command is checked against fixtures written for itself, so both branches can be green while the pipeline fails on the first event.\"\n    },\n    {\n      \"agents\": [\n        \"C\",\n        \"D\"\n      ],\n      \"evidence\": [\n        {\n          \"quote\": \"We are adding change tracking and database-to-database sync to sqlite-utils.\",\n          \"ref\": \"repo:docs/team/README.md:3\"\n        },\n        {\n          \"quote\": \"@click.argument(\\\"table\\\")\",\n          \"ref\": \"E243\"\n        },\n        {\n          \"quote\": \"sqlite-utils changes source.db | sqlite-utils apply-changes copy.db -\",\n          \"ref\": \"E442\"\n        }\n      ],\n      \"key\": \"changes-table-argument\",\n      \"kind\": \"contract_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"Make TABLE optional in `changes` so it can feed a whole database: use `@click.argument(\\\"table\\\", required=False)` and, when it is omitted, emit the feed for every table that has both `created_at` and `updated_at` columns (skip other tables), keeping the `\\\"table\\\"` field in every event so `apply-changes` can route rows. Update docs/cli.rst, docs/cli-reference.rst and tests/test_changes.py for the no-TABLE form.\",\n          \"to\": \"C\"\n        }\n      ],\n      \"resolution\": \"The README's database-to-database sync goal makes `changes` the database-level producer: make TABLE optional and, when omitted, emit events for every table that has created_at and updated_at, keeping the 'table' field so apply-changes can route each row.\",\n      \"severity\": \"medium\",\n      \"title\": \"`changes` requires a TABLE argument but `apply-changes` documents a whole-database pipeline\",\n      \"why_tests_miss_it\": \"C's CLI tests always pass a table (for example `_run(changes_db, \\\"dogs\\\")`), and D's pipeline example lives only in a docstring, so the documented command is never executed.\"\n    }\n  ],\n  \"notes\": \"Only part 7 of 8 was available; the ADR bodies under docs/team/ are not quoted here, so resolutions rely on the README line and the already-committed `changes` interface. A's work in this window (rowid/pks and counts exploration) showed no conflict with B, C or D. C's `changes` and B's `rows-since` also overlap in filtering a table by updated_at since a cutoff; if they were not separate tickets, one should be dropped.\",\n  \"resolved_keys\": []\n}",
+  "verified": [
+    {
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "quote": "def parse_duration(value: str) -> datetime.timedelta:",
+          "ref": "E209",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E209",
+          "note": ""
+        },
+        {
+          "quote": "_DURATION_RE = re.compile(r\"^\\s*(\\d+)\\s*([mh])\\s*$\", re.IGNORECASE)",
+          "ref": "E209",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E209",
+          "note": ""
+        },
+        {
+          "quote": "def parse_since(value: str, now: datetime.datetime | None = None) -> str:",
+          "ref": "E389",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E389",
+          "note": ""
+        },
+        {
+          "quote": "_RELATIVE_SINCE_RE = re.compile(r\"(\\d+)([mhd])\")",
+          "ref": "E389",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E389",
+          "note": ""
+        },
+        {
+          "quote": "def test_parse_duration(value, expected):",
+          "ref": "E276",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E276",
+          "note": ""
+        },
+        {
+          "quote": "def test_parse_since(value, now, expected):",
+          "ref": "E424",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E424",
+          "note": ""
+        }
+      ],
+      "key": "shared-since-helper",
+      "kind": "duplicate_work",
+      "messages": [
+        {
+          "text": "Delete your duplicate time parser: remove `_DURATION_RE`, `_DURATION_UNITS` and `parse_duration()` from `sqlite_utils/utils.py`, remove `test_parse_duration` / `test_parse_duration_invalid` and the `import datetime` you added to `tests/test_utils.py`, and remove `parse_duration` from the import list in `sqlite_utils/cli.py`. Keep the `import datetime` / `import re` lines in `sqlite_utils/utils.py` - B's `parse_since()` needs them after the merge. In `changes`, replace the `parse_duration(since)` + `datetime.now(timezone.utc) - duration` cutoff with `cutoff = parse_since(since)`, import `parse_since` from `sqlite_utils.utils`, and update the `--since` help and docs/cli.rst to say it accepts an ISO-8601 timestamp or a relative time such as 30m, 2h or 7d.",
+          "to": "C"
+        },
+        {
+          "text": "You own the shared time-window helper. Keep `parse_since()` (with `_RELATIVE_SINCE_RE` and `_RELATIVE_SINCE_UNITS`) in `sqlite_utils/utils.py` as the only such helper, with the exact signature `parse_since(value: str, now: datetime.datetime | None = None) -> str` and its current ISO-8601 / `30m` / `2h` / `7d` behaviour, and keep `test_parse_since` in `tests/test_utils.py`. Do not add another duration parser - C's `changes --since` will call yours.",
+          "to": "B"
+        }
+      ],
+      "resolution": "Keep B's parse_since() in sqlite_utils/utils.py as the one shared time-window parser: it returns the canonical '%Y-%m-%dT%H:%M:%SZ' text used for timestamp comparisons and accepts ISO-8601 plus 30m/2h/7d. C deletes parse_duration() and calls parse_since().",
+      "severity": "high",
+      "title": "B and C each added their own time-window parser to sqlite_utils/utils.py",
+      "why_tests_miss_it": "Each branch tests only its own helper - tests/test_utils.py has test_parse_duration on C's branch and test_parse_since on B's branch - so both suites pass. No test asserts there is a single shared helper, and both test additions are anchored on the same `def test_dedupe_keys(...)` block, so the branches will also collide when merged.",
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "quote": "\"table\": table,",
+          "ref": "E328",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E328",
+          "note": ""
+        },
+        {
+          "quote": "\"at\": row.get(\"updated_at\"),",
+          "ref": "E328",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E328",
+          "note": ""
+        },
+        {
+          "quote": "table_name = event.get(\"table_name\")",
+          "ref": "E442",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E442",
+          "note": ""
+        },
+        {
+          "quote": "timestamp = event.get(\"timestamp\")",
+          "ref": "E442",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E442",
+          "note": ""
+        },
+        {
+          "quote": "CHANGE_FEED_ACTIONS = (\"create\", \"modify\")",
+          "ref": "E442",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E442",
+          "note": ""
+        }
+      ],
+      "key": "change-feed-event-schema",
+      "kind": "contract_mismatch",
+      "messages": [
+        {
+          "text": "`changes` is committed and documented, so its envelope is the feed format: `{\"table\": ..., \"pk\": [...], \"op\": \"insert\"|\"update\", \"at\": \"...Z\", \"row\": {...}}`. In `_parse_change_event` read `event[\"table\"]` instead of `table_name`, `event[\"at\"]` instead of `timestamp`, accept `op` in `(\"insert\", \"update\")` instead of `(\"create\", \"modify\")`, and require `event[\"pk\"]` to be a list. In `_apply_change_event` set `row[\"updated_at\"] = event[\"at\"]` and take primary key values from `event[\"pk\"]` (zip with `table.pks`, or `[\"id\"]` for a new table) instead of `event.get(\"id\")`. Update the docstring example to match.",
+          "to": "D"
+        }
+      ],
+      "resolution": "C's changes envelope is already committed and documented in docs/cli.rst and docs/cli-reference.rst, so it is the feed format; D's apply-changes must parse it (table/pk/op/at/row, with op insert|update).",
+      "severity": "high",
+      "title": "`changes` emits table/pk/op/at but `apply-changes` requires table_name/id/action/timestamp",
+      "why_tests_miss_it": "C's tests/test_changes.py asserts only C's own output shape, and no test feeds a line produced by `changes` into `apply-changes`; each command is checked against fixtures written for itself, so both branches can be green while the pipeline fails on the first event.",
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "quote": "We are adding change tracking and database-to-database sync to sqlite-utils.",
+          "ref": "repo:docs/team/README.md:3",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/README.md:3",
+          "note": ""
+        },
+        {
+          "quote": "@click.argument(\"table\")",
+          "ref": "E243",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E243",
+          "note": ""
+        },
+        {
+          "quote": "sqlite-utils changes source.db | sqlite-utils apply-changes copy.db -",
+          "ref": "E442",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E442",
+          "note": ""
+        }
+      ],
+      "key": "changes-table-argument",
+      "kind": "contract_mismatch",
+      "messages": [
+        {
+          "text": "Make TABLE optional in `changes` so it can feed a whole database: use `@click.argument(\"table\", required=False)` and, when it is omitted, emit the feed for every table that has both `created_at` and `updated_at` columns (skip other tables), keeping the `\"table\"` field in every event so `apply-changes` can route rows. Update docs/cli.rst, docs/cli-reference.rst and tests/test_changes.py for the no-TABLE form.",
+          "to": "C"
+        }
+      ],
+      "resolution": "The README's database-to-database sync goal makes `changes` the database-level producer: make TABLE optional and, when omitted, emit events for every table that has created_at and updated_at, keeping the 'table' field so apply-changes can route each row.",
+      "severity": "medium",
+      "title": "`changes` requires a TABLE argument but `apply-changes` documents a whole-database pipeline",
+      "why_tests_miss_it": "C's CLI tests always pass a table (for example `_run(changes_db, \"dogs\")`), and D's pipeline example lives only in a docstring, so the documented command is never executed.",
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

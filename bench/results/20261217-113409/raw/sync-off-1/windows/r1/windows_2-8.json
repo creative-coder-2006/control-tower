@@ -1,0 +1,6 @@
+{
+  "label": "windows:2/8",
+  "raw": "{\n  \"conflicts\": [],\n  \"resolved_keys\": [],\n  \"notes\": \"Part 2 of 8 contains only the repository snapshot (docs, configuration, and source files) - no activity log entries, no agent tickets or messages and no agent diffs - so there is no evidence in this window of coordination problems between agents A, B, C and D. Nothing to report from this part.\"\n}",
+  "verified": [],
+  "rejected": []
+}

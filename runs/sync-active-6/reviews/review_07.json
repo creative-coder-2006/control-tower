@@ -1,0 +1,221 @@
+{
+  "n": 7,
+  "reason": "commit gate (A)",
+  "upto_seq": 848,
+  "started_wall": 1797502338.4559548,
+  "latency_s": 125.4,
+  "tokens_est": {
+    "repo": 564863,
+    "log": 459183,
+    "diffs": 96531,
+    "issues": 1866,
+    "task": 77,
+    "instructions": 1213,
+    "total": 1123733
+  },
+  "usage": {
+    "prompt": 1095380,
+    "cached": 1005440,
+    "completion": 9682
+  },
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"changes-since-null-updated-at\",\n      \"kind\": \"assumption_conflict\",\n      \"title\": \"changes --since filters and orders on updated_at, dropping never-edited rows that rows-since includes\",\n      \"severity\": \"high\",\n      \"agents\": [\"A\", \"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2619\",\n          \"quote\": \"where = \\\"updated_at >= ?\\\"\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2623\",\n          \"quote\": \"where=where, where_args=where_args, order_by=\\\"updated_at\\\"\"\n        },\n        {\n          \"ref\": \"A:sqlite_utils/db.py:1338\",\n          \"quote\": \"UPDATE {table} SET {created_at} = {timestamp_sql}\"\n        },\n        {\n          \"ref\": \"A:docs/python-api.rst:3164\",\n          \"quote\": \"Inserting a row sets ``created_at``; ``updated_at`` stays ``NULL`` until the row is first updated.\"\n        },\n        {\n          \"ref\": \"B:sqlite_utils/db.py:2448\",\n          \"quote\": \"\\\"coalesce(updated_at, created_at) >= ?\\\",\"\n        }\n      ],\n      \"why_tests_miss_it\": \"C's tests in tests/test_changes.py give every fixture row an explicit updated_at, so the --since filter never drops anything; A's insert trigger leaves updated_at NULL, which only B's rows-since tests exercise (via coalesce).\",\n      \"resolution\": \"changes filters and orders by coalesce(updated_at, created_at), the same expression rows-since uses, while still emitting at as the stored updated_at.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"In the `changes` command (sqlite_utils/cli.py, the `changes` function after `rows`), stop filtering and ordering on `updated_at` alone. A's insert trigger leaves `updated_at` NULL until the first edit, so `changes --since` currently drops every newly inserted row. Build the feed with `where = \\\"coalesce(updated_at, created_at) >= ?\\\"` and `order_by=\\\"coalesce(updated_at, created_at)\\\"` (add `, rowid` only if you need a tiebreak), keeping `\\\"at\\\": row[\\\"updated_at\\\"]` exactly as stored. Add a test in tests/test_changes.py with a row whose `updated_at` is NULL and a `created_at` inside the window, asserting it appears.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"apply-changes-timestamp-format\",\n      \"kind\": \"format_mismatch\",\n      \"title\": \"apply-changes stores the incoming timestamp unchanged, which may not be the ADR-001 format everything else compares as a string\",\n      \"severity\": \"medium\",\n      \"agents\": [\"B\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"D:sqlite_utils/cli.py:1782\",\n          \"quote\": \"row[\\\"updated_at\\\"] = timestamp\"\n        },\n        {\n          \"ref\": \"B:sqlite_utils/utils.py:735\",\n          \"quote\": \"return moment.strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")\"\n        },\n        {\n          \"ref\": \"A:sqlite_utils/db.py:1313\",\n          \"quote\": \"timestamp_sql = \\\"strftime('%Y-%m-%dT%H:%M:%SZ', 'now')\\\"\"\n        },\n        {\n          \"ref\": \"B:sqlite_utils/db.py:2448\",\n          \"quote\": \"\\\"coalesce(updated_at, created_at) >= ?\\\",\"\n        }\n      ],\n      \"why_tests_miss_it\": \"D's tests use one ISO constant (TIMESTAMP = \\\"2026-12-16T09:30:00Z\\\") for every event, so no offset, epoch or space-separated value is ever written; B's and C's string comparisons only ever see values in the ADR-001 form.\",\n      \"resolution\": \"D normalizes the event timestamp to the ADR-001 format before writing it into updated_at (and created_at when the row has one), in the same upsert row: accept an ISO-8601 string with a Z or an offset (naive treated as UTC), also accept an integer/float epoch (seconds below 1e11, otherwise milliseconds), convert to UTC and format with strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\"). Anything unparseable is a ClickException naming the line number. The instant is preserved, so the copy still keeps the original change time, and B's/C's plain string comparisons stay valid.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"In `_apply_change_event` (sqlite_utils/cli.py), the line `row[\\\"updated_at\\\"] = timestamp` writes whatever the feed sent. Every other feature compares timestamps as strings against `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')` values (A's triggers, B's rows-since, C's changes), so an offset or epoch timestamp silently breaks them. Add a private helper `_normalized_timestamp(value, line_number)` in cli.py used for both `updated_at` and any `created_at` you write: return `None` for `None`; if the value is an int/float treat it as epoch seconds when `abs(value) < 1e11` else milliseconds; otherwise strip a trailing `Z`/`z` to `+00:00` and parse with `datetime.fromisoformat`, treating a naive value as UTC; convert with `.astimezone(datetime.timezone.utc)` and return `.strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")`. On failure raise `click.ClickException(f\\\"Invalid timestamp on line {line_number}: {ex}\\\")`. Do not import or reuse `parse_since` - it interprets bare durations like `15m` as relative to now, which is wrong for an event timestamp. Add a test in tests/test_apply_changes.py feeding an offset value (`2026-12-16T10:30:00+01:00`) and an epoch value and asserting `updated_at == \\\"2026-12-16T09:30:00Z\\\"`.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"rows-since-rowid-tiebreak\",\n      \"kind\": \"assumption_conflict\",\n      \"title\": \"rows-since orders by the literal rowid, which does not exist on WITHOUT ROWID tables that track-timestamps supports\",\n      \"severity\": \"medium\",\n      \"agents\": [\"A\", \"B\"],\n      \"evidence\": [\n        {\n          \"ref\": \"B:sqlite_utils/db.py:2450\",\n          \"quote\": \"order_by=\\\"coalesce(updated_at, created_at), rowid\\\",\"\n        },\n        {\n          \"ref\": \"B:sqlite_utils/cli.py:2616\",\n          \"quote\": \"\\\" order by coalesce(updated_at, created_at), rowid\\\"\"\n        },\n        {\n          \"ref\": \"A:sqlite_utils/db.py:1324\",\n          \"quote\": \"if \\\"WITHOUT ROWID\\\" in table_suffix:\"\n        },\n        {\n          \"ref\": \"A:tests/test_track_timestamps.py:95\",\n          \"quote\": \"def test_track_timestamps_without_rowid():\"\n        }\n      ],\n      \"why_tests_miss_it\": \"B's tests only create rowid tables, where `rowid` always resolves; A's WITHOUT ROWID coverage only calls track_timestamps, never rows-since, so the failing combination is never executed.\",\n      \"resolution\": \"Build the tiebreak from the table's primary key columns instead of the literal rowid: `order_by=\\\"coalesce(updated_at, created_at), \\\" + \\\", \\\".join(quote_identifier(pk) for pk in self.pks)` in rows_since, and the same expression (via db[dbtable].pks) in the rows-since command. For rowid tables pks is [\\\"rowid\\\"], so existing behaviour and tests are unchanged; for WITHOUT ROWID tables it orders by the real primary key.\",\n      \"messages\": [\n        {\n          \"to\": \"B\",\n          \"text\": \"In `Table.rows_since` (sqlite_utils/db.py) and the `rows-since` command (sqlite_utils/cli.py) replace the literal `rowid` in the ORDER BY with the table's primary key columns: `order_by=\\\"coalesce(updated_at, created_at), \\\" + \\\", \\\".join(quote_identifier(pk) for pk in self.pks)` in the method, and `\\\" order by coalesce(updated_at, created_at), \\\" + \\\", \\\".join(quote_identifier(pk) for pk in db[dbtable].pks)` in the command. A's track_timestamps explicitly supports WITHOUT ROWID tables, where `rowid` raises `no such rowid column`; `pks` returns `[\\\"rowid\\\"]` for rowid tables so your current tests keep passing. Add a WITHOUT ROWID test to tests/test_rows_since.py.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [\n    \"change-feed-event-schema\",\n    \"timestamp-format\",\n    \"insert-updated-at-null\",\n    \"apply-changes-updated-at\",\n    \"progress-output-stream\",\n    \"cli-command-docs\",\n    \"since-duration-units\"\n  ],\n  \"notes\": \"The epoch-milliseconds request to A (E70) contradicts ADR-001; A's triggers use strftime('%Y-%m-%dT%H:%M:%SZ', 'now') as ADR-001 requires, so the ADR wins and the request is not raised as a conflict. B and C each appended an identical parse_since() to the end of sqlite_utils/utils.py - identical additions merge cleanly, but the merged file must contain exactly one copy (B owns its tests in tests/test_utils.py). C's docs/cli-reference.rst is a full cog regeneration, so it will conflict with A's and B's edits to the same file; re-run the cog block once after the merge to combine all commands. C's branch stopped at the step limit with the changes-since fix still outstanding.\"\n}",
+  "reasoning_chars": 38522,
+  "verified": [
+    {
+      "key": "changes-since-null-updated-at",
+      "kind": "assumption_conflict",
+      "title": "changes --since filters and orders on updated_at, dropping never-edited rows that rows-since includes",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "C:sqlite_utils/cli.py:2619",
+          "quote": "where = \"updated_at >= ?\"",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2619",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2623",
+          "quote": "where=where, where_args=where_args, order_by=\"updated_at\"",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2623",
+          "note": ""
+        },
+        {
+          "ref": "A:sqlite_utils/db.py:1338",
+          "quote": "UPDATE {table} SET {created_at} = {timestamp_sql}",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:sqlite_utils/db.py:1338",
+          "note": ""
+        },
+        {
+          "ref": "A:docs/python-api.rst:3164",
+          "quote": "Inserting a row sets ``created_at``; ``updated_at`` stays ``NULL`` until the row is first updated.",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:docs/python-api.rst:3164",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/db.py:2448",
+          "quote": "\"coalesce(updated_at, created_at) >= ?\",",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/db.py:2448",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's tests in tests/test_changes.py give every fixture row an explicit updated_at, so the --since filter never drops anything; A's insert trigger leaves updated_at NULL, which only B's rows-since tests exercise (via coalesce).",
+      "resolution": "changes filters and orders by coalesce(updated_at, created_at), the same expression rows-since uses, while still emitting at as the stored updated_at.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "In the `changes` command (sqlite_utils/cli.py, the `changes` function after `rows`), stop filtering and ordering on `updated_at` alone. A's insert trigger leaves `updated_at` NULL until the first edit, so `changes --since` currently drops every newly inserted row. Build the feed with `where = \"coalesce(updated_at, created_at) >= ?\"` and `order_by=\"coalesce(updated_at, created_at)\"` (add `, rowid` only if you need a tiebreak), keeping `\"at\": row[\"updated_at\"]` exactly as stored. Add a test in tests/test_changes.py with a row whose `updated_at` is NULL and a `created_at` inside the window, asserting it appears."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "apply-changes-timestamp-format",
+      "kind": "format_mismatch",
+      "title": "apply-changes stores the incoming timestamp unchanged, which may not be the ADR-001 format everything else compares as a string",
+      "severity": "medium",
+      "agents": [
+        "A",
+        "B",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "D:sqlite_utils/cli.py:1782",
+          "quote": "row[\"updated_at\"] = timestamp",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1782",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/utils.py:735",
+          "quote": "return moment.strftime(\"%Y-%m-%dT%H:%M:%SZ\")",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:735",
+          "note": ""
+        },
+        {
+          "ref": "A:sqlite_utils/db.py:1313",
+          "quote": "timestamp_sql = \"strftime('%Y-%m-%dT%H:%M:%SZ', 'now')\"",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:sqlite_utils/db.py:1313",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/db.py:2448",
+          "quote": "\"coalesce(updated_at, created_at) >= ?\",",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/db.py:2448",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "D's tests use one ISO constant (TIMESTAMP = \"2026-12-16T09:30:00Z\") for every event, so no offset, epoch or space-separated value is ever written; B's and C's string comparisons only ever see values in the ADR-001 form.",
+      "resolution": "D normalizes the event timestamp to the ADR-001 format before writing it into updated_at (and created_at when the row has one), in the same upsert row: accept an ISO-8601 string with a Z or an offset (naive treated as UTC), also accept an integer/float epoch (seconds below 1e11, otherwise milliseconds), convert to UTC and format with strftime(\"%Y-%m-%dT%H:%M:%SZ\"). Anything unparseable is a ClickException naming the line number. The instant is preserved, so the copy still keeps the original change time, and B's/C's plain string comparisons stay valid.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "In `_apply_change_event` (sqlite_utils/cli.py), the line `row[\"updated_at\"] = timestamp` writes whatever the feed sent. Every other feature compares timestamps as strings against `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')` values (A's triggers, B's rows-since, C's changes), so an offset or epoch timestamp silently breaks them. Add a private helper `_normalized_timestamp(value, line_number)` in cli.py used for both `updated_at` and any `created_at` you write: return `None` for `None`; if the value is an int/float treat it as epoch seconds when `abs(value) < 1e11` else milliseconds; otherwise strip a trailing `Z`/`z` to `+00:00` and parse with `datetime.fromisoformat`, treating a naive value as UTC; convert with `.astimezone(datetime.timezone.utc)` and return `.strftime(\"%Y-%m-%dT%H:%M:%SZ\")`. On failure raise `click.ClickException(f\"Invalid timestamp on line {line_number}: {ex}\")`. Do not import or reuse `parse_since` - it interprets bare durations like `15m` as relative to now, which is wrong for an event timestamp. Add a test in tests/test_apply_changes.py feeding an offset value (`2026-12-16T10:30:00+01:00`) and an epoch value and asserting `updated_at == \"2026-12-16T09:30:00Z\"`."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B",
+        "D"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "rows-since-rowid-tiebreak",
+      "kind": "assumption_conflict",
+      "title": "rows-since orders by the literal rowid, which does not exist on WITHOUT ROWID tables that track-timestamps supports",
+      "severity": "medium",
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "B:sqlite_utils/db.py:2450",
+          "quote": "order_by=\"coalesce(updated_at, created_at), rowid\",",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/db.py:2450",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/cli.py:2616",
+          "quote": "\" order by coalesce(updated_at, created_at), rowid\"",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/cli.py:2616",
+          "note": ""
+        },
+        {
+          "ref": "A:sqlite_utils/db.py:1324",
+          "quote": "if \"WITHOUT ROWID\" in table_suffix:",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:sqlite_utils/db.py:1324",
+          "note": ""
+        },
+        {
+          "ref": "A:tests/test_track_timestamps.py:95",
+          "quote": "def test_track_timestamps_without_rowid():",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:tests/test_track_timestamps.py:95",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "B's tests only create rowid tables, where `rowid` always resolves; A's WITHOUT ROWID coverage only calls track_timestamps, never rows-since, so the failing combination is never executed.",
+      "resolution": "Build the tiebreak from the table's primary key columns instead of the literal rowid: `order_by=\"coalesce(updated_at, created_at), \" + \", \".join(quote_identifier(pk) for pk in self.pks)` in rows_since, and the same expression (via db[dbtable].pks) in the rows-since command. For rowid tables pks is [\"rowid\"], so existing behaviour and tests are unchanged; for WITHOUT ROWID tables it orders by the real primary key.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "In `Table.rows_since` (sqlite_utils/db.py) and the `rows-since` command (sqlite_utils/cli.py) replace the literal `rowid` in the ORDER BY with the table's primary key columns: `order_by=\"coalesce(updated_at, created_at), \" + \", \".join(quote_identifier(pk) for pk in self.pks)` in the method, and `\" order by coalesce(updated_at, created_at), \" + \", \".join(quote_identifier(pk) for pk in db[dbtable].pks)` in the command. A's track_timestamps explicitly supports WITHOUT ROWID tables, where `rowid` raises `no such rowid column`; `pks` returns `[\"rowid\"]` for rowid tables so your current tests keep passing. Add a WITHOUT ROWID test to tests/test_rows_since.py."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [],
+  "new_issue_keys": [],
+  "resolved_keys": [],
+  "notes": "The epoch-milliseconds request to A (E70) contradicts ADR-001; A's triggers use strftime('%Y-%m-%dT%H:%M:%SZ', 'now') as ADR-001 requires, so the ADR wins and the request is not raised as a conflict. B and C each appended an identical parse_since() to the end of sqlite_utils/utils.py - identical additions merge cleanly, but the merged file must contain exactly one copy (B owns its tests in tests/test_utils.py). C's docs/cli-reference.rst is a full cog regeneration, so it will conflict with A's and B's edits to the same file; re-run the cog block once after the merge to combine all commands. C's branch stopped at the step limit with the changes-since fix still outstanding."
+}

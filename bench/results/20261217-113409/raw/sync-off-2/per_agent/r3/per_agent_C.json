@@ -1,0 +1,6 @@
+{
+  "label": "per_agent:C",
+  "raw": "{\"conflicts\": [], \"notes\": \"Only Agent C's activity log and diff were provided in this request; the other agents' work is not available, so no cross-agent conflict can be backed by evidence from two agents. Checked C's work against the team decision records in the repository: it writes and compares timestamps in the ADR-001 format (strftime('%Y-%m-%dT%H:%M:%SZ')), emits only data on stdout with errors going through ClickException per ADR-002, and puts the shared duration parser in sqlite_utils/utils.py with tests in tests/test_utils.py per ADR-003. C also honoured the product manager's request (E52) to always emit pk as a JSON list. One minor repo-convention issue exists inside C's own branch - docs/cli-reference.rst is a cog-generated file (Justfile line 21 runs `cog --check`) and C hand-edited a section into the cog block without adding 'changes' to the cog `refs`/`go_first` lists - but that is a single-agent docs bug rather than a coordination problem, so it is not reported here.\"\n, \"resolved_keys\": []}",
+  "verified": [],
+  "rejected": []
+}

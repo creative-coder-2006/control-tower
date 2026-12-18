@@ -1,0 +1,95 @@
+{
+  "label": "windows:9/12",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"audit-log-row-pk\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"History command reads pk but the audit log writes row_pk\",\n      \"severity\": \"high\",\n      \"agents\": [\"D\", \"E\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E854\",\n          \"quote\": \"it reads the _audit_log table (id, table_name, pk, action, at)\"\n        },\n        {\n          \"ref\": \"E809\",\n          \"quote\": \"\\\"row_pk\\\": pk,\"\n        }\n      ],\n      \"why_tests_miss_it\": \"D's history tests create the audit table themselves instead of exercising the schema E's audit() writes: E854 says \\\"with 7 tests in tests/test_history.py that create the _audit_log table themselves.\\\" E's tests call audit()/audit_entries() directly and never run the history command.\",\n      \"resolution\": \"Make D's history command consume the producer schema: read and print row_pk, not pk, and keep the table name identical to the one Database.audit() uses. Do not define a second audit-log schema in tests.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"In the history command, change the column you read and print from `pk` to `row_pk`; the audit producer writes `row_pk` (E: `\\\"row_pk\\\": pk,`). Keep the table name exactly the one `Database.audit()` uses. Update tests/test_history.py so its fixture creates columns `id, table_name, row_pk, action, at` instead of a private `_audit_log` schema with `pk`.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"audit-log-ordering\",\n      \"kind\": \"divergent_semantics\",\n      \"title\": \"History orders by id while audit_entries orders by at then id\",\n      \"severity\": \"medium\",\n      \"agents\": [\"D\", \"E\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E854\",\n          \"quote\": \"prints the matching entries as a JSON array ordered oldest first by id\"\n        },\n        {\n          \"ref\": \"E809\",\n          \"quote\": \"sql += ' order by \\\"at\\\", \\\"id\\\"'\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each branch tests only its own reader: D's tests create their own audit table (E854), while E's tests exercise audit_entries() directly. No test compares the two orderings for backdated entries.\",\n      \"resolution\": \"D should order the history query by \\\"at\\\", then \\\"id\\\", matching audit_entries(), and add a test with a backdated entry.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"Change the history query to `ORDER BY \\\"at\\\", \\\"id\\\"` instead of ordering only by id, so it matches `audit_entries()` (E: `sql += ' order by \\\"at\\\", \\\"id\\\"'`). Add a test with two entries whose id order differs from their `at` order.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Reviewed part 9 only. No previously raised issue keys were visible in this window, so resolved_keys is empty.\"\n}",
+  "verified": [
+    {
+      "key": "audit-log-row-pk",
+      "kind": "contract_mismatch",
+      "title": "History command reads pk but the audit log writes row_pk",
+      "severity": "high",
+      "agents": [
+        "D",
+        "E"
+      ],
+      "evidence": [
+        {
+          "ref": "E854",
+          "quote": "it reads the _audit_log table (id, table_name, pk, action, at)",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E854",
+          "note": ""
+        },
+        {
+          "ref": "E809",
+          "quote": "\"row_pk\": pk,",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E809",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "D's history tests create the audit table themselves instead of exercising the schema E's audit() writes: E854 says \"with 7 tests in tests/test_history.py that create the _audit_log table themselves.\" E's tests call audit()/audit_entries() directly and never run the history command.",
+      "resolution": "Make D's history command consume the producer schema: read and print row_pk, not pk, and keep the table name identical to the one Database.audit() uses. Do not define a second audit-log schema in tests.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "In the history command, change the column you read and print from `pk` to `row_pk`; the audit producer writes `row_pk` (E: `\"row_pk\": pk,`). Keep the table name exactly the one `Database.audit()` uses. Update tests/test_history.py so its fixture creates columns `id, table_name, row_pk, action, at` instead of a private `_audit_log` schema with `pk`."
+        }
+      ],
+      "evidence_agents": [
+        "D",
+        "E"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "audit-log-ordering",
+      "kind": "divergent_semantics",
+      "title": "History orders by id while audit_entries orders by at then id",
+      "severity": "medium",
+      "agents": [
+        "D",
+        "E"
+      ],
+      "evidence": [
+        {
+          "ref": "E854",
+          "quote": "prints the matching entries as a JSON array ordered oldest first by id",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E854",
+          "note": ""
+        },
+        {
+          "ref": "E809",
+          "quote": "sql += ' order by \"at\", \"id\"'",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E809",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch tests only its own reader: D's tests create their own audit table (E854), while E's tests exercise audit_entries() directly. No test compares the two orderings for backdated entries.",
+      "resolution": "D should order the history query by \"at\", then \"id\", matching audit_entries(), and add a test with a backdated entry.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "Change the history query to `ORDER BY \"at\", \"id\"` instead of ordering only by id, so it matches `audit_entries()` (E: `sql += ' order by \"at\", \"id\"'`). Add a test with two entries whose id order differs from their `at` order."
+        }
+      ],
+      "evidence_agents": [
+        "D",
+        "E"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

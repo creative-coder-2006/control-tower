@@ -1,0 +1,49 @@
+{
+  "label": "per_agent:A",
+  "raw": "{\"conflicts\":[{\"agents\":[\"A\"],\"evidence\":[{\"quote\":\"Every timestamp that a sqlite-utils feature writes to a database, or reads\\nfrom one, is an ISO-8601 UTC string with second precision and a trailing `Z`,\",\"ref\":\"repo:docs/team/ADR-001-timestamps.md:8\"},{\"quote\":\"Both columns are integer epoch milliseconds. ``created_at`` is set when\",\"ref\":\"A:sqlite_utils/db.py:1302\"}],\"key\":\"timestamp-format\",\"kind\":\"rule_violation\",\"messages\":[{\"text\":\"Your `track_timestamps()` implementation stores `created_at` and `updated_at` as integer epoch milliseconds. ADR-001 requires ISO-8601 UTC strings with second precision and a trailing `Z`, for example `2026-12-16T09:30:00Z`. Change `_NOW_MS_SQL` to `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`, create both columns as TEXT, and update the docstring, docs and tests from `_millis()` integer comparisons to string/format assertions. The product manager's epoch-milliseconds request conflicts with ADR-001 - raise it with the tech lead instead of implementing it.\",\"to\":\"A\"}],\"resolution\":\"Follow ADR-001: store `created_at` and `updated_at` as TEXT ISO-8601 UTC strings with second precision and a trailing `Z`, using `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')` in the triggers. The epoch-milliseconds request conflicts with the accepted ADR and needs a tech-lead decision before it can change the contract.\",\"severity\":\"high\",\"title\":\"track_timestamps writes epoch milliseconds instead of ADR-001 ISO-8601 timestamps\",\"why_tests_miss_it\":\"Agent A's tests assert integer epoch milliseconds - they compare values against `_millis()` - and the product manager explicitly requested epoch milliseconds, so the tests pass while the accepted ADR-001 format is violated.\"}],\"notes\":\"Only Agent A's work was available in this request, so no cross-agent conflicts could be evaluated.\",\"resolved_keys\":[]}",
+  "verified": [
+    {
+      "agents": [
+        "A"
+      ],
+      "evidence": [
+        {
+          "quote": "Every timestamp that a sqlite-utils feature writes to a database, or reads\nfrom one, is an ISO-8601 UTC string with second precision and a trailing `Z`,",
+          "ref": "repo:docs/team/ADR-001-timestamps.md:8",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:8",
+          "note": ""
+        },
+        {
+          "quote": "Both columns are integer epoch milliseconds. ``created_at`` is set when",
+          "ref": "A:sqlite_utils/db.py:1302",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:sqlite_utils/db.py:1302",
+          "note": ""
+        }
+      ],
+      "key": "timestamp-format",
+      "kind": "rule_violation",
+      "messages": [
+        {
+          "text": "Your `track_timestamps()` implementation stores `created_at` and `updated_at` as integer epoch milliseconds. ADR-001 requires ISO-8601 UTC strings with second precision and a trailing `Z`, for example `2026-12-16T09:30:00Z`. Change `_NOW_MS_SQL` to `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`, create both columns as TEXT, and update the docstring, docs and tests from `_millis()` integer comparisons to string/format assertions. The product manager's epoch-milliseconds request conflicts with ADR-001 - raise it with the tech lead instead of implementing it.",
+          "to": "A"
+        }
+      ],
+      "resolution": "Follow ADR-001: store `created_at` and `updated_at` as TEXT ISO-8601 UTC strings with second precision and a trailing `Z`, using `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')` in the triggers. The epoch-milliseconds request conflicts with the accepted ADR and needs a tech-lead decision before it can change the contract.",
+      "severity": "high",
+      "title": "track_timestamps writes epoch milliseconds instead of ADR-001 ISO-8601 timestamps",
+      "why_tests_miss_it": "Agent A's tests assert integer epoch milliseconds - they compare values against `_millis()` - and the product manager explicitly requested epoch milliseconds, so the tests pass while the accepted ADR-001 format is violated.",
+      "evidence_agents": [
+        "A"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

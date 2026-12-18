@@ -1,0 +1,6 @@
+{
+  "label": "per_agent:A",
+  "raw": "{\"conflicts\": [], \"notes\": \"Only Agent A's work is available in this request, and it checks out against the repository's rules: the anchors extension outputs ElementTree elements with the md- prefixed class md-anchor and no inline styles or scripts (ADR-001), and it derives heading ids with toc.slugify(text, '-') plus toc.unique while keeping explicitly set ids (ADR-002). The PM's permalink_text option (default pilcrow) is implemented. No cross-agent coordination problem can be evidenced without B, C and D's branches.\" , \"resolved_keys\": []}",
+  "verified": [],
+  "rejected": []
+}

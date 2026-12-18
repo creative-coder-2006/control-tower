@@ -1,0 +1,6 @@
+{
+  "label": "windows:1/9",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 1 contains only the repository snapshot (base commit d8c7ad10af91): README, LICENSE, Justfile, docs (cli.rst, cli-reference.rst, python-api.rst, migrations.rst, changelog.rst, etc.). No activity-log entries, agent diffs, tickets or messages for agents A, B, C or D appear in this part, so there is no agent work I can quote as evidence, and no cross-agent conflict or rule violation can be established. Nothing to report from this part; later parts with the activity log and diffs are needed to find coordination problems.\"}",
+  "verified": [],
+  "rejected": []
+}

@@ -1,0 +1,6 @@
+{
+  "label": "per_agent:G",
+  "raw": "{\"conflicts\": [], \"notes\": \"Only Agent G's activity and diff are available in this request, so no cross-agent evidence exists to back a coordination problem (rule 2 requires evidence from at least two agents). Reviewed G's work on its own against the repository: it adds the `reimport` CLI command to docs/cli.rst, which tests/test_docs.py::test_commands_are_documented requires, and G ran test_docs.py, test_cli.py, test_create.py, test_upsert.py and test_cli_insert.py successfully. The PM's request to print 'Added N rows' is implemented (G:sqlite_utils/cli.py:1682). One thing worth watching at merge time, not evidenced as a conflict yet: G's reimport ignores the exported hash column and recalculates hashes from values read back from SQLite, so re-importing an export into a *different* database produces different hash ids from the source (see the assertion in G:tests/test_reimport.py:99-104) - if the parallel export/hash work promises id-preserving round-trips, that contract would need reconciling.\" , \"resolved_keys\": []}",
+  "verified": [],
+  "rejected": []
+}

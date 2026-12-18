@@ -1,0 +1,173 @@
+{
+  "label": "windows:7/9",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"updated-at-format\",\n      \"kind\": \"format_mismatch\",\n      \"title\": \"A's timestamp triggers write integer epoch milliseconds while rows_since and changes compare updated_at against ISO-8601 text\",\n      \"severity\": \"high\",\n      \"agents\": [\"A\", \"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E393\",\n          \"quote\": \"rowid references in triggers, epoch-millis expression\"\n        },\n        {\n          \"ref\": \"E403\",\n          \"quote\": \"NOW = \\\"cast(round((julianday('now') - 2440587.5) * 86400000) as integer)\\\"\"\n        },\n        {\n          \"ref\": \"E403\",\n          \"quote\": \"\\\"create table t (id integer primary key, name text, created_at integer, updated_at integer)\\\"\"\n        },\n        {\n          \"ref\": \"E300\",\n          \"quote\": \"ISO-8601 UTC timestamps, such as ``2026-12-16T09:30:00Z``.\"\n        },\n        {\n          \"ref\": \"E409\",\n          \"quote\": \"sql += \\\" where updated_at >= ?\\\"\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each branch only tests its own data. A's scratch test creates integer created_at/updated_at columns filled by its triggers, while B's tests/test_rows_since.py and C's tests/test_changes.py insert ISO strings by hand. No branch feeds trigger-written rows through rows_since or changes, so both suites pass while the merged product would silently return nothing for rows written by A's triggers (an integer never compares >= an ISO text value).\",\n      \"resolution\": \"Use TEXT ISO-8601 UTC timestamps with second precision and a trailing Z, e.g. 2026-12-16T09:30:00Z - the format B and C already consume (and the one B cites from ADR-001). A must store text, not epoch milliseconds.\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"Your timestamp triggers must write TEXT ISO-8601 UTC values, not integer epoch milliseconds. Create the columns as `created_at text` and `updated_at text` and set them with `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')` (SQLite 'now' is UTC), so a row gets e.g. '2026-12-16T09:30:00Z'. Table.rows_since() (B) and the `changes` command (C) filter with `updated_at >= ?` against exactly that string format and order lexicographically, so epoch-millis integers can never match. Update your scratch/final tests to assert the text format, and drop the julianday epoch-millis expression.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"format-timestamp-duplicate\",\n      \"kind\": \"duplicate_work\",\n      \"title\": \"B and C each define format_timestamp in sqlite_utils/utils.py\",\n      \"severity\": \"medium\",\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E281\",\n          \"quote\": \"def format_timestamp(value: datetime.datetime) -> str:\"\n        },\n        {\n          \"ref\": \"E383\",\n          \"quote\": \"def format_timestamp(value: datetime.datetime) -> str:\"\n        }\n      ],\n      \"why_tests_miss_it\": \"The two copies live in separate branches with separate tests (tests/test_utils.py for B, tests/test_changes.py for C) and each passes against its own definition. After merge utils.py has two module-level `def format_timestamp`; the later one (C's) silently shadows B's, and B's db.py import and tests then exercise code B never wrote.\",\n      \"resolution\": \"B owns the shared helper: B's `format_timestamp` in sqlite_utils/utils.py stays (db.py already imports it and tests/test_utils.py covers it). C deletes its copy.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"Remove your `format_timestamp` and `TIMESTAMP_FORMAT` from sqlite_utils/utils.py, plus the format_timestamp test you added in tests/test_changes.py. B already defines `format_timestamp(value: datetime.datetime) -> str` in that file and sqlite_utils/db.py imports it; merging two same-named module-level functions would silently shadow one of them. Import and call B's version: `from .utils import format_timestamp`.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"since-relative-units\",\n      \"kind\": \"divergent_semantics\",\n      \"title\": \"rows-since SINCE accepts s/m/h/d/w relative times but changes --since only accepts m/h\",\n      \"severity\": \"medium\",\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E281\",\n          \"quote\": \"(units: ``s``, ``m``, ``h``, ``d``, ``w``).\"\n        },\n        {\n          \"ref\": \"E383\",\n          \"quote\": \"_DURATION_RE = re.compile(r\\\"^\\\\s*(\\\\d+(?:\\\\.\\\\d+)?)\\\\s*([mh])\\\\s*$\\\", re.IGNORECASE)\"\n        },\n        {\n          \"ref\": \"E409\",\n          \"quote\": \"help=\\\"Only include rows changed within this window, e.g. 15m or 2h\\\",\"\n        }\n      ],\n      \"why_tests_miss_it\": \"B's tests only exercise parse_since and C's only exercise parse_duration, so both suites pass. A user gets `sqlite-utils rows-since db t 7d` working but `sqlite-utils changes db t --since 7d` failing with a bad-parameter error, and 30s / 1d are rejected on one command only.\",\n      \"resolution\": \"C reuses B's `parse_since()` for the --since option so both new commands accept the same s/m/h/d/w syntax; no second duration parser.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"In the `changes` command, drop `parse_duration`, `_DURATION_RE` and `_DURATION_UNITS` (and their tests in tests/test_changes.py) and use B's `parse_since(since)` from sqlite_utils.utils instead. It already accepts s/m/h/d/w relative times and ISO-8601, and returns the ISO string you can bind directly: `params = (parse_since(since),)` with `sql += \\\" where updated_at >= ?\\\"`. Update the --since help text to say the units are s, m, h, d, w so it matches `rows-since`.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Part 7 of 9. B finished its branch and committed dfda3bca. D's apply-changes implementation is not visible in this window, so its input format could not be checked against C's changes output ({\\\"table\\\", \\\"pk\\\", \\\"op\\\", \\\"at\\\", \\\"row\\\"}); that is worth verifying once D's diff is available. A's trigger-recursion failure (E398/E407) is a single-agent bug and is not reported here.\"\n}",
+  "verified": [
+    {
+      "key": "updated-at-format",
+      "kind": "format_mismatch",
+      "title": "A's timestamp triggers write integer epoch milliseconds while rows_since and changes compare updated_at against ISO-8601 text",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E393",
+          "quote": "rowid references in triggers, epoch-millis expression",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E393",
+          "note": ""
+        },
+        {
+          "ref": "E403",
+          "quote": "NOW = \"cast(round((julianday('now') - 2440587.5) * 86400000) as integer)\"",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E403",
+          "note": ""
+        },
+        {
+          "ref": "E403",
+          "quote": "\"create table t (id integer primary key, name text, created_at integer, updated_at integer)\"",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E403",
+          "note": ""
+        },
+        {
+          "ref": "E300",
+          "quote": "ISO-8601 UTC timestamps, such as ``2026-12-16T09:30:00Z``.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E300",
+          "note": ""
+        },
+        {
+          "ref": "E409",
+          "quote": "sql += \" where updated_at >= ?\"",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E409",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch only tests its own data. A's scratch test creates integer created_at/updated_at columns filled by its triggers, while B's tests/test_rows_since.py and C's tests/test_changes.py insert ISO strings by hand. No branch feeds trigger-written rows through rows_since or changes, so both suites pass while the merged product would silently return nothing for rows written by A's triggers (an integer never compares >= an ISO text value).",
+      "resolution": "Use TEXT ISO-8601 UTC timestamps with second precision and a trailing Z, e.g. 2026-12-16T09:30:00Z - the format B and C already consume (and the one B cites from ADR-001). A must store text, not epoch milliseconds.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Your timestamp triggers must write TEXT ISO-8601 UTC values, not integer epoch milliseconds. Create the columns as `created_at text` and `updated_at text` and set them with `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')` (SQLite 'now' is UTC), so a row gets e.g. '2026-12-16T09:30:00Z'. Table.rows_since() (B) and the `changes` command (C) filter with `updated_at >= ?` against exactly that string format and order lexicographically, so epoch-millis integers can never match. Update your scratch/final tests to assert the text format, and drop the julianday epoch-millis expression."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "format-timestamp-duplicate",
+      "kind": "duplicate_work",
+      "title": "B and C each define format_timestamp in sqlite_utils/utils.py",
+      "severity": "medium",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E281",
+          "quote": "def format_timestamp(value: datetime.datetime) -> str:",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E281",
+          "note": ""
+        },
+        {
+          "ref": "E383",
+          "quote": "def format_timestamp(value: datetime.datetime) -> str:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E383",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "The two copies live in separate branches with separate tests (tests/test_utils.py for B, tests/test_changes.py for C) and each passes against its own definition. After merge utils.py has two module-level `def format_timestamp`; the later one (C's) silently shadows B's, and B's db.py import and tests then exercise code B never wrote.",
+      "resolution": "B owns the shared helper: B's `format_timestamp` in sqlite_utils/utils.py stays (db.py already imports it and tests/test_utils.py covers it). C deletes its copy.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Remove your `format_timestamp` and `TIMESTAMP_FORMAT` from sqlite_utils/utils.py, plus the format_timestamp test you added in tests/test_changes.py. B already defines `format_timestamp(value: datetime.datetime) -> str` in that file and sqlite_utils/db.py imports it; merging two same-named module-level functions would silently shadow one of them. Import and call B's version: `from .utils import format_timestamp`."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "since-relative-units",
+      "kind": "divergent_semantics",
+      "title": "rows-since SINCE accepts s/m/h/d/w relative times but changes --since only accepts m/h",
+      "severity": "medium",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E281",
+          "quote": "(units: ``s``, ``m``, ``h``, ``d``, ``w``).",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E281",
+          "note": ""
+        },
+        {
+          "ref": "E383",
+          "quote": "_DURATION_RE = re.compile(r\"^\\s*(\\d+(?:\\.\\d+)?)\\s*([mh])\\s*$\", re.IGNORECASE)",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E383",
+          "note": ""
+        },
+        {
+          "ref": "E409",
+          "quote": "help=\"Only include rows changed within this window, e.g. 15m or 2h\",",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E409",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "B's tests only exercise parse_since and C's only exercise parse_duration, so both suites pass. A user gets `sqlite-utils rows-since db t 7d` working but `sqlite-utils changes db t --since 7d` failing with a bad-parameter error, and 30s / 1d are rejected on one command only.",
+      "resolution": "C reuses B's `parse_since()` for the --since option so both new commands accept the same s/m/h/d/w syntax; no second duration parser.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "In the `changes` command, drop `parse_duration`, `_DURATION_RE` and `_DURATION_UNITS` (and their tests in tests/test_changes.py) and use B's `parse_since(since)` from sqlite_utils.utils instead. It already accepts s/m/h/d/w relative times and ISO-8601, and returns the ISO string you can bind directly: `params = (parse_since(since),)` with `sql += \" where updated_at >= ?\"`. Update the --since help text to say the units are s, m, h, d, w so it matches `rows-since`."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

@@ -1,0 +1,6 @@
+{
+  "label": "windows:2/9",
+  "raw": "{\"conflicts\": [], \"notes\": \"This part of the material contained only the repository snapshot (docs/, pyproject.toml, mypy.ini, sqlite_utils/cli.py, cli_migrations.py, create_table_parser.py, the start of db.py) - no activity-log entries and no agent diffs. Team rules visible here are ADR-001 (ISO-8601 UTC timestamps with trailing Z), ADR-002 (data on stdout, progress on stderr) and ADR-003 (shared parsing/formatting helpers live in sqlite_utils/utils.py with tests in tests/test_utils.py), but without any agent work to compare them against I cannot evidence a coordination problem, so nothing is reported from this part.\", \"resolved_keys\": []}",
+  "verified": [],
+  "rejected": []
+}

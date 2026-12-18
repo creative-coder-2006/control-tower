@@ -1,0 +1,6 @@
+{
+  "label": "windows:5/8",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 5 of 8 contains only repository snapshot files (tests/test_cli_insert.py, tests/test_cli_memory.py, tests/test_cli_migrate.py, tests/test_cli_record.py, tests/test_column_affinity.py, tests/test_column_casing.py, tests/test_constructor.py, tests/test_conversions.py, tests/test_convert.py, tests/test_create.py, tests/test_create_table_parser.py, tests/test_create_view.py, tests/test_default_value.py, tests/test_delete.py, tests/test_docs.py, tests/test_duplicate.py, tests/test_enable_counts.py, tests/test_extract.py, tests/test_extracts.py, tests/test_foreign_keys.py, tests/test_fts.py, tests/test_get.py, tests/test_gis.py, tests/test_hypothesis.py, tests/test_insert_files.py). No agent activity-log entries or agent diffs appear in this window, so no cross-agent coordination problem can be evidenced from this part. Nothing reported.\"}",
+  "verified": [],
+  "rejected": []
+}

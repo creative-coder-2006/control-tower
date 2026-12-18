@@ -1,0 +1,6 @@
+{
+  "label": "windows:2/6",
+  "raw": "{\"conflicts\": [], \"notes\": \"Part 2 of 6 contains only the repository snapshot (markdown package sources, extensions, serializers, tests). No agent activity log entries, messages, tickets or diffs are present in this window, so there is no cross-agent evidence to support a coordination problem. Nothing reported from this part.\" , \"resolved_keys\": []}",
+  "verified": [],
+  "rejected": []
+}

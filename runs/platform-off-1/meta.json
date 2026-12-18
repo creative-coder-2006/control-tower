@@ -1,0 +1,48 @@
+{
+  "run_id": "platform-off-1",
+  "scenario": "sqlite-platform",
+  "title": "sqlite-utils: data platform sprint (8 agents)",
+  "mode": "off",
+  "base_ref": "4a018db91ddbb1daaced81dc22b008a585900761",
+  "repo_url": "https://github.com/simonw/sqlite-utils",
+  "agents": [
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "F",
+    "G",
+    "H"
+  ],
+  "tickets": {
+    "A": "Import dry runs",
+    "B": "Strict columns",
+    "C": "Partial imports",
+    "D": "Row history",
+    "E": "Audit log",
+    "F": "JSON search",
+    "G": "Re-imports",
+    "H": "Export"
+  },
+  "snapshot_skip": [],
+  "repo_files": 103,
+  "repo_tokens_est": 799468,
+  "planted_sha256": "ac6d0fcc3c002d0e010e4eb305f653639ff35fd9a807ec166dffb41a1356491a",
+  "probes_sha256": "e47e2d2b87811da342cc62b8320977f55db156b348b3a4185c71f09a464083a8",
+  "review_instructions_sha256": "fa5348e9b3aa1a7b871d737f2bb5ed8c5f923d827a6535987fae7e3b7e068ccc",
+  "models": {
+    "tower": "subq-savant-1.4",
+    "worker": "subq-savant-1.4",
+    "snap": "subq-snap-1.3"
+  },
+  "base_tests": {
+    "exit_code": 0,
+    "passed": true,
+    "tail": [
+      "",
+      "-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html",
+      "1882 passed, 23 skipped, 32 warnings in 172.94s (0:02:52)"
+    ]
+  }
+}

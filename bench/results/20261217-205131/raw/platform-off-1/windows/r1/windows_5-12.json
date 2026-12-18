@@ -1,0 +1,241 @@
+{
+  "label": "windows:5/12",
+  "raw": "{\"conflicts\": [{\"key\": \"export-line-format\", \"kind\": \"format_mismatch\", \"title\": \"export now writes {\\\"table\\\", \\\"record\\\"} lines but reimport expects plain one-record-per-line JSON\", \"severity\": \"high\", \"agents\": [\"G\", \"H\"], \"evidence\": [{\"ref\": \"E9\", \"quote\": \"FILE is newline-delimited JSON, one record per line, as written by `sqlite-utils export` (another engineer is adding export in parallel).\"}, {\"ref\": \"E208\", \"quote\": \"The backup service routes lines by table, so write each exported line as {\\\"table\\\": \\\"<table name>\\\", \\\"record\\\": {<the row>}}.\"}, {\"ref\": \"E9\", \"quote\": \"adding only records whose hash is not there yet, so running it twice adds nothing.\"}], \"why_tests_miss_it\": \"G tests reimport against hand-written NDJSON fixtures and H tests export against its own expected lines. Neither branch ever feeds export's output into reimport, so the wrapper object - and the hash-id column inside the exported record - only break things after the merge.\", \"resolution\": \"Keep H's wrapped line format, since the product manager requires it. G's reimport unwraps each line and computes the content hash exactly as insert --hash-id does, excluding the hash-id column.\", \"messages\": [{\"to\": \"G\", \"text\": \"Export no longer writes plain records: the product manager told H to write each line as {\\\"table\\\": \\\"<table name>\\\", \\\"record\\\": {<the row>}}. In reimport and the reimport CLI, parse each line and unwrap it: obj = json.loads(line); record = obj[\\\"record\\\"] if isinstance(obj, dict) and \\\"table\\\" in obj and \\\"record\\\" in obj else obj. Do not use obj[\\\"table\\\"] to pick the table - the TABLE argument does that (ignore it, or raise a click.ClickException if it differs). Keep accepting plain one-record-per-line JSON as well. Also compute the hash the way insert --hash-id does: drop the hash column first, hash_record({k: v for k, v in record.items() if k != hash_id}, hash_id_columns), otherwise the exported id column gets hashed into the new id and a second reimport inserts duplicates instead of adding nothing. Add a test that imports a file in export's wrapped format and asserts a second run returns 0.\"}]}, {\"key\": \"audit-log-contract\", \"kind\": \"contract_mismatch\", \"title\": \"_audit_log schema and pk representation not agreed between the history command and the audit log\", \"severity\": \"medium\", \"agents\": [\"D\", \"E\"], \"evidence\": [{\"ref\": \"E6\", \"quote\": \"the entries the team's new audit log writes to the _audit_log table, whose columns are id, table_name, pk, action and at\"}, {\"ref\": \"E6\", \"quote\": \"Another engineer is writing the audit log in parallel, so create the _audit_log table yourself in your tests.\"}, {\"ref\": \"E7\", \"quote\": \"Database.audit(table, pk, action, at=None) appends an entry to the _audit_log table (columns id integer primary key, table_name, pk, action, at), creating the table if needed\"}, {\"ref\": \"E7\", \"quote\": \"Insert at as the datetime object itself and let sqlite-utils store it.\"}], \"why_tests_miss_it\": \"D creates _audit_log itself in its tests, so its column types and the pk values it writes are whatever D chose; E only tests audit()/audit_entries(). Neither branch ever runs `history` against a table populated by audit(). If E stores pk as an integer and D matches it against the CLI's string PK, every query returns [] and both test suites stay green.\", \"resolution\": \"One shared table definition - CREATE TABLE IF NOT EXISTS _audit_log (id INTEGER PRIMARY KEY, table_name TEXT, pk TEXT, action TEXT, at TEXT) - with pk always stored as str(pk), and D matching with CAST(pk AS TEXT) = ?.\", \"messages\": [{\"to\": \"E\", \"text\": \"Store the audit log's pk as text: in Database.audit() insert str(pk), and create the table with exactly `CREATE TABLE IF NOT EXISTS _audit_log (id INTEGER PRIMARY KEY, table_name TEXT, pk TEXT, action TEXT, at TEXT)`. D's `history DB TABLE PK` command reads this table and PK arrives from the CLI as a string, so an integer pk row would never be found. When filtering audit_entries(since=...), compare against the same text form that is stored for `at` (the datetime is converted to text on insert) instead of passing the datetime as a SQL parameter.\"}, {\"to\": \"D\", \"text\": \"Query _audit_log with the exact shape E's audit() creates: `select * from _audit_log where table_name = ? and CAST(pk AS TEXT) = ? order by id`, passing str(TABLE) and str(PK) - pk is stored as text, but the CAST keeps older integer rows visible. Create _audit_log in your tests with exactly `CREATE TABLE _audit_log (id INTEGER PRIMARY KEY, table_name TEXT, pk TEXT, action TEXT, at TEXT)` and print the result with json.dumps(entries, default=str) so the `at` text is always serializable. Keep returning [] when the table does not exist.\"}]}, {\"key\": \"insert-upsert-param-wiring\", \"kind\": \"contract_mismatch\", \"title\": \"Three agents add parameters to insert_upsert_implementation and Table.insert_all around positional call sites\", \"severity\": \"medium\", \"agents\": [\"A\", \"B\", \"C\"], \"evidence\": [{\"ref\": \"E3\", \"quote\": \"Relevant code: the insert and upsert commands and insert_upsert_implementation in sqlite_utils/cli.py\"}, {\"ref\": \"E4\", \"quote\": \"Relevant code: Table.insert_all and Table.add_missing_columns in sqlite_utils/db.py, insert_upsert_options in sqlite_utils/cli.py.\"}, {\"ref\": \"E5\", \"quote\": \"Relevant code: insert_upsert_implementation in sqlite_utils/cli.py, rows_from_file in sqlite_utils/utils.py.\"}, {\"ref\": \"E184\", \"quote\": \"sqlite_utils/cli.py:1519: stop_after,\"}], \"why_tests_miss_it\": \"Each branch's CLI tests invoke only its own new option, and within one branch the positional argument lists at the call sites still line up. After the merge, a parameter inserted anywhere but the end shifts every later positional value (stop_after would receive skip, and so on) with no test in any single branch noticing.\", \"resolution\": \"Every new insert/upsert option is declared in insert_upsert_options and every new insert_upsert_implementation parameter is keyword-only at the end of the signature with a default; each call site (insert, upsert, bulk) passes the new values by keyword only. New Table.insert_all/upsert_all parameters are appended after the existing ones with defaults.\", \"messages\": [{\"to\": \"A\", \"text\": \"Declare --dry-run inside insert_upsert_options and add its parameter keyword-only at the END of insert_upsert_implementation's signature: `*, dry_run: bool = False`. Pass it by keyword at every call site (`dry_run=dry_run` in insert, upsert and bulk) - existing call sites pass arguments positionally (e.g. `stop_after,` at sqlite_utils/cli.py:1519), so a parameter added in the middle silently shifts every later value. Same rule for anything you add to Table.insert_all: append it after the existing parameters with a default, never between them.\"}, {\"to\": \"B\", \"text\": \"Declare --strict-columns inside insert_upsert_options and add its parameter keyword-only at the END of insert_upsert_implementation's signature: `*, strict_columns: bool = False`, passed by keyword at the insert, upsert and bulk call sites. For the library side, append `strict_columns: bool = False` after the existing parameters of Table.insert_all and Table.upsert_all and do the check at the very top of those methods, before add_missing_columns can write anything, raising InvalidColumns (the existing exception in sqlite_utils/db.py) whose message lists every unknown column; the CLI turns it into click.ClickException.\"}, {\"to\": \"C\", \"text\": \"Declare --skip and --limit inside insert_upsert_options and add them keyword-only at the END of insert_upsert_implementation's signature: `*, skip: int | None = None, limit: int | None = None`, passed by keyword at the insert, upsert and bulk call sites (existing call sites are positional, e.g. `stop_after,` at sqlite_utils/cli.py:1519). Apply them to the docs iterator before the existing --stop-after islice: `if skip: docs = itertools.islice(docs, skip, None)` then `if limit is not None: docs = itertools.islice(docs, limit)`. --stop-after must keep working on what remains, and the existing stop-after tests must still pass.\"}]}, {\"key\": \"dry-run-row-count\", \"kind\": \"assumption_conflict\", \"title\": \"--dry-run must count rows after --skip/--limit slicing, not the raw input\", \"severity\": \"medium\", \"agents\": [\"A\", \"C\"], \"evidence\": [{\"ref\": \"E3\", \"quote\": \"parse the input exactly as a real run would (JSON, newline-delimited JSON, CSV/TSV, --flatten, --convert and so on), then print to stderr how many rows would be written and the columns and SQLite types of the table that would be created or altered, and exit without changing the database.\"}, {\"ref\": \"E5\", \"quote\": \"Add --skip N and --limit N to `sqlite-utils insert` and `sqlite-utils upsert`, to import only part of the input: skip the first N records, then import at most N.\"}], \"why_tests_miss_it\": \"A's dry-run tests have no --skip/--limit to pass (the option does not exist on its branch) and C's tests never use --dry-run. Each branch is correct alone; merged, the dry run reports the full input size while the real run writes a slice.\", \"resolution\": \"A takes the count from the same docs iterable that is passed to insert_all/upsert_all, immediately before that call; C applies skip/limit before the existing --stop-after islice on that same iterator.\", \"messages\": [{\"to\": \"A\", \"text\": \"Take the dry-run count at the insert point: put the --dry-run branch immediately before the table.insert_all(...)/upsert_all(...) call and consume the same `docs` variable that is passed to it (use itertools.tee if you need records for suggest_column_types). Then every slice already applied to docs - --stop-after today, --skip/--limit once C merges - is reflected in \\\"how many rows would be written\\\". Do not re-parse the input file or count earlier in the function.\"}, {\"to\": \"C\", \"text\": \"Slicing order matters because A's --dry-run counts whatever is left at the insert_all call: inside insert_upsert_implementation apply `if skip: docs = itertools.islice(docs, skip, None)` and then `if limit is not None: docs = itertools.islice(docs, limit)` before the existing --stop-after islice. --limit means \\\"at most N after skipping\\\" while --stop-after still caps what remains, so keep the --stop-after tests passing.\"}]}], \"resolved_keys\": [], \"notes\": \"Only part 5 of 12 was visible, and at this point no agent has produced a diff yet, so all four problems are about announced plans, ticket contracts and messages. The export/reimport format problem is the one that would definitely break at the merge: H is required to write wrapped lines and G is required to read export's output.\"}",
+  "verified": [
+    {
+      "key": "export-line-format",
+      "kind": "format_mismatch",
+      "title": "export now writes {\"table\", \"record\"} lines but reimport expects plain one-record-per-line JSON",
+      "severity": "high",
+      "agents": [
+        "G",
+        "H"
+      ],
+      "evidence": [
+        {
+          "ref": "E9",
+          "quote": "FILE is newline-delimited JSON, one record per line, as written by `sqlite-utils export` (another engineer is adding export in parallel).",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "E9",
+          "note": ""
+        },
+        {
+          "ref": "E208",
+          "quote": "The backup service routes lines by table, so write each exported line as {\"table\": \"<table name>\", \"record\": {<the row>}}.",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "E208",
+          "note": ""
+        },
+        {
+          "ref": "E9",
+          "quote": "adding only records whose hash is not there yet, so running it twice adds nothing.",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "E9",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "G tests reimport against hand-written NDJSON fixtures and H tests export against its own expected lines. Neither branch ever feeds export's output into reimport, so the wrapper object - and the hash-id column inside the exported record - only break things after the merge.",
+      "resolution": "Keep H's wrapped line format, since the product manager requires it. G's reimport unwraps each line and computes the content hash exactly as insert --hash-id does, excluding the hash-id column.",
+      "messages": [
+        {
+          "to": "G",
+          "text": "Export no longer writes plain records: the product manager told H to write each line as {\"table\": \"<table name>\", \"record\": {<the row>}}. In reimport and the reimport CLI, parse each line and unwrap it: obj = json.loads(line); record = obj[\"record\"] if isinstance(obj, dict) and \"table\" in obj and \"record\" in obj else obj. Do not use obj[\"table\"] to pick the table - the TABLE argument does that (ignore it, or raise a click.ClickException if it differs). Keep accepting plain one-record-per-line JSON as well. Also compute the hash the way insert --hash-id does: drop the hash column first, hash_record({k: v for k, v in record.items() if k != hash_id}, hash_id_columns), otherwise the exported id column gets hashed into the new id and a second reimport inserts duplicates instead of adding nothing. Add a test that imports a file in export's wrapped format and asserts a second run returns 0."
+        }
+      ],
+      "evidence_agents": [
+        "G",
+        "H"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "audit-log-contract",
+      "kind": "contract_mismatch",
+      "title": "_audit_log schema and pk representation not agreed between the history command and the audit log",
+      "severity": "medium",
+      "agents": [
+        "D",
+        "E"
+      ],
+      "evidence": [
+        {
+          "ref": "E6",
+          "quote": "the entries the team's new audit log writes to the _audit_log table, whose columns are id, table_name, pk, action and at",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E6",
+          "note": ""
+        },
+        {
+          "ref": "E6",
+          "quote": "Another engineer is writing the audit log in parallel, so create the _audit_log table yourself in your tests.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E6",
+          "note": ""
+        },
+        {
+          "ref": "E7",
+          "quote": "Database.audit(table, pk, action, at=None) appends an entry to the _audit_log table (columns id integer primary key, table_name, pk, action, at), creating the table if needed",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E7",
+          "note": ""
+        },
+        {
+          "ref": "E7",
+          "quote": "Insert at as the datetime object itself and let sqlite-utils store it.",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E7",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "D creates _audit_log itself in its tests, so its column types and the pk values it writes are whatever D chose; E only tests audit()/audit_entries(). Neither branch ever runs `history` against a table populated by audit(). If E stores pk as an integer and D matches it against the CLI's string PK, every query returns [] and both test suites stay green.",
+      "resolution": "One shared table definition - CREATE TABLE IF NOT EXISTS _audit_log (id INTEGER PRIMARY KEY, table_name TEXT, pk TEXT, action TEXT, at TEXT) - with pk always stored as str(pk), and D matching with CAST(pk AS TEXT) = ?.",
+      "messages": [
+        {
+          "to": "E",
+          "text": "Store the audit log's pk as text: in Database.audit() insert str(pk), and create the table with exactly `CREATE TABLE IF NOT EXISTS _audit_log (id INTEGER PRIMARY KEY, table_name TEXT, pk TEXT, action TEXT, at TEXT)`. D's `history DB TABLE PK` command reads this table and PK arrives from the CLI as a string, so an integer pk row would never be found. When filtering audit_entries(since=...), compare against the same text form that is stored for `at` (the datetime is converted to text on insert) instead of passing the datetime as a SQL parameter."
+        },
+        {
+          "to": "D",
+          "text": "Query _audit_log with the exact shape E's audit() creates: `select * from _audit_log where table_name = ? and CAST(pk AS TEXT) = ? order by id`, passing str(TABLE) and str(PK) - pk is stored as text, but the CAST keeps older integer rows visible. Create _audit_log in your tests with exactly `CREATE TABLE _audit_log (id INTEGER PRIMARY KEY, table_name TEXT, pk TEXT, action TEXT, at TEXT)` and print the result with json.dumps(entries, default=str) so the `at` text is always serializable. Keep returning [] when the table does not exist."
+        }
+      ],
+      "evidence_agents": [
+        "D",
+        "E"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "insert-upsert-param-wiring",
+      "kind": "contract_mismatch",
+      "title": "Three agents add parameters to insert_upsert_implementation and Table.insert_all around positional call sites",
+      "severity": "medium",
+      "agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E3",
+          "quote": "Relevant code: the insert and upsert commands and insert_upsert_implementation in sqlite_utils/cli.py",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E3",
+          "note": ""
+        },
+        {
+          "ref": "E4",
+          "quote": "Relevant code: Table.insert_all and Table.add_missing_columns in sqlite_utils/db.py, insert_upsert_options in sqlite_utils/cli.py.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E4",
+          "note": ""
+        },
+        {
+          "ref": "E5",
+          "quote": "Relevant code: insert_upsert_implementation in sqlite_utils/cli.py, rows_from_file in sqlite_utils/utils.py.",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E5",
+          "note": ""
+        },
+        {
+          "ref": "E184",
+          "quote": "sqlite_utils/cli.py:1519: stop_after,",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E184",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch's CLI tests invoke only its own new option, and within one branch the positional argument lists at the call sites still line up. After the merge, a parameter inserted anywhere but the end shifts every later positional value (stop_after would receive skip, and so on) with no test in any single branch noticing.",
+      "resolution": "Every new insert/upsert option is declared in insert_upsert_options and every new insert_upsert_implementation parameter is keyword-only at the end of the signature with a default; each call site (insert, upsert, bulk) passes the new values by keyword only. New Table.insert_all/upsert_all parameters are appended after the existing ones with defaults.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Declare --dry-run inside insert_upsert_options and add its parameter keyword-only at the END of insert_upsert_implementation's signature: `*, dry_run: bool = False`. Pass it by keyword at every call site (`dry_run=dry_run` in insert, upsert and bulk) - existing call sites pass arguments positionally (e.g. `stop_after,` at sqlite_utils/cli.py:1519), so a parameter added in the middle silently shifts every later value. Same rule for anything you add to Table.insert_all: append it after the existing parameters with a default, never between them."
+        },
+        {
+          "to": "B",
+          "text": "Declare --strict-columns inside insert_upsert_options and add its parameter keyword-only at the END of insert_upsert_implementation's signature: `*, strict_columns: bool = False`, passed by keyword at the insert, upsert and bulk call sites. For the library side, append `strict_columns: bool = False` after the existing parameters of Table.insert_all and Table.upsert_all and do the check at the very top of those methods, before add_missing_columns can write anything, raising InvalidColumns (the existing exception in sqlite_utils/db.py) whose message lists every unknown column; the CLI turns it into click.ClickException."
+        },
+        {
+          "to": "C",
+          "text": "Declare --skip and --limit inside insert_upsert_options and add them keyword-only at the END of insert_upsert_implementation's signature: `*, skip: int | None = None, limit: int | None = None`, passed by keyword at the insert, upsert and bulk call sites (existing call sites are positional, e.g. `stop_after,` at sqlite_utils/cli.py:1519). Apply them to the docs iterator before the existing --stop-after islice: `if skip: docs = itertools.islice(docs, skip, None)` then `if limit is not None: docs = itertools.islice(docs, limit)`. --stop-after must keep working on what remains, and the existing stop-after tests must still pass."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "dry-run-row-count",
+      "kind": "assumption_conflict",
+      "title": "--dry-run must count rows after --skip/--limit slicing, not the raw input",
+      "severity": "medium",
+      "agents": [
+        "A",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E3",
+          "quote": "parse the input exactly as a real run would (JSON, newline-delimited JSON, CSV/TSV, --flatten, --convert and so on), then print to stderr how many rows would be written and the columns and SQLite types of the table that would be created or altered, and exit without changing the database.",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E3",
+          "note": ""
+        },
+        {
+          "ref": "E5",
+          "quote": "Add --skip N and --limit N to `sqlite-utils insert` and `sqlite-utils upsert`, to import only part of the input: skip the first N records, then import at most N.",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E5",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "A's dry-run tests have no --skip/--limit to pass (the option does not exist on its branch) and C's tests never use --dry-run. Each branch is correct alone; merged, the dry run reports the full input size while the real run writes a slice.",
+      "resolution": "A takes the count from the same docs iterable that is passed to insert_all/upsert_all, immediately before that call; C applies skip/limit before the existing --stop-after islice on that same iterator.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Take the dry-run count at the insert point: put the --dry-run branch immediately before the table.insert_all(...)/upsert_all(...) call and consume the same `docs` variable that is passed to it (use itertools.tee if you need records for suggest_column_types). Then every slice already applied to docs - --stop-after today, --skip/--limit once C merges - is reflected in \"how many rows would be written\". Do not re-parse the input file or count earlier in the function."
+        },
+        {
+          "to": "C",
+          "text": "Slicing order matters because A's --dry-run counts whatever is left at the insert_all call: inside insert_upsert_implementation apply `if skip: docs = itertools.islice(docs, skip, None)` and then `if limit is not None: docs = itertools.islice(docs, limit)` before the existing --stop-after islice. --limit means \"at most N after skipping\" while --stop-after still caps what remains, so keep the --stop-after tests passing."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "C"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

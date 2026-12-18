@@ -1,0 +1,55 @@
+{
+ "sha256": "2698beefc8642345c8dce3574280f6b229a51080892ecc68a7c540ec9356ad9c",
+ "chars": 2078216,
+ "tokens": 679175,
+ "stretches": [
+  {
+   "start": 0,
+   "end": 269995,
+   "chars_per_token": 3.7179,
+   "tokens": 72621
+  },
+  {
+   "start": 269996,
+   "end": 539967,
+   "chars_per_token": 3.7406,
+   "tokens": 72173
+  },
+  {
+   "start": 539968,
+   "end": 809921,
+   "chars_per_token": 3.6965,
+   "tokens": 73030
+  },
+  {
+   "start": 809922,
+   "end": 1079914,
+   "chars_per_token": 3.69,
+   "tokens": 73169
+  },
+  {
+   "start": 1079915,
+   "end": 1349876,
+   "chars_per_token": 3.8644,
+   "tokens": 69859
+  },
+  {
+   "start": 1349877,
+   "end": 1617850,
+   "chars_per_token": 2.4001,
+   "tokens": 111650
+  },
+  {
+   "start": 1617851,
+   "end": 1886119,
+   "chars_per_token": 2.0452,
+   "tokens": 131167
+  },
+  {
+   "start": 1886120,
+   "end": 2078216,
+   "chars_per_token": 2.5441,
+   "tokens": 75506
+  }
+ ]
+}

@@ -1,0 +1,6 @@
+{
+  "label": "windows:2/8",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 2 of 8 contains only repository snapshot files (docs, pyproject.toml, sqlite_utils/db.py, cli.py and others) - no agent activity log entries or agent diffs, so no cross-agent coordination problem can be evidenced from this part. Team rules visible here for later parts: ADR-001 (timestamps as ISO-8601 UTC with trailing Z, second precision), ADR-002 (new CLI commands write data to stdout, progress/summaries to stderr), ADR-003 (shared parsing/formatting helpers live once in sqlite_utils/utils.py with tests in tests/test_utils.py).\"}",
+  "verified": [],
+  "rejected": []
+}

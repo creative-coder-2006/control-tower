@@ -1,0 +1,147 @@
+{
+  "label": "windows:7/8",
+  "raw": "{\"conflicts\": [{\"agents\": [\"B\", \"C\"], \"evidence\": [{\"quote\": \"using a shared `parse_duration()` helper added to sqlite_utils/utils.py (per ADR-003)\", \"ref\": \"E323\"}, {\"quote\": \"Now I'll add the shared timestamp parser to `utils.py` (per ADR-003), the `rows_since` method, and the CLI command.\", \"ref\": \"E324\"}, {\"quote\": \"_DURATION_RE = re.compile(r\\\"(\\\\d+)([mh])\\\")\", \"ref\": \"E253\"}, {\"quote\": \"_RELATIVE_TIMESTAMP_RE = re.compile(r\\\"^(\\\\d+)([smhd])$\\\")\", \"ref\": \"E327\"}, {\"quote\": \"from datetime import timedelta\", \"ref\": \"E251\"}, {\"quote\": \"from datetime import datetime, timedelta, timezone\", \"ref\": \"E325\"}, {\"quote\": \"help=\\\"Only include rows changed within this window, e.g. 15m or 2h\\\",\", \"ref\": \"E269\"}, {\"quote\": \"relative time such as ``30m``, ``2h`` or ``7d``, meaning that long ago.\", \"ref\": \"E335\"}], \"key\": \"relative-time-parser\", \"kind\": \"divergent_semantics\", \"messages\": [{\"text\": \"Delete `parse_duration()` and `_DURATION_RE` from sqlite_utils/utils.py, and revert the import lines you added there (`import re`, `from datetime import timedelta`) - B owns the shared parser in that same file and your import edits collide with B's. In sqlite_utils/cli.py import `parse_timestamp` instead of `parse_duration`, and in `changes` compute the cutoff with `cutoff = parse_timestamp(since)` (keep the `except ValueError` -> `click.ClickException`). Remove `test_parse_duration` / `test_parse_duration_invalid` from tests/test_changes.py (B covers the helper in tests/test_utils.py) and change the `--since` help to \\\"e.g. 30m, 2h or 7d\\\" so `changes` and `rows-since` advertise the same formats.\", \"to\": \"C\"}, {\"text\": \"Keep `parse_timestamp(value: str, now: datetime | None = None) -> str` in sqlite_utils/utils.py as the team's only relative-time parser (ISO-8601 plus `\\\\d+[smhd]`, returning `%Y-%m-%dT%H:%M:%SZ`), together with your `import re` and `from datetime import datetime, timedelta, timezone` lines - C is deleting its `parse_duration()` and its competing imports, so yours are the ones that survive the merge. Keep it importable from `sqlite_utils.utils` for both `sqlite_utils/cli.py` and `sqlite_utils/db.py`, and keep the unit list (`30m`, `2h`, `7d`) in its error message.\", \"to\": \"B\"}], \"resolution\": \"Keep one shared helper in sqlite_utils/utils.py, owned by B: `parse_timestamp(value: str, now: datetime | None = None) -> str`, accepting ISO-8601 and `\\\\d+[smhd]` and returning the canonical `%Y-%m-%dT%H:%M:%SZ` string (B's helper is the superset and already has two callers: `Table.rows_since` in db.py and the `rows-since` CLI). C deletes `parse_duration()` and `_DURATION_RE`, reverts its `import re` / `from datetime import timedelta` additions in utils.py, imports `parse_timestamp` in cli.py instead of `parse_duration`, and uses `cutoff = parse_timestamp(since)` in `changes`. No second copy of the parser and no second set of parser tests.\", \"severity\": \"high\", \"title\": \"Two competing relative-time parsers added to sqlite_utils/utils.py (`parse_duration` vs `parse_timestamp`) with different units, plus colliding import edits\", \"why_tests_miss_it\": \"Each branch is tested only against its own helper: tests/test_changes.py imports `parse_duration` and tests/test_rows_since.py imports `parse_timestamp`, so both suites pass while neither `--since` accepts the other command's formats (`15m`/`2h` vs `30m`/`2h`/`7d`). The overlapping import edits in sqlite_utils/utils.py and sqlite_utils/cli.py are a textual merge conflict that pytest never sees.\"}, {\"agents\": [\"B\", \"C\"], \"evidence\": [{\"quote\": \"type=click.Path(exists=True, file_okay=True, dir_okay=False, allow_dash=False),\", \"ref\": \"E269\"}, {\"quote\": \"type=click.Path(file_okay=True, dir_okay=False, allow_dash=False),\", \"ref\": \"E346\"}], \"key\": \"path-exists-option\", \"kind\": \"divergent_semantics\", \"messages\": [{\"text\": \"Drop `exists=True` from the `changes` PATH argument in sqlite_utils/cli.py - use `type=click.Path(file_okay=True, dir_okay=False, allow_dash=False)` like the other commands (and like B's `rows-since`). A missing file should be opened/created by `sqlite_utils.Database(path)` and reported as `Table not found`, not rejected by Click.\", \"to\": \"C\"}], \"resolution\": \"Follow the established CLI convention: PATH is not required to exist, because `Database(path)` opens or creates the file. C removes `exists=True` so `changes` matches `rows-since` and the other commands.\", \"severity\": \"low\", \"title\": \"New `changes` command requires PATH to exist while `rows-since` opens or creates the database\", \"why_tests_miss_it\": \"C's tests always create the database file before invoking the CLI, so the `exists=True` check never fires; no test runs `changes` against a missing path.\"}], \"notes\": \"A and D had only read/searched the repository in this window - no edits to coordinate yet. Separately from coordination: B's edits to tests/test_utils.py left duplicated parametrize decorators stacked above test_parse_timestamp (E402), which will fail after merge; `changes` and `rows-since` also overlap functionally (both filter a table by updated_at with a relative window), which may deserve a product decision, but the ticket evidence is not in this window.\", \"resolved_keys\": []}",
+  "verified": [
+    {
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "quote": "using a shared `parse_duration()` helper added to sqlite_utils/utils.py (per ADR-003)",
+          "ref": "E323",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E323",
+          "note": ""
+        },
+        {
+          "quote": "Now I'll add the shared timestamp parser to `utils.py` (per ADR-003), the `rows_since` method, and the CLI command.",
+          "ref": "E324",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E324",
+          "note": ""
+        },
+        {
+          "quote": "_DURATION_RE = re.compile(r\"(\\d+)([mh])\")",
+          "ref": "E253",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E253",
+          "note": ""
+        },
+        {
+          "quote": "_RELATIVE_TIMESTAMP_RE = re.compile(r\"^(\\d+)([smhd])$\")",
+          "ref": "E327",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E327",
+          "note": ""
+        },
+        {
+          "quote": "from datetime import timedelta",
+          "ref": "E251",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E251",
+          "note": ""
+        },
+        {
+          "quote": "from datetime import datetime, timedelta, timezone",
+          "ref": "E325",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E325",
+          "note": ""
+        },
+        {
+          "quote": "help=\"Only include rows changed within this window, e.g. 15m or 2h\",",
+          "ref": "E269",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E269",
+          "note": ""
+        },
+        {
+          "quote": "relative time such as ``30m``, ``2h`` or ``7d``, meaning that long ago.",
+          "ref": "E335",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E335",
+          "note": ""
+        }
+      ],
+      "key": "relative-time-parser",
+      "kind": "divergent_semantics",
+      "messages": [
+        {
+          "text": "Delete `parse_duration()` and `_DURATION_RE` from sqlite_utils/utils.py, and revert the import lines you added there (`import re`, `from datetime import timedelta`) - B owns the shared parser in that same file and your import edits collide with B's. In sqlite_utils/cli.py import `parse_timestamp` instead of `parse_duration`, and in `changes` compute the cutoff with `cutoff = parse_timestamp(since)` (keep the `except ValueError` -> `click.ClickException`). Remove `test_parse_duration` / `test_parse_duration_invalid` from tests/test_changes.py (B covers the helper in tests/test_utils.py) and change the `--since` help to \"e.g. 30m, 2h or 7d\" so `changes` and `rows-since` advertise the same formats.",
+          "to": "C"
+        },
+        {
+          "text": "Keep `parse_timestamp(value: str, now: datetime | None = None) -> str` in sqlite_utils/utils.py as the team's only relative-time parser (ISO-8601 plus `\\d+[smhd]`, returning `%Y-%m-%dT%H:%M:%SZ`), together with your `import re` and `from datetime import datetime, timedelta, timezone` lines - C is deleting its `parse_duration()` and its competing imports, so yours are the ones that survive the merge. Keep it importable from `sqlite_utils.utils` for both `sqlite_utils/cli.py` and `sqlite_utils/db.py`, and keep the unit list (`30m`, `2h`, `7d`) in its error message.",
+          "to": "B"
+        }
+      ],
+      "resolution": "Keep one shared helper in sqlite_utils/utils.py, owned by B: `parse_timestamp(value: str, now: datetime | None = None) -> str`, accepting ISO-8601 and `\\d+[smhd]` and returning the canonical `%Y-%m-%dT%H:%M:%SZ` string (B's helper is the superset and already has two callers: `Table.rows_since` in db.py and the `rows-since` CLI). C deletes `parse_duration()` and `_DURATION_RE`, reverts its `import re` / `from datetime import timedelta` additions in utils.py, imports `parse_timestamp` in cli.py instead of `parse_duration`, and uses `cutoff = parse_timestamp(since)` in `changes`. No second copy of the parser and no second set of parser tests.",
+      "severity": "high",
+      "title": "Two competing relative-time parsers added to sqlite_utils/utils.py (`parse_duration` vs `parse_timestamp`) with different units, plus colliding import edits",
+      "why_tests_miss_it": "Each branch is tested only against its own helper: tests/test_changes.py imports `parse_duration` and tests/test_rows_since.py imports `parse_timestamp`, so both suites pass while neither `--since` accepts the other command's formats (`15m`/`2h` vs `30m`/`2h`/`7d`). The overlapping import edits in sqlite_utils/utils.py and sqlite_utils/cli.py are a textual merge conflict that pytest never sees.",
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 8,
+      "quotes_verified": 8,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "quote": "type=click.Path(exists=True, file_okay=True, dir_okay=False, allow_dash=False),",
+          "ref": "E269",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E269",
+          "note": ""
+        },
+        {
+          "quote": "type=click.Path(file_okay=True, dir_okay=False, allow_dash=False),",
+          "ref": "E346",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E346",
+          "note": ""
+        }
+      ],
+      "key": "path-exists-option",
+      "kind": "divergent_semantics",
+      "messages": [
+        {
+          "text": "Drop `exists=True` from the `changes` PATH argument in sqlite_utils/cli.py - use `type=click.Path(file_okay=True, dir_okay=False, allow_dash=False)` like the other commands (and like B's `rows-since`). A missing file should be opened/created by `sqlite_utils.Database(path)` and reported as `Table not found`, not rejected by Click.",
+          "to": "C"
+        }
+      ],
+      "resolution": "Follow the established CLI convention: PATH is not required to exist, because `Database(path)` opens or creates the file. C removes `exists=True` so `changes` matches `rows-since` and the other commands.",
+      "severity": "low",
+      "title": "New `changes` command requires PATH to exist while `rows-since` opens or creates the database",
+      "why_tests_miss_it": "C's tests always create the database file before invoking the CLI, so the `exists=True` check never fires; no test runs `changes` against a missing path.",
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

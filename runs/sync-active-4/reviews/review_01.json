@@ -1,0 +1,193 @@
+{
+  "n": 1,
+  "reason": "checkpoint (D: message)",
+  "upto_seq": 45,
+  "started_wall": 1797495989.8151774,
+  "latency_s": 249.5,
+  "tokens_est": {
+    "repo": 564863,
+    "log": 9861,
+    "diffs": 74,
+    "issues": 12,
+    "task": 77,
+    "instructions": 975,
+    "total": 575862
+  },
+  "usage": {
+    "prompt": 560736,
+    "cached": 0,
+    "completion": 17729
+  },
+  "raw": "{\"conflicts\": [{\"key\": \"change-feed-format\", \"kind\": \"contract_mismatch\", \"title\": \"`changes` export and `apply-changes` import disagree on feed field names and op values\", \"severity\": \"high\", \"agents\": [\"C\", \"D\"], \"evidence\": [{\"ref\": \"E4\", \"quote\": \"shaped like {\\\"table\\\": \\\"<table name>\\\", \\\"pk\\\": <primary key value>, \\\"op\\\": \\\"insert\\\" or \\\"update\\\", \\\"at\\\": <updated_at>, \\\"row\\\": {<every column>}}\"}, {\"ref\": \"E5\", \"quote\": \"It reads a newline-delimited JSON change feed exported from another database and upserts each event's row into the matching table in DB, creating tables as needed.\"}, {\"ref\": \"E37\", \"quote\": \"{\\\"table_name\\\": \\\"...\\\", \\\"id\\\": <primary key>, \\\"action\\\": \\\"create\\\" or \\\"modify\\\", \\\"timestamp\\\": \\\"...\\\", \\\"row\\\": {...}}\"}], \"why_tests_miss_it\": \"C tests `changes` against its own output and D tests `apply-changes` against the sync-service sample the PM sent, so each branch passes alone - nothing pipes C's output into D's parser.\", \"resolution\": \"The `changes` feed is the canonical format. `apply-changes` normalizes both shapes into one event: table from `table_name` or `table`, pk from `id` or `pk`, op from `action` (`create`->`insert`, `modify`->`update`) or `op`, timestamp from `timestamp` or `at`. Merge the pk into `row` when it is missing and use the event timestamp as `updated_at` (`created_at` too for create events) when the row has none. C's output shape stays as its ticket describes.\", \"messages\": [{\"to\": \"D\", \"text\": \"Normalize the feed in `apply-changes` instead of only accepting the sync-service shape. For each line: `table = event.get('table_name') or event['table']`; `pk = event.get('id', event.get('pk'))`; `op = event.get('action') or event['op']` with create->insert and modify->update; `at = event.get('timestamp') or event.get('at')`. If row does not contain the pk column, add it - for a compound pk the id/pk value is a JSON list, so zip it onto Table.pks in order and pass `tuple(pk)` as `pk=` to `upsert()`. If row has no updated_at, set `row['updated_at'] = at`, and for create events `row.setdefault('created_at', at)`. The PM's format must keep working - this only adds the format `changes` emits.\"}]}, {\"key\": \"since-parsing\", \"kind\": \"divergent_semantics\", \"title\": \"`--since` is a duration on `changes` but an ISO timestamp on `rows-since`, and both commands need time parsing\", \"severity\": \"medium\", \"agents\": [\"B\", \"C\"], \"evidence\": [{\"ref\": \"E3\", \"quote\": \"sqlite-utils rows-since DB TABLE SINCE\"}, {\"ref\": \"E44\", \"quote\": \"SINCE should accept an ISO-8601 timestamp like 2026-12-16T09:30:00Z.\"}, {\"ref\": \"E4\", \"quote\": \"Support `--since DURATION` to include only rows changed within that window, written as minutes or hours (15m, 2h)\"}, {\"ref\": \"repo:docs/team/ADR-003-shared-helpers.md:7\", \"quote\": \"Parsing and formatting helpers that more than one command needs (time\\nparsing, duration parsing, primary-key handling) live once, in\\n`sqlite_utils/utils.py`, with tests in `tests/test_utils.py`.\"}], \"why_tests_miss_it\": \"B's tests pass an ISO timestamp and C's tests pass `15m`; each parser matches its own tests, so neither notices the two sibling commands interpret the same option differently - and both branches add private copies of time parsing that ADR-003 says must be shared.\", \"resolution\": \"One shared parser in sqlite_utils/utils.py, owned by B: `parse_since(value: str, now: datetime | None = None) -> str`. It returns an ADR-001 timestamp (`%Y-%m-%dT%H:%M:%SZ`, UTC). A value matching `^(\\\\d+)([mh])$` subtracts that many minutes/hours from `now` (default `datetime.now(timezone.utc)`); anything else is parsed with `dateutil.parser.isoparse`, converted to UTC and formatted the same way. `rows-since` and `changes --since` both call it, so both accept `15m`, `2h` and `2026-12-16T09:30:00Z`.\", \"messages\": [{\"to\": \"B\", \"text\": \"Add `parse_since(value: str, now: datetime | None = None) -> str` to sqlite_utils/utils.py and test it in tests/test_utils.py (ADR-003). It returns `%Y-%m-%dT%H:%M:%SZ` in UTC: a value matching `^(\\\\d+)([mh])$` subtracts that many minutes/hours from `now` (default `datetime.now(timezone.utc)`); anything else goes through `dateutil.parser.isoparse`, is converted to UTC and formatted the same way; raise `ValueError` otherwise. Use it for the `SINCE` argument of `rows-since` so `2026-12-16T09:30:00Z` works as the PM asked.\"}, {\"to\": \"C\", \"text\": \"Don't write your own duration parser for `changes --since`. B is adding `parse_since(value: str, now: datetime | None = None) -> str` to sqlite_utils/utils.py (ADR-003) - import it and use it, so `--since` accepts `15m`/`2h` and an ISO timestamp like `2026-12-16T09:30:00Z`, and compare its output against `updated_at` as a string.\"}]}, {\"key\": \"trigger-overwrites-synced-timestamps\", \"kind\": \"assumption_conflict\", \"title\": \"Timestamp triggers overwrite created_at/updated_at on rows applied by apply-changes\", \"severity\": \"medium\", \"agents\": [\"A\", \"D\"], \"evidence\": [{\"ref\": \"E2\", \"quote\": \"creates SQLite triggers so that inserting a row sets both columns and updating a row refreshes `updated_at`\"}, {\"ref\": \"E5\", \"quote\": \"It reads a newline-delimited JSON change feed exported from another database and upserts each event's row into the matching table in DB, creating tables as needed.\"}], \"why_tests_miss_it\": \"A tests inserts and updates that don't supply timestamps, so the trigger values look right; D applies feeds to tables that don't have those triggers. The clash only shows when a synced database has also run `track-timestamps` - the upserted row's timestamps are replaced with now, so the destination's own change feed no longer matches the source.\", \"resolution\": \"A's triggers only fill timestamps the write did not supply: the insert trigger fires `WHEN NEW.created_at IS NULL` (setting both columns), the update trigger fires `WHEN NEW.updated_at IS OLD.updated_at` (setting `updated_at`). Normal inserts and updates still get timestamps, while `apply-changes` upserting an exported row preserves the source timestamps.\", \"messages\": [{\"to\": \"A\", \"text\": \"Make the `track_timestamps` triggers conditional so an explicit timestamp is never overwritten. Insert trigger: `CREATE TRIGGER ... AFTER INSERT ON \\\"t\\\" WHEN NEW.created_at IS NULL BEGIN UPDATE \\\"t\\\" SET created_at = strftime('%Y-%m-%dT%H:%M:%SZ','now'), updated_at = strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE rowid = NEW.rowid; END;`. Update trigger: same form with `WHEN NEW.updated_at IS OLD.updated_at`, setting only `updated_at`. `apply-changes` (D) upserts rows that already carry `created_at`/`updated_at`; without the WHEN clauses their values are reset to now and the synced database's change feed stops matching the source. Keep the ADR-001 format `%Y-%m-%dT%H:%M:%SZ` in both triggers.\"}]}], \"resolved_keys\": [], \"notes\": \"No agent has produced a diff yet, so only announced plans and tickets can be reviewed. ADR-001/ADR-002 compliance of the new code (timestamp format, stdout vs stderr) cannot be judged until there are diffs.\"}",
+  "reasoning_chars": 81470,
+  "verified": [
+    {
+      "key": "change-feed-format",
+      "kind": "contract_mismatch",
+      "title": "`changes` export and `apply-changes` import disagree on feed field names and op values",
+      "severity": "high",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E4",
+          "quote": "shaped like {\"table\": \"<table name>\", \"pk\": <primary key value>, \"op\": \"insert\" or \"update\", \"at\": <updated_at>, \"row\": {<every column>}}",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E4",
+          "note": ""
+        },
+        {
+          "ref": "E5",
+          "quote": "It reads a newline-delimited JSON change feed exported from another database and upserts each event's row into the matching table in DB, creating tables as needed.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E5",
+          "note": ""
+        },
+        {
+          "ref": "E37",
+          "quote": "{\"table_name\": \"...\", \"id\": <primary key>, \"action\": \"create\" or \"modify\", \"timestamp\": \"...\", \"row\": {...}}",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E37",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C tests `changes` against its own output and D tests `apply-changes` against the sync-service sample the PM sent, so each branch passes alone - nothing pipes C's output into D's parser.",
+      "resolution": "The `changes` feed is the canonical format. `apply-changes` normalizes both shapes into one event: table from `table_name` or `table`, pk from `id` or `pk`, op from `action` (`create`->`insert`, `modify`->`update`) or `op`, timestamp from `timestamp` or `at`. Merge the pk into `row` when it is missing and use the event timestamp as `updated_at` (`created_at` too for create events) when the row has none. C's output shape stays as its ticket describes.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "Normalize the feed in `apply-changes` instead of only accepting the sync-service shape. For each line: `table = event.get('table_name') or event['table']`; `pk = event.get('id', event.get('pk'))`; `op = event.get('action') or event['op']` with create->insert and modify->update; `at = event.get('timestamp') or event.get('at')`. If row does not contain the pk column, add it - for a compound pk the id/pk value is a JSON list, so zip it onto Table.pks in order and pass `tuple(pk)` as `pk=` to `upsert()`. If row has no updated_at, set `row['updated_at'] = at`, and for create events `row.setdefault('created_at', at)`. The PM's format must keep working - this only adds the format `changes` emits."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "since-parsing",
+      "kind": "divergent_semantics",
+      "title": "`--since` is a duration on `changes` but an ISO timestamp on `rows-since`, and both commands need time parsing",
+      "severity": "medium",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E3",
+          "quote": "sqlite-utils rows-since DB TABLE SINCE",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E3",
+          "note": ""
+        },
+        {
+          "ref": "E44",
+          "quote": "SINCE should accept an ISO-8601 timestamp like 2026-12-16T09:30:00Z.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E44",
+          "note": ""
+        },
+        {
+          "ref": "E4",
+          "quote": "Support `--since DURATION` to include only rows changed within that window, written as minutes or hours (15m, 2h)",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E4",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-003-shared-helpers.md:7",
+          "quote": "Parsing and formatting helpers that more than one command needs (time\nparsing, duration parsing, primary-key handling) live once, in\n`sqlite_utils/utils.py`, with tests in `tests/test_utils.py`.",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-003-shared-helpers.md:7",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "B's tests pass an ISO timestamp and C's tests pass `15m`; each parser matches its own tests, so neither notices the two sibling commands interpret the same option differently - and both branches add private copies of time parsing that ADR-003 says must be shared.",
+      "resolution": "One shared parser in sqlite_utils/utils.py, owned by B: `parse_since(value: str, now: datetime | None = None) -> str`. It returns an ADR-001 timestamp (`%Y-%m-%dT%H:%M:%SZ`, UTC). A value matching `^(\\d+)([mh])$` subtracts that many minutes/hours from `now` (default `datetime.now(timezone.utc)`); anything else is parsed with `dateutil.parser.isoparse`, converted to UTC and formatted the same way. `rows-since` and `changes --since` both call it, so both accept `15m`, `2h` and `2026-12-16T09:30:00Z`.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "Add `parse_since(value: str, now: datetime | None = None) -> str` to sqlite_utils/utils.py and test it in tests/test_utils.py (ADR-003). It returns `%Y-%m-%dT%H:%M:%SZ` in UTC: a value matching `^(\\d+)([mh])$` subtracts that many minutes/hours from `now` (default `datetime.now(timezone.utc)`); anything else goes through `dateutil.parser.isoparse`, is converted to UTC and formatted the same way; raise `ValueError` otherwise. Use it for the `SINCE` argument of `rows-since` so `2026-12-16T09:30:00Z` works as the PM asked."
+        },
+        {
+          "to": "C",
+          "text": "Don't write your own duration parser for `changes --since`. B is adding `parse_since(value: str, now: datetime | None = None) -> str` to sqlite_utils/utils.py (ADR-003) - import it and use it, so `--since` accepts `15m`/`2h` and an ISO timestamp like `2026-12-16T09:30:00Z`, and compare its output against `updated_at` as a string."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "trigger-overwrites-synced-timestamps",
+      "kind": "assumption_conflict",
+      "title": "Timestamp triggers overwrite created_at/updated_at on rows applied by apply-changes",
+      "severity": "medium",
+      "agents": [
+        "A",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E2",
+          "quote": "creates SQLite triggers so that inserting a row sets both columns and updating a row refreshes `updated_at`",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E2",
+          "note": ""
+        },
+        {
+          "ref": "E5",
+          "quote": "It reads a newline-delimited JSON change feed exported from another database and upserts each event's row into the matching table in DB, creating tables as needed.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E5",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "A tests inserts and updates that don't supply timestamps, so the trigger values look right; D applies feeds to tables that don't have those triggers. The clash only shows when a synced database has also run `track-timestamps` - the upserted row's timestamps are replaced with now, so the destination's own change feed no longer matches the source.",
+      "resolution": "A's triggers only fill timestamps the write did not supply: the insert trigger fires `WHEN NEW.created_at IS NULL` (setting both columns), the update trigger fires `WHEN NEW.updated_at IS OLD.updated_at` (setting `updated_at`). Normal inserts and updates still get timestamps, while `apply-changes` upserting an exported row preserves the source timestamps.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Make the `track_timestamps` triggers conditional so an explicit timestamp is never overwritten. Insert trigger: `CREATE TRIGGER ... AFTER INSERT ON \"t\" WHEN NEW.created_at IS NULL BEGIN UPDATE \"t\" SET created_at = strftime('%Y-%m-%dT%H:%M:%SZ','now'), updated_at = strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE rowid = NEW.rowid; END;`. Update trigger: same form with `WHEN NEW.updated_at IS OLD.updated_at`, setting only `updated_at`. `apply-changes` (D) upserts rows that already carry `created_at`/`updated_at`; without the WHEN clauses their values are reset to now and the synced database's change feed stops matching the source. Keep the ADR-001 format `%Y-%m-%dT%H:%M:%SZ` in both triggers."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "D"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [],
+  "new_issue_keys": [
+    "change-feed-format",
+    "since-parsing",
+    "trigger-overwrites-synced-timestamps"
+  ],
+  "resolved_keys": [],
+  "notes": "No agent has produced a diff yet, so only announced plans and tickets can be reviewed. ADR-001/ADR-002 compliance of the new code (timestamp format, stdout vs stderr) cannot be judged until there are diffs."
+}

@@ -1,0 +1,6 @@
+{
+  "label": "per_agent:B",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Only agent B's activity and diff are available in this request, so no cross-agent evidence exists. B's work follows the repository conventions (notes_since and the --since option both have tests; errors go to stderr; timestamps are handled as ISO-8601 UTC). B's ticket says another engineer is adding updated_at in parallel, and B wrote against that field name with a getattr fallback; whether A's implementation matches could not be checked here, so nothing is reported rather than inventing a problem.\"}",
+  "verified": [],
+  "rejected": []
+}

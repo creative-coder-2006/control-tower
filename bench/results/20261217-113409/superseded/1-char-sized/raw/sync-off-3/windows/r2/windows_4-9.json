@@ -1,0 +1,6 @@
+{
+  "label": "windows:4/9",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 4 of 9 contains only the repository snapshot (sqlite_utils/db.py tail, hookspecs.py, migrations.py, plugins.py, recipes.py, recording.py, utils.py, and several tests/*.py files). No activity-log entries, no diffs from agents A, B, C or D, and no team rules or previously raised issues are visible in this window, so no coordination problem can be evidenced from it.\"}",
+  "verified": [],
+  "rejected": []
+}

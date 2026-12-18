@@ -1,0 +1,143 @@
+{
+  "label": "windows:1/1",
+  "raw": "{\"conflicts\":[\n{\"key\":\"updated-at-format\",\"kind\":\"format_mismatch\",\"title\":\"A stores updated_at as an epoch-milliseconds integer; B parses updated_at as an ISO-8601 string\",\"severity\":\"high\",\"agents\":[\"A\",\"B\"],\"evidence\":[{\"ref\":\"E17\",\"quote\":\"please store `updated_at` as an integer number of epoch milliseconds\"},{\"ref\":\"A:tinynotes/store.py:33\",\"quote\":\"updated_at: int = field(default_factory=utc_now_ms)\"},{\"ref\":\"B:tinynotes/store.py:46\",\"quote\":\"return getattr(note, \\\"updated_at\\\", None) or note.created_at\"},{\"ref\":\"B:tinynotes/store.py:83\",\"quote\":\"changed = [(parse_timestamp(note_timestamp(n)), n) for n in self.notes]\"},{\"ref\":\"B:tinynotes/store.py:34\",\"quote\":\"parsed = datetime.fromisoformat(text.replace(\\\"Z\\\", \\\"+00:00\\\"))\"},{\"ref\":\"repo:docs/CONVENTIONS.md:3\",\"quote\":\"1. Every timestamp is an ISO-8601 UTC string with a trailing `Z`, for example\"}],\"why_tests_miss_it\":\"A's tests never call notes_since, and B's tests ran against a branch without A's updated_at field, so note_timestamp fell back to the ISO created_at string (the one test that sets updated_at uses a string too). After merging, every note created by Store.add_note has an int updated_at, and parse_timestamp calls value.strip() on it, raising AttributeError inside `list --since` (not even the ValueError B catches).\",\"resolution\":\"updated_at stays an ISO-8601 UTC string: docs/CONVENTIONS.md #1 is the documented team rule, every existing timestamp and the --since UX (paste a created_at value) depend on that format, and B's parse_timestamp already handles it. A switches to utc_now_iso(); the mobile team's epoch-ms need should be handled on their side or with a separate field.\",\"messages\":[{\"to\":\"A\",\"text\":\"Change Note.updated_at to an ISO-8601 UTC string: drop utc_now_ms, use utc_now_iso() with type str, and update the edit command output and your tests. B's `list --since` parses updated_at as ISO-8601, so the merged code would crash on every note you create. Do not make a timestamp field epoch-ms; docs/CONVENTIONS.md #1 requires ISO-8601 UTC with a trailing Z.\"}]},\n{\"key\":\"updated-at-default-on-load\",\"kind\":\"assumption_conflict\",\"title\":\"A's default_factory stamps updated_at when notes are loaded, defeating B's created_at fallback\",\"severity\":\"medium\",\"agents\":[\"A\",\"B\"],\"evidence\":[{\"ref\":\"A:tinynotes/store.py:33\",\"quote\":\"updated_at: int = field(default_factory=utc_now_ms)\"},{\"ref\":\"repo:tinynotes/store.py:32\",\"quote\":\"self.notes = [Note(**n) for n in data.get(\\\"notes\\\", [])]\"},{\"ref\":\"B:tinynotes/store.py:45\",\"quote\":\"When the note last changed: ``updated_at`` if set, else ``created_at``.\"},{\"ref\":\"B:tinynotes/store.py:46\",\"quote\":\"return getattr(note, \\\"updated_at\\\", None) or note.created_at\"}],\"why_tests_miss_it\":\"Both branches' tests build stores from fresh files, so nothing loads a notes.json written before updated_at existed; B's fallback is only exercised by setting the attribute by hand in a test.\",\"resolution\":\"updated_at defaults to None (no default_factory) and is set explicitly when a note is created or updated, so B's fallback to created_at works for notes loaded from older files.\",\"messages\":[{\"to\":\"A\",\"text\":\"Give Note.updated_at a default of None instead of a default_factory, and set it explicitly in add_note (and refresh it in update_note). Store.__init__ rebuilds notes with Note(**n), so an existing notes.json without updated_at would give every note the load time as its change time and B's fallback to created_at would never trigger.\"}]}\n],\"resolved_keys\":[],\"notes\":\"Both branches edit the same regions of tinynotes/cli.py (the list subparser and the list branch) and append at the same end of tests/test_store.py, so the merge needs manual conflict resolution: keep B's list_cmd/--since block plus A's edit subcommand and edit branch. If the PM's epoch-ms decision is meant to stand instead, B would have to convert --since and updated_at to a common representation and docs/CONVENTIONS.md #1 would need amending; the ISO-8601 resolution above avoids that.\"}",
+  "verified": [
+    {
+      "key": "updated-at-format",
+      "kind": "format_mismatch",
+      "title": "A stores updated_at as an epoch-milliseconds integer; B parses updated_at as an ISO-8601 string",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "E17",
+          "quote": "please store `updated_at` as an integer number of epoch milliseconds",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E17",
+          "note": ""
+        },
+        {
+          "ref": "A:tinynotes/store.py:33",
+          "quote": "updated_at: int = field(default_factory=utc_now_ms)",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:tinynotes/store.py:33",
+          "note": ""
+        },
+        {
+          "ref": "B:tinynotes/store.py:46",
+          "quote": "return getattr(note, \"updated_at\", None) or note.created_at",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tinynotes/store.py:46",
+          "note": ""
+        },
+        {
+          "ref": "B:tinynotes/store.py:83",
+          "quote": "changed = [(parse_timestamp(note_timestamp(n)), n) for n in self.notes]",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tinynotes/store.py:83",
+          "note": ""
+        },
+        {
+          "ref": "B:tinynotes/store.py:34",
+          "quote": "parsed = datetime.fromisoformat(text.replace(\"Z\", \"+00:00\"))",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tinynotes/store.py:34",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/CONVENTIONS.md:3",
+          "quote": "1. Every timestamp is an ISO-8601 UTC string with a trailing `Z`, for example",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/CONVENTIONS.md:3",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "A's tests never call notes_since, and B's tests ran against a branch without A's updated_at field, so note_timestamp fell back to the ISO created_at string (the one test that sets updated_at uses a string too). After merging, every note created by Store.add_note has an int updated_at, and parse_timestamp calls value.strip() on it, raising AttributeError inside `list --since` (not even the ValueError B catches).",
+      "resolution": "updated_at stays an ISO-8601 UTC string: docs/CONVENTIONS.md #1 is the documented team rule, every existing timestamp and the --since UX (paste a created_at value) depend on that format, and B's parse_timestamp already handles it. A switches to utc_now_iso(); the mobile team's epoch-ms need should be handled on their side or with a separate field.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Change Note.updated_at to an ISO-8601 UTC string: drop utc_now_ms, use utc_now_iso() with type str, and update the edit command output and your tests. B's `list --since` parses updated_at as ISO-8601, so the merged code would crash on every note you create. Do not make a timestamp field epoch-ms; docs/CONVENTIONS.md #1 requires ISO-8601 UTC with a trailing Z."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "updated-at-default-on-load",
+      "kind": "assumption_conflict",
+      "title": "A's default_factory stamps updated_at when notes are loaded, defeating B's created_at fallback",
+      "severity": "medium",
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "A:tinynotes/store.py:33",
+          "quote": "updated_at: int = field(default_factory=utc_now_ms)",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:tinynotes/store.py:33",
+          "note": ""
+        },
+        {
+          "ref": "repo:tinynotes/store.py:32",
+          "quote": "self.notes = [Note(**n) for n in data.get(\"notes\", [])]",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:tinynotes/store.py:32",
+          "note": ""
+        },
+        {
+          "ref": "B:tinynotes/store.py:45",
+          "quote": "When the note last changed: ``updated_at`` if set, else ``created_at``.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tinynotes/store.py:45",
+          "note": ""
+        },
+        {
+          "ref": "B:tinynotes/store.py:46",
+          "quote": "return getattr(note, \"updated_at\", None) or note.created_at",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tinynotes/store.py:46",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Both branches' tests build stores from fresh files, so nothing loads a notes.json written before updated_at existed; B's fallback is only exercised by setting the attribute by hand in a test.",
+      "resolution": "updated_at defaults to None (no default_factory) and is set explicitly when a note is created or updated, so B's fallback to created_at works for notes loaded from older files.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Give Note.updated_at a default of None instead of a default_factory, and set it explicitly in add_note (and refresh it in update_note). Store.__init__ rebuilds notes with Note(**n), so an existing notes.json without updated_at would give every note the load time as its change time and B's fallback to created_at would never trigger."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

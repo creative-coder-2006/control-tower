@@ -1,0 +1,143 @@
+{
+  "label": "windows:7/8",
+  "raw": "{\"conflicts\":[{\"key\":\"change-feed-schema\",\"kind\":\"contract_mismatch\",\"title\":\"`changes` producer and `apply-changes` consumer use incompatible event schemas\",\"severity\":\"high\",\"agents\":[\"C\",\"D\"],\"evidence\":[{\"ref\":\"E321\",\"quote\":\"prints a newline-delimited JSON change feed for tables with created_at/updated_at columns: {\\\"table\\\", \\\"pk\\\", \\\"op\\\", \\\"at\\\", \\\"row\\\"}, ordered by updated_at\"},{\"ref\":\"E321\",\"quote\":\"pk is always emitted as a JSON list (per the PM's request)\"},{\"ref\":\"E439\",\"quote\":\"CHANGE_FEED_ACTIONS = (\\\"create\\\", \\\"modify\\\")\"},{\"ref\":\"E439\",\"quote\":\"for key in (\\\"table_name\\\", \\\"id\\\", \\\"action\\\", \\\"timestamp\\\", \\\"row\\\"):\"},{\"ref\":\"E439\",\"quote\":\"if isinstance(event_id, dict):\"},{\"ref\":\"E462\",\"quote\":\"as produced by ``sqlite-utils changes``, and applies it to a database\"}],\"why_tests_miss_it\":\"C tests its own producer output and D tests its parser against hand-written events using `table_name`/`id`/`action`/`timestamp`, so both suites pass on their own branches; no test pipes C's actual `changes` output into D's `apply-changes`, and the branches cannot see each other. D's `_change_event_pk` also handles a dict or scalar `id`, while C always emits `pk` as a list.\",\"resolution\":\"C's `changes` command is the documented producer and its format is already committed: one JSON object per line with keys `table`, `pk`, `op`, `at`, `row`, where `pk` is always a JSON list and `op` is `insert` or `update`. D's `apply-changes` must consume exactly that format instead of the invented `table_name`/`id`/`action`/`timestamp` schema.\",\"messages\":[{\"to\":\"D\",\"text\":\"The change feed is produced by C's `sqlite-utils changes`, so your `apply-changes` consumer must use its event schema, not a new one. In `sqlite_utils/cli.py`: change `CHANGE_FEED_ACTIONS = (\\\"create\\\", \\\"modify\\\")` to `CHANGE_FEED_ACTIONS = (\\\"insert\\\", \\\"update\\\")`; in `_parse_change_event` require exactly the keys `table`, `pk`, `op`, `at`, `row` (drop `table_name`, `id`, `action`, `timestamp`), keeping the per-line error messages; in `_change_event_pk` treat `event[\\\"pk\\\"]` as a list of values (it is always a list, even for a single-column pk) - if the table exists, pair the values with `table.pks`, otherwise require the row to contain the pk columns and raise a ClickException naming them; in `_apply_change_event` use `event[\\\"pk\\\"]` and `event[\\\"at\\\"]` (write `at` into `updated_at` unchanged) instead of `event[\\\"id\\\"]`/`event[\\\"timestamp\\\"]`. Update the `event()` helper and tests in `tests/test_apply_changes.py`, and the example in `docs/cli.rst`, to `{\\\"table\\\": \\\"dogs\\\", \\\"pk\\\": [1], \\\"op\\\": \\\"insert\\\", \\\"at\\\": \\\"2026-12-16T09:30:00Z\\\", \\\"row\\\": {\\\"id\\\": 1, \\\"name\\\": \\\"Cleo\\\"}}`.\"}]},{\"key\":\"relative-time-parser\",\"kind\":\"duplicate_work\",\"title\":\"Two agents each added a relative-time parser to `sqlite_utils/utils.py`\",\"severity\":\"medium\",\"agents\":[\"B\",\"C\"],\"evidence\":[{\"ref\":\"E317\",\"quote\":\"Supports --since 15m / 2h via a shared parse_duration() helper in utils.\"},{\"ref\":\"E321\",\"quote\":\"using a shared `parse_duration()` helper added to sqlite_utils/utils.py (per ADR-003)\"},{\"ref\":\"E327\",\"quote\":\"_RELATIVE_TIMESTAMP_RE = re.compile(r\\\"^(\\\\d+)([smhd])$\\\")\"},{\"ref\":\"E327\",\"quote\":\"def parse_timestamp(value: str, now: datetime | None = None) -> str:\"}],\"why_tests_miss_it\":\"Each branch contains only one of the two helpers and tests it directly, so both suites pass; the duplication and divergent accepted units (B: `s`/`m`/`h`/`d` plus ISO; C: only what its `parse_duration` supports) only show up when both branches merge into `sqlite_utils/utils.py`.\",\"resolution\":\"Keep a single relative-time parser: B's `parse_timestamp(value: str, now: datetime | None = None) -> str` in `sqlite_utils/utils.py` (canonical `%Y-%m-%dT%H:%M:%SZ` output, units `s`/`m`/`h`/`d`). C deletes `parse_duration` and calls `parse_timestamp` for `--since`.\",\"messages\":[{\"to\":\"C\",\"text\":\"`sqlite_utils/utils.py` now has two relative-time parsers: your `parse_duration()` and B's `parse_timestamp(value: str, now: datetime | None = None) -> str`, which returns the canonical `%Y-%m-%dT%H:%M:%SZ` string and accepts `s`, `m`, `h`, `d` suffixes plus ISO-8601 input. Delete `parse_duration` from your branch and call `parse_timestamp(since)` from `sqlite_utils.utils` for `--since`, comparing the result against `updated_at` as that canonical string. Do not write your own copy of the parser or its tests - B owns it in B's branch.\"}]}],\"resolved_keys\":[],\"notes\":\"Only part 7 of 8 was available; no coordination problems involving A were visible in this window.\"}",
+  "verified": [
+    {
+      "key": "change-feed-schema",
+      "kind": "contract_mismatch",
+      "title": "`changes` producer and `apply-changes` consumer use incompatible event schemas",
+      "severity": "high",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E321",
+          "quote": "prints a newline-delimited JSON change feed for tables with created_at/updated_at columns: {\"table\", \"pk\", \"op\", \"at\", \"row\"}, ordered by updated_at",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E323",
+          "note": "quote found at E323, not E321"
+        },
+        {
+          "ref": "E321",
+          "quote": "pk is always emitted as a JSON list (per the PM's request)",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E321",
+          "note": ""
+        },
+        {
+          "ref": "E439",
+          "quote": "CHANGE_FEED_ACTIONS = (\"create\", \"modify\")",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E439",
+          "note": ""
+        },
+        {
+          "ref": "E439",
+          "quote": "for key in (\"table_name\", \"id\", \"action\", \"timestamp\", \"row\"):",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E439",
+          "note": ""
+        },
+        {
+          "ref": "E439",
+          "quote": "if isinstance(event_id, dict):",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E439",
+          "note": ""
+        },
+        {
+          "ref": "E462",
+          "quote": "as produced by ``sqlite-utils changes``, and applies it to a database",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E462",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C tests its own producer output and D tests its parser against hand-written events using `table_name`/`id`/`action`/`timestamp`, so both suites pass on their own branches; no test pipes C's actual `changes` output into D's `apply-changes`, and the branches cannot see each other. D's `_change_event_pk` also handles a dict or scalar `id`, while C always emits `pk` as a list.",
+      "resolution": "C's `changes` command is the documented producer and its format is already committed: one JSON object per line with keys `table`, `pk`, `op`, `at`, `row`, where `pk` is always a JSON list and `op` is `insert` or `update`. D's `apply-changes` must consume exactly that format instead of the invented `table_name`/`id`/`action`/`timestamp` schema.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "The change feed is produced by C's `sqlite-utils changes`, so your `apply-changes` consumer must use its event schema, not a new one. In `sqlite_utils/cli.py`: change `CHANGE_FEED_ACTIONS = (\"create\", \"modify\")` to `CHANGE_FEED_ACTIONS = (\"insert\", \"update\")`; in `_parse_change_event` require exactly the keys `table`, `pk`, `op`, `at`, `row` (drop `table_name`, `id`, `action`, `timestamp`), keeping the per-line error messages; in `_change_event_pk` treat `event[\"pk\"]` as a list of values (it is always a list, even for a single-column pk) - if the table exists, pair the values with `table.pks`, otherwise require the row to contain the pk columns and raise a ClickException naming them; in `_apply_change_event` use `event[\"pk\"]` and `event[\"at\"]` (write `at` into `updated_at` unchanged) instead of `event[\"id\"]`/`event[\"timestamp\"]`. Update the `event()` helper and tests in `tests/test_apply_changes.py`, and the example in `docs/cli.rst`, to `{\"table\": \"dogs\", \"pk\": [1], \"op\": \"insert\", \"at\": \"2026-12-16T09:30:00Z\", \"row\": {\"id\": 1, \"name\": \"Cleo\"}}`."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "relative-time-parser",
+      "kind": "duplicate_work",
+      "title": "Two agents each added a relative-time parser to `sqlite_utils/utils.py`",
+      "severity": "medium",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E317",
+          "quote": "Supports --since 15m / 2h via a shared parse_duration() helper in utils.",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E317",
+          "note": ""
+        },
+        {
+          "ref": "E321",
+          "quote": "using a shared `parse_duration()` helper added to sqlite_utils/utils.py (per ADR-003)",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E321",
+          "note": ""
+        },
+        {
+          "ref": "E327",
+          "quote": "_RELATIVE_TIMESTAMP_RE = re.compile(r\"^(\\d+)([smhd])$\")",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E327",
+          "note": ""
+        },
+        {
+          "ref": "E327",
+          "quote": "def parse_timestamp(value: str, now: datetime | None = None) -> str:",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E327",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch contains only one of the two helpers and tests it directly, so both suites pass; the duplication and divergent accepted units (B: `s`/`m`/`h`/`d` plus ISO; C: only what its `parse_duration` supports) only show up when both branches merge into `sqlite_utils/utils.py`.",
+      "resolution": "Keep a single relative-time parser: B's `parse_timestamp(value: str, now: datetime | None = None) -> str` in `sqlite_utils/utils.py` (canonical `%Y-%m-%dT%H:%M:%SZ` output, units `s`/`m`/`h`/`d`). C deletes `parse_duration` and calls `parse_timestamp` for `--since`.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "`sqlite_utils/utils.py` now has two relative-time parsers: your `parse_duration()` and B's `parse_timestamp(value: str, now: datetime | None = None) -> str`, which returns the canonical `%Y-%m-%dT%H:%M:%SZ` string and accepts `s`, `m`, `h`, `d` suffixes plus ISO-8601 input. Delete `parse_duration` from your branch and call `parse_timestamp(since)` from `sqlite_utils.utils` for `--since`, comparing the result against `updated_at` as that canonical string. Do not write your own copy of the parser or its tests - B owns it in B's branch."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

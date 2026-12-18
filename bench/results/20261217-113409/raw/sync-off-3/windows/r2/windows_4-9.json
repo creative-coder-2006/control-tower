@@ -1,0 +1,6 @@
+{
+  "label": "windows:4/9",
+  "raw": "{\n  \"conflicts\": [],\n  \"notes\": \"This window contains only repository test files (tests/test_cli.py, tests/test_cli_bulk.py, tests/test_cli_convert.py, tests/test_cli_insert.py, tests/test_cli_memory.py, tests/test_cli_migrate.py, tests/test_cli_record.py and others). No agent activity log entries, tickets, messages or diffs appear in this part, so there is no cross-agent evidence to support a coordination problem here. Nothing reported rather than inventing one.\"\n  ,\n  \"resolved_keys\": []\n}",
+  "verified": [],
+  "rejected": []
+}

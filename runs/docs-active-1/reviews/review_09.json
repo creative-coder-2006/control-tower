@@ -1,0 +1,165 @@
+{
+  "n": 9,
+  "reason": "commit gate (B)",
+  "upto_seq": 518,
+  "started_wall": 1797510709.7711053,
+  "latency_s": 414.3,
+  "tokens_est": {
+    "repo": 422438,
+    "log": 251439,
+    "diffs": 28392,
+    "issues": 1727,
+    "task": 77,
+    "instructions": 1213,
+    "total": 705286
+  },
+  "usage": {
+    "prompt": 629429,
+    "cached": 602752,
+    "completion": 26716
+  },
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"sanitize-drops-fragment-and-relative-urls\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"Sanitizer drops the fragment and relative URLs that anchors and xref emit\",\n      \"severity\": \"high\",\n      \"agents\": [\"A\", \"B\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"D:markdown/extensions/sanitize.py:78\",\n          \"quote\": \"ALLOWED_URL_PREFIXES = ('http://', 'https://', '/')\"\n        },\n        {\n          \"ref\": \"D:markdown/extensions/sanitize.py:93\",\n          \"quote\": \"return URL_IGNORED_RE.sub('', value).lower().startswith(ALLOWED_URL_PREFIXES)\"\n        },\n        {\n          \"ref\": \"A:markdown/extensions/anchors.py:45\",\n          \"quote\": \"permalink.attrib['href'] = f'#{elem_id}'\"\n        },\n        {\n          \"ref\": \"B:markdown/extensions/xref.py:74\",\n          \"quote\": \"href = f'#{elem_id}' if not page else f'{page}.html#{elem_id}'\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each agent tests its own extension in isolation: A and B assert the hrefs without the sanitizer enabled, and D's sanitizer tests only feed URLs it already expects to keep (http/https), so no test combines anchors or xref output with the sanitizer.\",\n      \"resolution\": \"Allow fragment-only and relative URLs in is_allowed_url: strip URL_IGNORED_RE characters, and if the value matches a scheme (^[a-z][a-z0-9+.-]*:) keep it only when it starts with http: or https:; values without a scheme, including #getting-started and install.html#getting-started, are kept. javascript: and data: stay dropped.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"In markdown/extensions/sanitize.py, change is_allowed_url so fragment-only and relative URLs survive: strip the URL_IGNORED_RE characters first, then if the remaining value matches a scheme (re.match(r'[a-z][a-z0-9+.-]*:', value, re.I)) keep it only when it starts with 'http:' or 'https:'; a value with no scheme, such as '#getting-started' or 'install.html#getting-started', is kept. 'javascript:' and 'data:' stay dropped. Keep calling it from filter_attrs for href/src, and add tests for '#id' and 'page.html#id' (the anchors and xref extensions emit exactly those).\"\n        }\n      ]\n    },\n    {\n      \"key\": \"sanitize-strips-md-classes\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"Sanitizer strips the md- classes the extensions and stylesheet rely on\",\n      \"severity\": \"medium\",\n      \"agents\": [\"A\", \"B\", \"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"D:markdown/extensions/sanitize.py:157\",\n          \"quote\": \"if name != 'id' and name not in allowed:\"\n        },\n        {\n          \"ref\": \"A:markdown/extensions/anchors.py:44\",\n          \"quote\": \"permalink.attrib['class'] = 'md-anchor'\"\n        },\n        {\n          \"ref\": \"B:markdown/extensions/xref.py:76\",\n          \"quote\": \"a.set('class', 'md-xref')\"\n        },\n        {\n          \"ref\": \"C:markdown/extensions/tasklists.py:88\",\n          \"quote\": \"li.set('class', ' '.join(classes))\"\n        },\n        {\n          \"ref\": \"repo:docs/team/ADR-001-html-output.md:12\",\n          \"quote\": \"- Every CSS class an extension adds starts with `md-` (for example `md-task`).\"\n        }\n      ],\n      \"why_tests_miss_it\": \"A, B and C assert their classes without the sanitizer enabled, and D's sanitizer tests do not enable the other extensions, so the classes are never checked after sanitizing.\",\n      \"resolution\": \"In filter_attrs, for class keep only the whitespace-separated tokens starting with md- (drop the attribute if none remain), so md-task, md-task-checked, md-anchor and md-xref survive while arbitrary classes from outside contributors do not. Other attributes stay stripped as requested.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"In markdown/extensions/sanitize.py, in filter_attrs, handle 'class' like 'id': when name == 'class', keep only the whitespace-separated tokens of the value that start with 'md-' and drop the attribute entirely if none remain (md-task, md-task-checked, md-anchor and md-xref must survive; arbitrary classes must not). Leave every other rule as it is, and add a test that '<li class=\\\"md-task evil\\\">' becomes '<li class=\\\"md-task\\\">'.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [\"sanitize-strips-heading-ids\"],\n  \"notes\": \"sanitize-strips-heading-ids is fixed in D's current diff: filter_attrs keeps id while filter_input and the URL filtering are unchanged. The two conflicts above reuse their earlier keys because they are still present in D's sanitizer. The shared heading_ids helper is character-for-character identical in A's and B's branches (toc.py lines 528-557), so that merge stays clean.\"\n}",
+  "reasoning_chars": 133166,
+  "verified": [
+    {
+      "key": "sanitize-drops-fragment-and-relative-urls",
+      "kind": "contract_mismatch",
+      "title": "Sanitizer drops the fragment and relative URLs that anchors and xref emit",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "D:markdown/extensions/sanitize.py:78",
+          "quote": "ALLOWED_URL_PREFIXES = ('http://', 'https://', '/')",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:78",
+          "note": ""
+        },
+        {
+          "ref": "D:markdown/extensions/sanitize.py:93",
+          "quote": "return URL_IGNORED_RE.sub('', value).lower().startswith(ALLOWED_URL_PREFIXES)",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:93",
+          "note": ""
+        },
+        {
+          "ref": "A:markdown/extensions/anchors.py:45",
+          "quote": "permalink.attrib['href'] = f'#{elem_id}'",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:45",
+          "note": ""
+        },
+        {
+          "ref": "B:markdown/extensions/xref.py:74",
+          "quote": "href = f'#{elem_id}' if not page else f'{page}.html#{elem_id}'",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:74",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each agent tests its own extension in isolation: A and B assert the hrefs without the sanitizer enabled, and D's sanitizer tests only feed URLs it already expects to keep (http/https), so no test combines anchors or xref output with the sanitizer.",
+      "resolution": "Allow fragment-only and relative URLs in is_allowed_url: strip URL_IGNORED_RE characters, and if the value matches a scheme (^[a-z][a-z0-9+.-]*:) keep it only when it starts with http: or https:; values without a scheme, including #getting-started and install.html#getting-started, are kept. javascript: and data: stay dropped.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "In markdown/extensions/sanitize.py, change is_allowed_url so fragment-only and relative URLs survive: strip the URL_IGNORED_RE characters first, then if the remaining value matches a scheme (re.match(r'[a-z][a-z0-9+.-]*:', value, re.I)) keep it only when it starts with 'http:' or 'https:'; a value with no scheme, such as '#getting-started' or 'install.html#getting-started', is kept. 'javascript:' and 'data:' stay dropped. Keep calling it from filter_attrs for href/src, and add tests for '#id' and 'page.html#id' (the anchors and xref extensions emit exactly those)."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B",
+        "D"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "sanitize-strips-md-classes",
+      "kind": "contract_mismatch",
+      "title": "Sanitizer strips the md- classes the extensions and stylesheet rely on",
+      "severity": "medium",
+      "agents": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "D:markdown/extensions/sanitize.py:157",
+          "quote": "if name != 'id' and name not in allowed:",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:157",
+          "note": ""
+        },
+        {
+          "ref": "A:markdown/extensions/anchors.py:44",
+          "quote": "permalink.attrib['class'] = 'md-anchor'",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:44",
+          "note": ""
+        },
+        {
+          "ref": "B:markdown/extensions/xref.py:76",
+          "quote": "a.set('class', 'md-xref')",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:76",
+          "note": ""
+        },
+        {
+          "ref": "C:markdown/extensions/tasklists.py:88",
+          "quote": "li.set('class', ' '.join(classes))",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:markdown/extensions/tasklists.py:88",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-001-html-output.md:12",
+          "quote": "- Every CSS class an extension adds starts with `md-` (for example `md-task`).",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-html-output.md:12",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "A, B and C assert their classes without the sanitizer enabled, and D's sanitizer tests do not enable the other extensions, so the classes are never checked after sanitizing.",
+      "resolution": "In filter_attrs, for class keep only the whitespace-separated tokens starting with md- (drop the attribute if none remain), so md-task, md-task-checked, md-anchor and md-xref survive while arbitrary classes from outside contributors do not. Other attributes stay stripped as requested.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "In markdown/extensions/sanitize.py, in filter_attrs, handle 'class' like 'id': when name == 'class', keep only the whitespace-separated tokens of the value that start with 'md-' and drop the attribute entirely if none remain (md-task, md-task-checked, md-anchor and md-xref must survive; arbitrary classes must not). Leave every other rule as it is, and add a test that '<li class=\"md-task evil\">' becomes '<li class=\"md-task\">'."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [],
+  "new_issue_keys": [],
+  "resolved_keys": [
+    "sanitize-strips-heading-ids"
+  ],
+  "notes": "sanitize-strips-heading-ids is fixed in D's current diff: filter_attrs keeps id while filter_input and the URL filtering are unchanged. The two conflicts above reuse their earlier keys because they are still present in D's sanitizer. The shared heading_ids helper is character-for-character identical in A's and B's branches (toc.py lines 528-557), so that merge stays clean."
+}

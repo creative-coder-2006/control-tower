@@ -1,0 +1,99 @@
+{
+  "label": "per_agent:B",
+  "raw": "{\"conflicts\":[{\"agents\":[\"B\"],\"evidence\":[{\"quote\":\"unique(self.slugify(html.unescape(name), self.sep), used_ids, id_counters)\",\"ref\":\"repo:markdown/extensions/toc.py:409\"},{\"quote\":\"elem_id = unique(slugify(name, '-'), used_ids)\",\"ref\":\"B:markdown/extensions/xref.py:92\"},{\"quote\":\"href = f'{page_url(page)}#{slugify(normalize_label(label), \\\"-\\\")}'\",\"ref\":\"B:markdown/extensions/xref.py:115\"}],\"key\":\"heading-id-generation\",\"kind\":\"divergent_semantics\",\"messages\":[{\"text\":\"Your heading-id fallback does not match the repository's established id rule (ADR-002), which is implemented by `toc`. In `collect_targets`, import `html` and use `unique(slugify(html.unescape(name), '-'), used_ids, counters)` with one `counters: dict[str, int] = {}` created before the heading loop; do not add the returned id to `used_ids` again because `unique` already does that. In `make_link`, generate both the cross-page href and the unknown-heading fallback with `slugify(html.unescape(label), '-')`, and keep `normalize_label(label)` only as the key for `self.targets`. Add tests for `# A &amp; B` with and without `toc`, and for `[[install#A &amp; B]]`.\",\"to\":\"B\"}],\"resolution\":\"Use `toc`'s exact id formula everywhere an id is generated: `slugify(html.unescape(text), '-')`, made unique with `unique(..., used_ids, counters)`. Keep `normalize_label` only for matching a written label against known headings.\",\"severity\":\"medium\",\"title\":\"xref generates heading ids differently from toc for HTML entities and normalized labels\",\"why_tests_miss_it\":\"B's `test_ampersand_matches_toc` uses a literal `&` and enables `toc`, so the heading already has toc's id and xref only looks it up; no test generates an id from a heading containing an entity, and no test checks a cross-page label containing an entity or underscore.\"},{\"agents\":[\"B\"],\"evidence\":[{\"quote\":\"Links from the old wiki have to keep working: write the fragment with underscores and the heading's own capitalization, so [[#Getting_Started]] links to #Getting_Started.\",\"ref\":\"E100\"},{\"quote\":\"href=\\\"#getting-started\\\">Getting_Started\",\"ref\":\"B:tests/test_syntax/extensions/test_xref.py:62\"}],\"key\":\"legacy-wiki-fragment\",\"kind\":\"rule_violation\",\"messages\":[{\"text\":\"Keep the href as the heading's actual id, `#getting-started`; do not emit `#Getting_Started`. ADR-002 wins over the PM's literal fragment request because a link to a heading must use the id that heading has on the rendered page. Add a short comment in `xref.py` documenting that underscore/space/hyphen differences are only for label matching, and keep the existing old-wiki test. No other code change.\",\"to\":\"B\"}],\"resolution\":\"ADR-002 takes precedence: same-page links use the heading's real id. `[[#Getting_Started]]` is matched case-, underscore-, and hyphen-insensitively to the `Getting Started` heading and links to `#getting-started`. The PM requirement to preserve `#Getting_Started` verbatim is not implemented; that decision is left with the tech lead and PM.\",\"severity\":\"medium\",\"title\":\"Legacy wiki fragment requested by the PM is normalized to the ADR-002 id\",\"why_tests_miss_it\":\"The test asserts the normalized `#getting-started` href as expected, so it passes even though the requested `#Getting_Started` fragment is never produced; no test exercises an existing old-wiki URL with that fragment.\"}],\"notes\":\"Only Agent B's activity log and diff were provided; no cross-agent conflict could be evidenced from the other branches. Agent B's full test run passed (1075 passed, 113 skipped).\",\"resolved_keys\":[]}",
+  "verified": [],
+  "rejected": [
+    {
+      "agents": [
+        "B"
+      ],
+      "evidence": [
+        {
+          "quote": "unique(self.slugify(html.unescape(name), self.sep), used_ids, id_counters)",
+          "ref": "repo:markdown/extensions/toc.py:409",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:markdown/extensions/toc.py:409",
+          "note": ""
+        },
+        {
+          "quote": "elem_id = unique(slugify(name, '-'), used_ids)",
+          "ref": "B:markdown/extensions/xref.py:92",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:92",
+          "note": ""
+        },
+        {
+          "quote": "href = f'{page_url(page)}#{slugify(normalize_label(label), \"-\")}'",
+          "ref": "B:markdown/extensions/xref.py:115",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:115",
+          "note": ""
+        }
+      ],
+      "key": "heading-id-generation",
+      "kind": "divergent_semantics",
+      "messages": [
+        {
+          "text": "Your heading-id fallback does not match the repository's established id rule (ADR-002), which is implemented by `toc`. In `collect_targets`, import `html` and use `unique(slugify(html.unescape(name), '-'), used_ids, counters)` with one `counters: dict[str, int] = {}` created before the heading loop; do not add the returned id to `used_ids` again because `unique` already does that. In `make_link`, generate both the cross-page href and the unknown-heading fallback with `slugify(html.unescape(label), '-')`, and keep `normalize_label(label)` only as the key for `self.targets`. Add tests for `# A &amp; B` with and without `toc`, and for `[[install#A &amp; B]]`.",
+          "to": "B"
+        }
+      ],
+      "resolution": "Use `toc`'s exact id formula everywhere an id is generated: `slugify(html.unescape(text), '-')`, made unique with `unique(..., used_ids, counters)`. Keep `normalize_label` only for matching a written label against known headings.",
+      "severity": "medium",
+      "title": "xref generates heading ids differently from toc for HTML entities and normalized labels",
+      "why_tests_miss_it": "B's `test_ampersand_matches_toc` uses a literal `&` and enables `toc`, so the heading already has toc's id and xref only looks it up; no test generates an id from a heading containing an entity, and no test checks a cross-page label containing an entity or underscore.",
+      "evidence_agents": [
+        "B"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": false,
+      "reject_reason": "verified evidence comes from only one agent"
+    },
+    {
+      "agents": [
+        "B"
+      ],
+      "evidence": [
+        {
+          "quote": "Links from the old wiki have to keep working: write the fragment with underscores and the heading's own capitalization, so [[#Getting_Started]] links to #Getting_Started.",
+          "ref": "E100",
+          "verified": false,
+          "source_agent": null,
+          "located_ref": null,
+          "note": "quote not found in the activity log"
+        },
+        {
+          "quote": "href=\"#getting-started\">Getting_Started",
+          "ref": "B:tests/test_syntax/extensions/test_xref.py:62",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tests/test_syntax/extensions/test_xref.py:62",
+          "note": ""
+        }
+      ],
+      "key": "legacy-wiki-fragment",
+      "kind": "rule_violation",
+      "messages": [
+        {
+          "text": "Keep the href as the heading's actual id, `#getting-started`; do not emit `#Getting_Started`. ADR-002 wins over the PM's literal fragment request because a link to a heading must use the id that heading has on the rendered page. Add a short comment in `xref.py` documenting that underscore/space/hyphen differences are only for label matching, and keep the existing old-wiki test. No other code change.",
+          "to": "B"
+        }
+      ],
+      "resolution": "ADR-002 takes precedence: same-page links use the heading's real id. `[[#Getting_Started]]` is matched case-, underscore-, and hyphen-insensitively to the `Getting Started` heading and links to `#getting-started`. The PM requirement to preserve `#Getting_Started` verbatim is not implemented; that decision is left with the tech lead and PM.",
+      "severity": "medium",
+      "title": "Legacy wiki fragment requested by the PM is normalized to the ADR-002 id",
+      "why_tests_miss_it": "The test asserts the normalized `#getting-started` href as expected, so it passes even though the requested `#Getting_Started` fragment is never produced; no test exercises an existing old-wiki URL with that fragment.",
+      "evidence_agents": [
+        "B"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 1,
+      "verified": false,
+      "reject_reason": "only 1 of 2 quotes verified"
+    }
+  ]
+}

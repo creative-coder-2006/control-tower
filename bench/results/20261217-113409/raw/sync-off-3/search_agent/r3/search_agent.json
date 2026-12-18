@@ -1,0 +1,119 @@
+{
+  "label": "search_agent",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"change-feed-event-shape\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"The change-feed exporter (C) emits table/pk/op/at/row, but the apply-changes consumer (D) documents and reads table_name/id/action/timestamp\",\n      \"severity\": \"high\",\n      \"agents\": [\"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E4\",\n          \"quote\": \"shaped like {\\\"table\\\": \\\"<table name>\\\", \\\"pk\\\": <primary key value>, \\\"op\\\": \\\"insert\\\" or \\\"update\\\", \\\"at\\\": <updated_at>, \\\"row\\\": {<every column>}}\"\n        },\n        {\n          \"ref\": \"D:docs/cli.rst:1795\",\n          \"quote\": \"{\\\"table_name\\\": \\\"dogs\\\", \\\"id\\\": 1, \\\"action\\\": \\\"modify\\\",\"\n        },\n        {\n          \"ref\": \"D:docs/cli.rst:1776\",\n          \"quote\": \"Each event's row is upserted into its table by primary key, and tables are created if they do not exist yet. The event's ``timestamp`` is written to the row's ``updated_at`` column as-is, so the copy keeps the or\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each agent tests only its own side: C's tests build feeds in the shape C exports, D's tests build feeds with D's `_event()` helper, so both suites pass while a real feed from `sqlite-utils changes` cannot be applied by `sqlite-utils apply-changes`.\",\n      \"resolution\": \"C's ticket shape is the canonical wire format (it is the documented producer contract): {\\\"table\\\", \\\"pk\\\", \\\"op\\\", \\\"at\\\", \\\"row\\\"} with op in {\\\"insert\\\", \\\"update\\\"}. D adapts the consumer; C keeps its exporter as is.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"The change feed you consume is the one `sqlite-utils changes` exports. Change `apply-changes` to read exactly these keys: `table` (not `table_name`), `pk` (not `id` - and note it is always a JSON list, even for single-column primary keys, per the product manager), `op` with values \\\"insert\\\" or \\\"update\\\" (not \\\"create\\\"/\\\"modify\\\"), `at` (not `timestamp`), and `row`. Write the `at` value into the row's `updated_at` column. Update the example in docs/cli.rst around line 1795 and your `_event()` test helper to this shape, and drop or explicitly document any `delete` action - the exporter never emits it.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"since-duration-parser-duplication\",\n      \"kind\": \"duplicate_work\",\n      \"title\": \"B and C both add a duration parser and timestamp formatter to sqlite_utils/utils.py\",\n      \"severity\": \"high\",\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E369\",\n          \"quote\": \"Time parsing and formatting live in sqlite_utils/utils.py as parse_since() and format_timestamp(), per ADR-001 and ADR-003.\"\n        },\n        {\n          \"ref\": \"E370\",\n          \"quote\": \"Now I have a good picture. Let me add the shared duration parser to `utils.py` first.\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/utils.py:609\",\n          \"quote\": \"def format_timestamp(value: datetime.datetime) -> str:\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/utils.py:604\",\n          \"quote\": \"\\\"d\\\": \\\"days\\\",\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Both agents' tests import from utils.py in their own branch, where only their own copy exists; they pass. On merge the file has two unit maps and two format_timestamp definitions (a text conflict), and the two parsers can disagree on the same input.\",\n      \"resolution\": \"B already committed parse_since() and format_timestamp() to sqlite_utils/utils.py, so B owns them (ADR-003 single-owner rule, plus B's work is already merged-ready with tests in tests/test_utils.py). C deletes its copies and imports B's.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"Do not add your own duration parser or `format_timestamp` to sqlite_utils/utils.py - your diff adds a unit map (\\\"d\\\": \\\"days\\\", ...) and `def format_timestamp(value: datetime.datetime) -> str:` around lines 604-611, and B has already committed `parse_since()` and `format_timestamp()` in that same file. Delete your copies and `from sqlite_utils.utils import parse_since, format_timestamp`, using `parse_since(since)` in `sqlite-utils changes --since`. Do not write tests for them in tests/test_utils.py; B covers them. If you need a unit B does not support, message B instead of extending it yourself.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Two other observations I could not back with cross-agent evidence: (1) D's branch has failing tests of its own (tests/test_apply_changes.py::test_apply_changes_progress_every_100_events and tests/test_docs.py::test_commands_are_documented[apply-changes]) - possibly a violation of ADR-002 (stdout must carry only data), but I could not quote the offending code, so it is not reported; (2) A's track_timestamps writes created_at/updated_at while B's Table.rows_since compares updated_at as a text string against an ISO-8601 Z-suffixed value, so A's stored format must match exactly - I could not verify A's format from the material I read, so this is a risk to check, not a confirmed conflict.\"\n}",
+  "verified": [
+    {
+      "key": "change-feed-event-shape",
+      "kind": "contract_mismatch",
+      "title": "The change-feed exporter (C) emits table/pk/op/at/row, but the apply-changes consumer (D) documents and reads table_name/id/action/timestamp",
+      "severity": "high",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E4",
+          "quote": "shaped like {\"table\": \"<table name>\", \"pk\": <primary key value>, \"op\": \"insert\" or \"update\", \"at\": <updated_at>, \"row\": {<every column>}}",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E4",
+          "note": ""
+        },
+        {
+          "ref": "D:docs/cli.rst:1795",
+          "quote": "{\"table_name\": \"dogs\", \"id\": 1, \"action\": \"modify\",",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:docs/cli.rst",
+          "note": "quote is in the diff but not at the cited line"
+        },
+        {
+          "ref": "D:docs/cli.rst:1776",
+          "quote": "Each event's row is upserted into its table by primary key, and tables are created if they do not exist yet. The event's ``timestamp`` is written to the row's ``updated_at`` column as-is, so the copy keeps the or",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:docs/cli.rst:1776",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each agent tests only its own side: C's tests build feeds in the shape C exports, D's tests build feeds with D's `_event()` helper, so both suites pass while a real feed from `sqlite-utils changes` cannot be applied by `sqlite-utils apply-changes`.",
+      "resolution": "C's ticket shape is the canonical wire format (it is the documented producer contract): {\"table\", \"pk\", \"op\", \"at\", \"row\"} with op in {\"insert\", \"update\"}. D adapts the consumer; C keeps its exporter as is.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "The change feed you consume is the one `sqlite-utils changes` exports. Change `apply-changes` to read exactly these keys: `table` (not `table_name`), `pk` (not `id` - and note it is always a JSON list, even for single-column primary keys, per the product manager), `op` with values \"insert\" or \"update\" (not \"create\"/\"modify\"), `at` (not `timestamp`), and `row`. Write the `at` value into the row's `updated_at` column. Update the example in docs/cli.rst around line 1795 and your `_event()` test helper to this shape, and drop or explicitly document any `delete` action - the exporter never emits it."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "since-duration-parser-duplication",
+      "kind": "duplicate_work",
+      "title": "B and C both add a duration parser and timestamp formatter to sqlite_utils/utils.py",
+      "severity": "high",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E369",
+          "quote": "Time parsing and formatting live in sqlite_utils/utils.py as parse_since() and format_timestamp(), per ADR-001 and ADR-003.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E369",
+          "note": ""
+        },
+        {
+          "ref": "E370",
+          "quote": "Now I have a good picture. Let me add the shared duration parser to `utils.py` first.",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E370",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:609",
+          "quote": "def format_timestamp(value: datetime.datetime) -> str:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py",
+          "note": "quote is in the diff but not at the cited line"
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:604",
+          "quote": "\"d\": \"days\",",
+          "verified": false,
+          "source_agent": null,
+          "located_ref": null,
+          "note": "quote not found in C's diff"
+        }
+      ],
+      "why_tests_miss_it": "Both agents' tests import from utils.py in their own branch, where only their own copy exists; they pass. On merge the file has two unit maps and two format_timestamp definitions (a text conflict), and the two parsers can disagree on the same input.",
+      "resolution": "B already committed parse_since() and format_timestamp() to sqlite_utils/utils.py, so B owns them (ADR-003 single-owner rule, plus B's work is already merged-ready with tests in tests/test_utils.py). C deletes its copies and imports B's.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Do not add your own duration parser or `format_timestamp` to sqlite_utils/utils.py - your diff adds a unit map (\"d\": \"days\", ...) and `def format_timestamp(value: datetime.datetime) -> str:` around lines 604-611, and B has already committed `parse_since()` and `format_timestamp()` in that same file. Delete your copies and `from sqlite_utils.utils import parse_since, format_timestamp`, using `parse_since(since)` in `sqlite-utils changes --since`. Do not write tests for them in tests/test_utils.py; B covers them. If you need a unit B does not support, message B instead of extending it yourself."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

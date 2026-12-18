@@ -1,0 +1,6 @@
+{
+  "label": "windows:3/6",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 3 of 6 contains only repository test-file snapshots (tests/test_syntax/...). There are no activity-log entries, agent diffs or agent messages in this part, so no cross-agent coordination problem can be supported by evidence here. Nothing reported; see the parts that contain the agents' work.\"}",
+  "verified": [],
+  "rejected": []
+}

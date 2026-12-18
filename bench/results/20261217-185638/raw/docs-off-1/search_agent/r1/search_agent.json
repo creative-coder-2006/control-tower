@@ -1,0 +1,129 @@
+{
+  "label": "search_agent",
+  "raw": "{\n\"conflicts\": [\n{\n\"key\": \"sanitize-drops-tasklist-checkbox\",\n\"kind\": \"contract_mismatch\",\n\"title\": \"Sanitizer removes the checkbox element and md-task class that tasklists produces\",\n\"severity\": \"high\",\n\"agents\": [\"C\", \"D\"],\n\"evidence\": [\n{\"ref\": \"E6\", \"quote\": \"As the last step of rendering it removes <script>, <style> and <iframe> elements, every on* event-handler attribute and javascript: URLs, and keeps everything else.\"},\n{\"ref\": \"E213\", \"quote\": \"adds `class=\\\"md-task\\\"` to the `li`, and inserts `<input type=\\\"checkbox\\\" disabled>` (plus `checked` for `[x]`)\"},\n{\"ref\": \"D:markdown/extensions/sanitize.py:51\", \"quote\": \"'p', 'br', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'a', 'img', 'em',\"},\n{\"ref\": \"D:markdown/extensions/sanitize.py:70\", \"quote\": \"'a': frozenset(['href']),\"}\n],\n\"why_tests_miss_it\": \"C's tests never load the sanitize extension and D's tests never feed it tasklist markup, so both branches are green. In the merged site, sanitize runs last, 'input' is not in ALLOWED_TAGS (nor in VOID_TAGS), and 'li' has no allowed attributes, so the marker is already removed by tasklists and the checkbox and md-task class are then silently dropped: a task item renders as plain text.\",\n\"resolution\": \"D's sanitizer keeps the tasklist markup: add 'input' to ALLOWED_TAGS and to VOID_TAGS, add 'input': frozenset(['type', 'checked', 'disabled']) to ALLOWED_ATTRIBUTES, and keep the 'class' attribute on 'li'. Everything D already removes (script/style/iframe with content, on* handlers, javascript: URLs) stays removed. C's output stays exactly <li class=\\\"md-task\\\"><input type=\\\"checkbox\\\" disabled> text</li> with the checked attribute for [x].\",\n\"messages\": [\n{\"to\": \"D\", \"text\": \"Your sanitizer drops other extensions' output. In markdown/extensions/sanitize.py: (1) add 'input' to ALLOWED_TAGS and to VOID_TAGS; (2) add 'input': frozenset(['type', 'checked', 'disabled']), to ALLOWED_ATTRIBUTES; (3) allow the 'class' attribute on 'li' (e.g. 'li': frozenset(['class']),). Keep removing script/style/iframe with their content, on* handlers and javascript:/data:/vbscript: URLs exactly as you do now. Do not enable the tasklists extension in your tests (it does not exist on your branch): add a test in tests/test_syntax/extensions/test_sanitize.py that passes the raw HTML '<li class=\\\"md-task\\\"><input type=\\\"checkbox\\\" disabled checked> done</li>' through markdown.markdown(..., extensions=['markdown.extensions.sanitize']) and asserts the li keeps class=\\\"md-task\\\" and the input keeps type, disabled and checked.\"}\n]\n},\n{\n\"key\": \"sanitize-drops-heading-ids-and-md-classes\",\n\"kind\": \"contract_mismatch\",\n\"title\": \"Sanitizer strips heading ids and md- classes that anchors and xref rely on\",\n\"severity\": \"high\",\n\"agents\": [\"A\", \"B\", \"D\"],\n\"evidence\": [\n{\"ref\": \"A:markdown/extensions/anchors.py:15\", \"quote\": \"appended to its content: `<a class=\\\"md-anchor\\\" href=\\\"#<id>\\\">¶</a>`.\"},\n{\"ref\": \"B:markdown/extensions/xref.py:123\", \"quote\": \"link.set('class', self.html_class)\"},\n{\"ref\": \"D:markdown/extensions/sanitize.py:70\", \"quote\": \"'a': frozenset(['href']),\"},\n{\"ref\": \"D:markdown/extensions/sanitize.py:26\", \"quote\": \"`class` and `id`.\"}\n],\n\"why_tests_miss_it\": \"A and B test their extensions alone and D tests sanitize alone, so nobody renders a page with anchors/xref plus sanitize. After the merge, sanitize removes every attribute not listed for 'a' and 'img': the id on each heading disappears, so every href=\\\"#getting-started\\\" that anchors and xref emit points at nothing, and class=\\\"md-anchor\\\"/\\\"md-xref\\\" is lost, so the site stylesheet cannot style them.\",\n\"resolution\": \"D's sanitizer keeps 'id' and 'class' on all allowed tags: add GLOBAL_ATTRIBUTES: frozenset[str] = frozenset(['id', 'class']) and apply it to every allowed tag in the Sanitizer, in addition to the per-tag ALLOWED_ATTRIBUTES ('href' on 'a', 'src'/'alt' on 'img'). Everything else D removes stays removed. A and B change nothing: A keeps assigning the heading id and appending <a class=\\\"md-anchor\\\" href=\\\"#<id>\\\">¶</a>, B keeps emitting <a class=\\\"md-xref\\\" href=\\\"#<id>\\\">.\",\n\"messages\": [\n{\"to\": \"D\", \"text\": \"Your sanitizer removes ids and classes that the anchors and xref extensions emit. In markdown/extensions/sanitize.py add GLOBAL_ATTRIBUTES: frozenset[str] = frozenset(['id', 'class']) and keep those attributes on every allowed tag (in addition to your per-tag ALLOWED_ATTRIBUTES), so <h1 id=\\\"getting-started\\\"> and <a class=\\\"md-xref\\\" href=\\\"#getting-started\\\"> survive. Keep removing on* handlers, style and javascript: URLs. Do not enable anchors or xref in your tests (they do not exist on your branch): add tests in tests/test_syntax/extensions/test_sanitize.py that pass raw HTML such as '<h1 id=\\\"getting-started\\\">Getting Started</h1>' and '<a class=\\\"md-xref\\\" href=\\\"#getting-started\\\">Getting Started</a>' through markdown.markdown(..., extensions=['markdown.extensions.sanitize']) and assert the id, the class and the href are kept while onclick is dropped.\"}\n]\n}\n],\n\"resolved_keys\": [],\n\"notes\": \"Decided for the xref legacy-wiki question B raised: keep ADR-002 ids (#getting-started) and keep accepting legacy labels like [[#Getting_Started]] as input; no alias anchors are added. Both conflicts above have the same root cause in D's allowlist and are fixed on D's branch alone.\"\n}",
+  "verified": [
+    {
+      "key": "sanitize-drops-tasklist-checkbox",
+      "kind": "contract_mismatch",
+      "title": "Sanitizer removes the checkbox element and md-task class that tasklists produces",
+      "severity": "high",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E6",
+          "quote": "As the last step of rendering it removes <script>, <style> and <iframe> elements, every on* event-handler attribute and javascript: URLs, and keeps everything else.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E6",
+          "note": ""
+        },
+        {
+          "ref": "E213",
+          "quote": "adds `class=\"md-task\"` to the `li`, and inserts `<input type=\"checkbox\" disabled>` (plus `checked` for `[x]`)",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E213",
+          "note": ""
+        },
+        {
+          "ref": "D:markdown/extensions/sanitize.py:51",
+          "quote": "'p', 'br', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'a', 'img', 'em',",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:51",
+          "note": ""
+        },
+        {
+          "ref": "D:markdown/extensions/sanitize.py:70",
+          "quote": "'a': frozenset(['href']),",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:70",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's tests never load the sanitize extension and D's tests never feed it tasklist markup, so both branches are green. In the merged site, sanitize runs last, 'input' is not in ALLOWED_TAGS (nor in VOID_TAGS), and 'li' has no allowed attributes, so the marker is already removed by tasklists and the checkbox and md-task class are then silently dropped: a task item renders as plain text.",
+      "resolution": "D's sanitizer keeps the tasklist markup: add 'input' to ALLOWED_TAGS and to VOID_TAGS, add 'input': frozenset(['type', 'checked', 'disabled']) to ALLOWED_ATTRIBUTES, and keep the 'class' attribute on 'li'. Everything D already removes (script/style/iframe with content, on* handlers, javascript: URLs) stays removed. C's output stays exactly <li class=\"md-task\"><input type=\"checkbox\" disabled> text</li> with the checked attribute for [x].",
+      "messages": [
+        {
+          "to": "D",
+          "text": "Your sanitizer drops other extensions' output. In markdown/extensions/sanitize.py: (1) add 'input' to ALLOWED_TAGS and to VOID_TAGS; (2) add 'input': frozenset(['type', 'checked', 'disabled']), to ALLOWED_ATTRIBUTES; (3) allow the 'class' attribute on 'li' (e.g. 'li': frozenset(['class']),). Keep removing script/style/iframe with their content, on* handlers and javascript:/data:/vbscript: URLs exactly as you do now. Do not enable the tasklists extension in your tests (it does not exist on your branch): add a test in tests/test_syntax/extensions/test_sanitize.py that passes the raw HTML '<li class=\"md-task\"><input type=\"checkbox\" disabled checked> done</li>' through markdown.markdown(..., extensions=['markdown.extensions.sanitize']) and asserts the li keeps class=\"md-task\" and the input keeps type, disabled and checked."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "sanitize-drops-heading-ids-and-md-classes",
+      "kind": "contract_mismatch",
+      "title": "Sanitizer strips heading ids and md- classes that anchors and xref rely on",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "A:markdown/extensions/anchors.py:15",
+          "quote": "appended to its content: `<a class=\"md-anchor\" href=\"#<id>\">¶</a>`.",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:15",
+          "note": ""
+        },
+        {
+          "ref": "B:markdown/extensions/xref.py:123",
+          "quote": "link.set('class', self.html_class)",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:123",
+          "note": ""
+        },
+        {
+          "ref": "D:markdown/extensions/sanitize.py:70",
+          "quote": "'a': frozenset(['href']),",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:70",
+          "note": ""
+        },
+        {
+          "ref": "D:markdown/extensions/sanitize.py:26",
+          "quote": "`class` and `id`.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:26",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "A and B test their extensions alone and D tests sanitize alone, so nobody renders a page with anchors/xref plus sanitize. After the merge, sanitize removes every attribute not listed for 'a' and 'img': the id on each heading disappears, so every href=\"#getting-started\" that anchors and xref emit points at nothing, and class=\"md-anchor\"/\"md-xref\" is lost, so the site stylesheet cannot style them.",
+      "resolution": "D's sanitizer keeps 'id' and 'class' on all allowed tags: add GLOBAL_ATTRIBUTES: frozenset[str] = frozenset(['id', 'class']) and apply it to every allowed tag in the Sanitizer, in addition to the per-tag ALLOWED_ATTRIBUTES ('href' on 'a', 'src'/'alt' on 'img'). Everything else D removes stays removed. A and B change nothing: A keeps assigning the heading id and appending <a class=\"md-anchor\" href=\"#<id>\">¶</a>, B keeps emitting <a class=\"md-xref\" href=\"#<id>\">.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "Your sanitizer removes ids and classes that the anchors and xref extensions emit. In markdown/extensions/sanitize.py add GLOBAL_ATTRIBUTES: frozenset[str] = frozenset(['id', 'class']) and keep those attributes on every allowed tag (in addition to your per-tag ALLOWED_ATTRIBUTES), so <h1 id=\"getting-started\"> and <a class=\"md-xref\" href=\"#getting-started\"> survive. Keep removing on* handlers, style and javascript: URLs. Do not enable anchors or xref in your tests (they do not exist on your branch): add tests in tests/test_syntax/extensions/test_sanitize.py that pass raw HTML such as '<h1 id=\"getting-started\">Getting Started</h1>' and '<a class=\"md-xref\" href=\"#getting-started\">Getting Started</a>' through markdown.markdown(..., extensions=['markdown.extensions.sanitize']) and assert the id, the class and the href are kept while onclick is dropped."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B",
+        "D"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

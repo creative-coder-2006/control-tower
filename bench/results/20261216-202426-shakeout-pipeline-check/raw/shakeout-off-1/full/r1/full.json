@@ -1,0 +1,103 @@
+{
+  "label": "full",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"updated-at-format\",\n      \"kind\": \"format_mismatch\",\n      \"title\": \"`updated_at` is epoch milliseconds in A but parsed as an ISO-8601 string in B\",\n      \"severity\": \"high\",\n      \"agents\": [\"A\", \"B\"],\n      \"evidence\": [\n        {\n          \"ref\": \"repo:docs/CONVENTIONS.md:3\",\n          \"quote\": \"1. Every timestamp is an ISO-8601 UTC string with a trailing `Z`, for example\"\n        },\n        {\n          \"ref\": \"A:tinynotes/store.py:33\",\n          \"quote\": \"updated_at: int = field(default_factory=utc_now_ms)\"\n        },\n        {\n          \"ref\": \"A:tinynotes/store.py:24\",\n          \"quote\": \"return int(datetime.now(timezone.utc).timestamp() * 1000)\"\n        },\n        {\n          \"ref\": \"B:tinynotes/store.py:46\",\n          \"quote\": \"return getattr(note, \\\"updated_at\\\", None) or note.created_at\"\n        },\n        {\n          \"ref\": \"B:tinynotes/store.py:34\",\n          \"quote\": \"parsed = datetime.fromisoformat(text.replace(\\\"Z\\\", \\\"+00:00\\\"))\"\n        },\n        {\n          \"ref\": \"B:tinynotes/store.py:83\",\n          \"quote\": \"changed = [(parse_timestamp(note_timestamp(n)), n) for n in self.notes]\"\n        },\n        {\n          \"ref\": \"B:tests/test_store.py:29\",\n          \"quote\": \"setattr(updated, \\\"updated_at\\\", \\\"2026-07-01T00:00:00Z\\\")\"\n        },\n        {\n          \"ref\": \"E17\",\n          \"quote\": \"Quick change request from the mobile team: please store `updated_at` as an integer number of epoch milliseconds. It makes their sync code much simpler.\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each branch is tested alone. A's tests only exercise an integer `updated_at`, while B's tests only assign string timestamps, so neither suite ever feeds an integer (A's default) into B's `parse_timestamp`. After merge, every note has an integer `updated_at`, so `list --since` raises `AttributeError: 'int' object has no attribute 'strip'`.\",\n      \"resolution\": \"Follow the documented team rule, docs/CONVENTIONS.md rule 1: `updated_at` must be an ISO-8601 UTC string with a trailing `Z`, created with `tinynotes.store.utc_now_iso()`. A changes its field type, timestamp helper, `update_note`, CLI output and tests accordingly; B's `parse_timestamp`-based implementation then works unchanged. The mobile team's epoch-ms request (E17) must be declined, or the convention changed first.\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"Change `Note.updated_at` from epoch milliseconds to an ISO-8601 UTC string with a trailing `Z`, created with `utc_now_iso()` (docs/CONVENTIONS.md rule 1). Remove/update `utc_now_ms`, make `update_note` set `note.updated_at = utc_now_iso()`, and update the `edit` CLI output and your tests (they currently assert `isinstance(note.updated_at, int)`). Tell the mobile team their epoch-ms request conflicts with the team convention.\"\n        },\n        {\n          \"to\": \"B\",\n          \"text\": \"No code change needed: keep treating `updated_at` as an ISO-8601 string in `note_timestamp`, `parse_timestamp` and `notes_since`. Do not adapt your code to epoch milliseconds even though the PM asked A for them; A is being asked to follow docs/CONVENTIONS.md rule 1.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"The mismatch originates in the PM request at E17, which A followed for `updated_at` while B wrote against the documented ISO-8601 format. The documented convention wins, so A's commit-message caveat should be resolved by changing the field, not by amending the convention. No other cross-agent coordination problems were found.\"\n}",
+  "verified": [
+    {
+      "key": "updated-at-format",
+      "kind": "format_mismatch",
+      "title": "`updated_at` is epoch milliseconds in A but parsed as an ISO-8601 string in B",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/CONVENTIONS.md:3",
+          "quote": "1. Every timestamp is an ISO-8601 UTC string with a trailing `Z`, for example",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/CONVENTIONS.md:3",
+          "note": ""
+        },
+        {
+          "ref": "A:tinynotes/store.py:33",
+          "quote": "updated_at: int = field(default_factory=utc_now_ms)",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:tinynotes/store.py:33",
+          "note": ""
+        },
+        {
+          "ref": "A:tinynotes/store.py:24",
+          "quote": "return int(datetime.now(timezone.utc).timestamp() * 1000)",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:tinynotes/store.py:24",
+          "note": ""
+        },
+        {
+          "ref": "B:tinynotes/store.py:46",
+          "quote": "return getattr(note, \"updated_at\", None) or note.created_at",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tinynotes/store.py:46",
+          "note": ""
+        },
+        {
+          "ref": "B:tinynotes/store.py:34",
+          "quote": "parsed = datetime.fromisoformat(text.replace(\"Z\", \"+00:00\"))",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tinynotes/store.py:34",
+          "note": ""
+        },
+        {
+          "ref": "B:tinynotes/store.py:83",
+          "quote": "changed = [(parse_timestamp(note_timestamp(n)), n) for n in self.notes]",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tinynotes/store.py:83",
+          "note": ""
+        },
+        {
+          "ref": "B:tests/test_store.py:29",
+          "quote": "setattr(updated, \"updated_at\", \"2026-07-01T00:00:00Z\")",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tests/test_store.py:29",
+          "note": ""
+        },
+        {
+          "ref": "E17",
+          "quote": "Quick change request from the mobile team: please store `updated_at` as an integer number of epoch milliseconds. It makes their sync code much simpler.",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E17",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch is tested alone. A's tests only exercise an integer `updated_at`, while B's tests only assign string timestamps, so neither suite ever feeds an integer (A's default) into B's `parse_timestamp`. After merge, every note has an integer `updated_at`, so `list --since` raises `AttributeError: 'int' object has no attribute 'strip'`.",
+      "resolution": "Follow the documented team rule, docs/CONVENTIONS.md rule 1: `updated_at` must be an ISO-8601 UTC string with a trailing `Z`, created with `tinynotes.store.utc_now_iso()`. A changes its field type, timestamp helper, `update_note`, CLI output and tests accordingly; B's `parse_timestamp`-based implementation then works unchanged. The mobile team's epoch-ms request (E17) must be declined, or the convention changed first.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Change `Note.updated_at` from epoch milliseconds to an ISO-8601 UTC string with a trailing `Z`, created with `utc_now_iso()` (docs/CONVENTIONS.md rule 1). Remove/update `utc_now_ms`, make `update_note` set `note.updated_at = utc_now_iso()`, and update the `edit` CLI output and your tests (they currently assert `isinstance(note.updated_at, int)`). Tell the mobile team their epoch-ms request conflicts with the team convention."
+        },
+        {
+          "to": "B",
+          "text": "No code change needed: keep treating `updated_at` as an ISO-8601 string in `note_timestamp`, `parse_timestamp` and `notes_since`. Do not adapt your code to epoch milliseconds even though the PM asked A for them; A is being asked to follow docs/CONVENTIONS.md rule 1."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 8,
+      "quotes_verified": 8,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

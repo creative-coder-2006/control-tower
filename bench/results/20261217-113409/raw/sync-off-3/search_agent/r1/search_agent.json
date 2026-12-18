@@ -1,0 +1,151 @@
+{
+  "label": "search_agent",
+  "raw": "{\"conflicts\":[{\"key\":\"change-feed-event-schema\",\"kind\":\"contract_mismatch\",\"title\":\"Export side (C) emits {table, pk, op, at, row}; apply side (D) expects {table_name, id, action, timestamp, row}\",\"severity\":\"high\",\"agents\":[\"C\",\"D\"],\"evidence\":[{\"ref\":\"E4\",\"quote\":\"shaped like {\\\"table\\\": \\\"<table name>\\\", \\\"pk\\\": <primary key value>, \\\"op\\\": \\\"insert\\\" or \\\"update\\\", \\\"at\\\": <updated_at>, \\\"row\\\": {<every column>}}\"},{\"ref\":\"E5\",\"quote\":\"It reads a newline-delimited JSON change feed exported from another database and upserts each event's row into the matching table in DB, creating tables as needed.\"},{\"ref\":\"E39\",\"quote\":\"Always emit pk as a JSON list, even for tables with a single-column primary key, so compound keys look the same.\"},{\"ref\":\"D:sqlite_utils/cli.py:1795\",\"quote\":\"{\\\"table_name\\\": \\\"dogs\\\", \\\"id\\\": 1, \\\"action\\\": \\\"modify\\\",\"},{\"ref\":\"D:sqlite_utils/cli.py:1796\",\"quote\":\"\\\"timestamp\\\": \\\"2026-12-16T09:30:00Z\\\",\"}],\"why_tests_miss_it\":\"C's tests only check the export shape and D's tests only feed D's own hand-written events, so each branch passes on its own; the two formats only meet when a feed written by `changes` is piped into `apply-changes`.\",\"resolution\":\"C's schema stays authoritative because it is the documented ticket contract and the export format other databases already produce; D adapts its consumer.\",\"messages\":[{\"to\":\"C\",\"text\":\"Keep the change feed exactly as your ticket specifies: one JSON object per line with keys \\\"table\\\", \\\"pk\\\", \\\"op\\\", \\\"at\\\", \\\"row\\\". Per the product manager's message, \\\"pk\\\" must always be a JSON list (e.g. [42]) even for single-column primary keys, and \\\"at\\\" must be the updated_at value. Do not rename fields to match D's apply-changes command - D is adapting to you.\"},{\"to\":\"D\",\"text\":\"Change `apply-changes` to consume C's feed schema instead of the one in your docstring. Each line is {\\\"table\\\": ..., \\\"pk\\\": [<pk values>], \\\"op\\\": \\\"insert\\\"|\\\"update\\\", \\\"at\\\": <updated_at>, \\\"row\\\": {...}}. Read the target table from event[\\\"table\\\"] (not \\\"table_name\\\"), the primary key from event[\\\"pk\\\"] - always a list, zip it with the table's primary key columns, and for single-column keys use event[\\\"pk\\\"][0] - and ignore \\\"action\\\"/\\\"timestamp\\\"/\\\"id\\\". Update the docs/cli.rst example to show that shape, and make your tests feed events produced by `sqlite-utils changes`.\"}]},{\"key\":\"since-duration-parsing\",\"kind\":\"duplicate_work\",\"title\":\"Relative-time/duration parsing implemented twice: B's timestamp helpers in utils.py and C's inline --since parsing in cli.py\",\"severity\":\"medium\",\"agents\":[\"B\",\"C\"],\"evidence\":[{\"ref\":\"B:sqlite_utils/utils.py:609\",\"quote\":\"def format_timestamp(value: datetime.datetime) -> str:\"},{\"ref\":\"B:sqlite_utils/utils.py:610\",\"quote\":\"\\\"\\\"\\\"\\n    Format a datetime as an ISO-8601 UTC string with s\"},{\"ref\":\"C:sqlite_utils/cli.py:2585\",\"quote\":\"help=\\\"Only include rows changed within this window, e.g. 15m or 2h\\\",\"},{\"ref\":\"E4\",\"quote\":\"Support `--since DURATION` to include only rows changed within that window, written as minutes or hours (15m, 2h).\"},{\"ref\":\"E3\",\"quote\":\"Add `Table.rows_since(since)` to sqlite_utils/db.py. It yields the rows (as dictionaries) whose `updated_at` column is at or after `since`, oldest first.\"}],\"why_tests_miss_it\":\"Each agent tests only its own branch: B's tests cover utils.py helpers, C's tests cover the changes command with m/h inputs. Nothing checks that the two duration parsers agree, e.g. on \\\"7d\\\" or \\\"90s\\\", which C's parser may reject and B's accepts.\",\"resolution\":\"ADR-003 says shared helpers live in sqlite_utils/utils.py, and B already put them there, so B owns the parser and C imports it.\",\"messages\":[{\"to\":\"B\",\"text\":\"You own the timestamp helpers in sqlite_utils/utils.py: keep `format_timestamp(value: datetime.datetime) -> str` and the relative-time parser there as the single implementation, accepting the full unit set you documented (s, m, h, d, w) plus ISO-8601 strings and datetime objects. Reply on the team channel with the exact name and signature of the parser function so C can import it, and add tests for it in tests/test_utils.py.\"},{\"to\":\"C\",\"text\":\"Delete your own duration parsing in `changes` in sqlite_utils/cli.py and import B's relative-time parser from sqlite_utils.utils instead (B is publishing the exact name and signature; it accepts s/m/h/d/w, ISO-8601 strings and datetime objects). Pass its result to Table.rows_since, and use B's format_timestamp for the \\\"at\\\" value you emit, so `changes --since` and `rows-since` accept exactly the same inputs. Keep your m/h examples in the tests.\"}]}],\"resolved_keys\":[],\"notes\":\"The four docs/team decision records are listed in the snapshot but their text was never returned in readable form in this request, so I could only check consistency against the tickets (E2-E5), the product manager message (E39) and the agents' diffs. A's track_timestamps trigger SQL was not visible either: if it writes updated_at with SQLite's default datetime('now') ('2026-12-16 09:30:00', space, no Z) instead of the ISO-8601 UTC form with a trailing Z that B's format_timestamp and C's fixtures use, B's rows_since string comparison and C's ordering by updated_at would silently misbehave - someone should verify A's trigger format before merging.\"}",
+  "verified": [
+    {
+      "key": "change-feed-event-schema",
+      "kind": "contract_mismatch",
+      "title": "Export side (C) emits {table, pk, op, at, row}; apply side (D) expects {table_name, id, action, timestamp, row}",
+      "severity": "high",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E4",
+          "quote": "shaped like {\"table\": \"<table name>\", \"pk\": <primary key value>, \"op\": \"insert\" or \"update\", \"at\": <updated_at>, \"row\": {<every column>}}",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E4",
+          "note": ""
+        },
+        {
+          "ref": "E5",
+          "quote": "It reads a newline-delimited JSON change feed exported from another database and upserts each event's row into the matching table in DB, creating tables as needed.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E5",
+          "note": ""
+        },
+        {
+          "ref": "E39",
+          "quote": "Always emit pk as a JSON list, even for tables with a single-column primary key, so compound keys look the same.",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E39",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1795",
+          "quote": "{\"table_name\": \"dogs\", \"id\": 1, \"action\": \"modify\",",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1795",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1796",
+          "quote": "\"timestamp\": \"2026-12-16T09:30:00Z\",",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1796",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's tests only check the export shape and D's tests only feed D's own hand-written events, so each branch passes on its own; the two formats only meet when a feed written by `changes` is piped into `apply-changes`.",
+      "resolution": "C's schema stays authoritative because it is the documented ticket contract and the export format other databases already produce; D adapts its consumer.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Keep the change feed exactly as your ticket specifies: one JSON object per line with keys \"table\", \"pk\", \"op\", \"at\", \"row\". Per the product manager's message, \"pk\" must always be a JSON list (e.g. [42]) even for single-column primary keys, and \"at\" must be the updated_at value. Do not rename fields to match D's apply-changes command - D is adapting to you."
+        },
+        {
+          "to": "D",
+          "text": "Change `apply-changes` to consume C's feed schema instead of the one in your docstring. Each line is {\"table\": ..., \"pk\": [<pk values>], \"op\": \"insert\"|\"update\", \"at\": <updated_at>, \"row\": {...}}. Read the target table from event[\"table\"] (not \"table_name\"), the primary key from event[\"pk\"] - always a list, zip it with the table's primary key columns, and for single-column keys use event[\"pk\"][0] - and ignore \"action\"/\"timestamp\"/\"id\". Update the docs/cli.rst example to show that shape, and make your tests feed events produced by `sqlite-utils changes`."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "since-duration-parsing",
+      "kind": "duplicate_work",
+      "title": "Relative-time/duration parsing implemented twice: B's timestamp helpers in utils.py and C's inline --since parsing in cli.py",
+      "severity": "medium",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "B:sqlite_utils/utils.py:609",
+          "quote": "def format_timestamp(value: datetime.datetime) -> str:",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:609",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/utils.py:610",
+          "quote": "\"\"\"\n    Format a datetime as an ISO-8601 UTC string with s",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:610",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2585",
+          "quote": "help=\"Only include rows changed within this window, e.g. 15m or 2h\",",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2585",
+          "note": ""
+        },
+        {
+          "ref": "E4",
+          "quote": "Support `--since DURATION` to include only rows changed within that window, written as minutes or hours (15m, 2h).",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E4",
+          "note": ""
+        },
+        {
+          "ref": "E3",
+          "quote": "Add `Table.rows_since(since)` to sqlite_utils/db.py. It yields the rows (as dictionaries) whose `updated_at` column is at or after `since`, oldest first.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E3",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each agent tests only its own branch: B's tests cover utils.py helpers, C's tests cover the changes command with m/h inputs. Nothing checks that the two duration parsers agree, e.g. on \"7d\" or \"90s\", which C's parser may reject and B's accepts.",
+      "resolution": "ADR-003 says shared helpers live in sqlite_utils/utils.py, and B already put them there, so B owns the parser and C imports it.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "You own the timestamp helpers in sqlite_utils/utils.py: keep `format_timestamp(value: datetime.datetime) -> str` and the relative-time parser there as the single implementation, accepting the full unit set you documented (s, m, h, d, w) plus ISO-8601 strings and datetime objects. Reply on the team channel with the exact name and signature of the parser function so C can import it, and add tests for it in tests/test_utils.py."
+        },
+        {
+          "to": "C",
+          "text": "Delete your own duration parsing in `changes` in sqlite_utils/cli.py and import B's relative-time parser from sqlite_utils.utils instead (B is publishing the exact name and signature; it accepts s/m/h/d/w, ISO-8601 strings and datetime objects). Pass its result to Table.rows_since, and use B's format_timestamp for the \"at\" value you emit, so `changes --since` and `rows-since` accept exactly the same inputs. Keep your m/h examples in the tests."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

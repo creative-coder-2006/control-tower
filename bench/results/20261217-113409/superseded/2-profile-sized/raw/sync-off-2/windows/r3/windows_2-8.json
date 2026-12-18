@@ -1,0 +1,6 @@
+{
+  "label": "windows:2/8",
+  "raw": "{\n  \"conflicts\": [],\n  \"resolved_keys\": [],\n  \"notes\": \"Part 2 of 8 contains only repository snapshot material (docs/reference.rst, docs/team ADRs, docs/tutorial.ipynb, docs/upgrading.rst, pyproject.toml, sqlite_utils/cli.py, cli_migrations.py, create_table_parser.py, the start of db.py). No agent activity-log entries or agent diffs appear in this window, so no cross-agent coordination problem can be evidenced from it. Team rules visible here that later windows' work must be checked against: ADR-001 (timestamps as ISO-8601 UTC strings with trailing Z, second precision), ADR-002 (new CLI commands write only data to stdout, progress/summaries/warnings via click.echo(..., err=True)), ADR-003 (shared parsing/formatting helpers live once in sqlite_utils/utils.py with tests in tests/test_utils.py, commands import them rather than carrying private copies).\"\n}",
+  "verified": [],
+  "rejected": []
+}

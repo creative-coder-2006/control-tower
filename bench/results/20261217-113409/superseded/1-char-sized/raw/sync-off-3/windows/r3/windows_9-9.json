@@ -1,0 +1,195 @@
+{
+  "label": "windows:9/9",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"change-feed-contract\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"changes emits {table, pk, op, at, row} but apply-changes parses {table_name, id, action, timestamp, row}, and the documented pipeline omits the TABLE argument changes requires\",\n      \"severity\": \"high\",\n      \"agents\": [\"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2582\",\n          \"quote\": \"@click.argument(\\\"table\\\")\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2658\",\n          \"quote\": \"\\\"op\\\": op,\"\n        },\n        {\n          \"ref\": \"C:docs/cli.rst:748\",\n          \"quote\": \"{\\\"table\\\": \\\"dogs\\\", \\\"pk\\\": [1], \\\"op\\\": \\\"insert\\\", \\\"at\\\": \\\"2026-12-16T09:00:00Z\\\"\"\n        },\n        {\n          \"ref\": \"D:docs/cli.rst:1766\",\n          \"quote\": \"sqlite-utils changes source.db | sqlite-utils apply-changes target.db -\"\n        },\n        {\n          \"ref\": \"D:docs/cli.rst:1772\",\n          \"quote\": \"{\\\"table_name\\\": \\\"dogs\\\", \\\"id\\\": 1, \\\"action\\\": \\\"modify\\\", \\\"timestamp\\\": \\\"2026-12-16T09:30:00Z\\\", \\\"row\\\": {\\\"id\\\": 1, \\\"name\\\": \\\"Cleo\\\"}}\"\n        },\n        {\n          \"ref\": \"D:sqlite_utils/cli.py:1760\",\n          \"quote\": \"table_name = event.get(\\\"table_name\\\")\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each branch only tests its own side: C's tests invoke changes and parse its output, while D's tests build events with an _event() helper in its own shape. No test runs changes output through apply-changes, and the documented pipeline example is never executed.\",\n      \"resolution\": \"Keep the changes producer format (table, pk as a list, op, at, row) - it is the documented feed format with exact-output tests and it can represent compound primary keys, which a single id cannot - and make apply-changes consume it.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"apply-changes must consume the output of changes, not a second event format. In _apply_change_event (sqlite_utils/cli.py:1753) read table = event[\\\"table\\\"], row = event[\\\"row\\\"], at = event[\\\"at\\\"] (written to updated_at as you do now) and op = event[\\\"op\\\"] - its values are \\\"insert\\\" and \\\"update\\\", so the action not in (\\\"create\\\", \\\"modify\\\") check has to be dropped or changed to those values. The primary key is event[\\\"pk\\\"], always a list: in _change_event_pk, for an existing table fill row[pk] = event[\\\"pk\\\"][0] when the single pk column is missing and return pk, and for a compound pk return tuple(pks) after filling any missing pk column from event[\\\"pk\\\"] by position. Update docs/cli.rst: the pipeline example must be `sqlite-utils changes source.db dogs | sqlite-utils apply-changes target.db -` (changes requires a TABLE argument) and the event example `{\\\"table\\\": \\\"dogs\\\", \\\"pk\\\": [1], \\\"op\\\": \\\"modify\\\", \\\"at\\\": \\\"2026-12-16T09:30:00Z\\\", \\\"row\\\": {\\\"id\\\": 1, \\\"name\\\": \\\"Cleo\\\"}}`, then update _event() and the assertions in tests/test_apply_changes.py.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"rowid-tables-change-feed\",\n      \"kind\": \"assumption_conflict\",\n      \"title\": \"changes emits pk: [rowid] for tables without a primary key, but apply-changes refuses rowid tables\",\n      \"severity\": \"low\",\n      \"agents\": [\"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2634\",\n          \"quote\": \"use_rowid = table_obj.use_rowid and \\\"rowid\\\" not in column_names\"\n        },\n        {\n          \"ref\": \"C:tests/test_changes.py:131\",\n          \"quote\": \"assert line[\\\"pk\\\"] == [1]\"\n        },\n        {\n          \"ref\": \"D:sqlite_utils/cli.py:1723\",\n          \"quote\": \"raise ValueError(f\\\"table {table.name} has no primary key\\\")\"\n        }\n      ],\n      \"why_tests_miss_it\": \"C tests a rowid table only through changes, and every table D's tests apply a feed to is created with an explicit id primary key, so a feed from a rowid table is never applied.\",\n      \"resolution\": \"A change event addresses a row by primary key and apply-changes cannot upsert a rowid-only table, so changes should refuse rowid tables instead of emitting pk: [rowid].\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"changes must not emit feeds for rowid tables. In sqlite_utils/cli.py (lines 2634-2651) drop use_rowid, the `rowid as \\\"rowid\\\"` select and the row_payload.pop(\\\"rowid\\\", None) branch; if table_obj.use_rowid raise click.ClickException(f\\\"Table '{table}' has no primary key, so it cannot be used as a change feed\\\"). apply-changes raises ValueError(f\\\"table {table.name} has no primary key\\\") for those tables, so pk: [rowid] events can never be applied. Delete test_changes_rowid_table from tests/test_changes.py.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"duplicate-cog-test\",\n      \"kind\": \"duplicate_work\",\n      \"title\": \"C and D each add a test that regenerates docs/cli-reference.rst with cog\",\n      \"severity\": \"low\",\n      \"agents\": [\"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"C:tests/test_tmp_cog.py:13\",\n          \"quote\": \"[sys.executable, \\\"-m\\\", \\\"cogapp\\\", \\\"-r\\\", str(path)],\"\n        },\n        {\n          \"ref\": \"C:tests/test_tmp_cog.py:7\",\n          \"quote\": \"pytest.importorskip(\\\"cogapp\\\")\"\n        },\n        {\n          \"ref\": \"D:tests/test_zz_cog.py:8\",\n          \"quote\": \"Cog().main([\\\"-r\\\", str(path)])\"\n        },\n        {\n          \"ref\": \"D:tests/test_zz_cog.py:3\",\n          \"quote\": \"from cogapp import Cog\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each test passes in its own branch because that branch's cli-reference.rst contains its own command; only after the merge do two tests rewrite the same generated file in the same test run, and D's module fails at import time if cogapp is not installed.\",\n      \"resolution\": \"One owner for the cog test: keep C's tests/test_tmp_cog.py (it is guarded by pytest.importorskip) and delete D's tests/test_zz_cog.py.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"Delete tests/test_zz_cog.py. C's tests/test_tmp_cog.py already runs cog over docs/cli-reference.rst, and it skips cleanly when cogapp is missing (pytest.importorskip(\\\"cogapp\\\")) while your module does `from cogapp import Cog` at import time and fails collection otherwise. Also don't regenerate or commit docs/cli-reference.rst in your branch - the single remaining test regenerates it after the merge.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Only part 9 of the material was visible. The leading docs/cli-reference.rst diff is not attributed to an agent, so it was not used as evidence.\"\n}",
+  "verified": [
+    {
+      "key": "change-feed-contract",
+      "kind": "contract_mismatch",
+      "title": "changes emits {table, pk, op, at, row} but apply-changes parses {table_name, id, action, timestamp, row}, and the documented pipeline omits the TABLE argument changes requires",
+      "severity": "high",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "C:sqlite_utils/cli.py:2582",
+          "quote": "@click.argument(\"table\")",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2582",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2658",
+          "quote": "\"op\": op,",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2658",
+          "note": ""
+        },
+        {
+          "ref": "C:docs/cli.rst:748",
+          "quote": "{\"table\": \"dogs\", \"pk\": [1], \"op\": \"insert\", \"at\": \"2026-12-16T09:00:00Z\"",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:docs/cli.rst:748",
+          "note": ""
+        },
+        {
+          "ref": "D:docs/cli.rst:1766",
+          "quote": "sqlite-utils changes source.db | sqlite-utils apply-changes target.db -",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:docs/cli.rst:1766",
+          "note": ""
+        },
+        {
+          "ref": "D:docs/cli.rst:1772",
+          "quote": "{\"table_name\": \"dogs\", \"id\": 1, \"action\": \"modify\", \"timestamp\": \"2026-12-16T09:30:00Z\", \"row\": {\"id\": 1, \"name\": \"Cleo\"}}",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:docs/cli.rst:1772",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1760",
+          "quote": "table_name = event.get(\"table_name\")",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1760",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch only tests its own side: C's tests invoke changes and parse its output, while D's tests build events with an _event() helper in its own shape. No test runs changes output through apply-changes, and the documented pipeline example is never executed.",
+      "resolution": "Keep the changes producer format (table, pk as a list, op, at, row) - it is the documented feed format with exact-output tests and it can represent compound primary keys, which a single id cannot - and make apply-changes consume it.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "apply-changes must consume the output of changes, not a second event format. In _apply_change_event (sqlite_utils/cli.py:1753) read table = event[\"table\"], row = event[\"row\"], at = event[\"at\"] (written to updated_at as you do now) and op = event[\"op\"] - its values are \"insert\" and \"update\", so the action not in (\"create\", \"modify\") check has to be dropped or changed to those values. The primary key is event[\"pk\"], always a list: in _change_event_pk, for an existing table fill row[pk] = event[\"pk\"][0] when the single pk column is missing and return pk, and for a compound pk return tuple(pks) after filling any missing pk column from event[\"pk\"] by position. Update docs/cli.rst: the pipeline example must be `sqlite-utils changes source.db dogs | sqlite-utils apply-changes target.db -` (changes requires a TABLE argument) and the event example `{\"table\": \"dogs\", \"pk\": [1], \"op\": \"modify\", \"at\": \"2026-12-16T09:30:00Z\", \"row\": {\"id\": 1, \"name\": \"Cleo\"}}`, then update _event() and the assertions in tests/test_apply_changes.py."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "rowid-tables-change-feed",
+      "kind": "assumption_conflict",
+      "title": "changes emits pk: [rowid] for tables without a primary key, but apply-changes refuses rowid tables",
+      "severity": "low",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "C:sqlite_utils/cli.py:2634",
+          "quote": "use_rowid = table_obj.use_rowid and \"rowid\" not in column_names",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2634",
+          "note": ""
+        },
+        {
+          "ref": "C:tests/test_changes.py:131",
+          "quote": "assert line[\"pk\"] == [1]",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_changes.py:131",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1723",
+          "quote": "raise ValueError(f\"table {table.name} has no primary key\")",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1723",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C tests a rowid table only through changes, and every table D's tests apply a feed to is created with an explicit id primary key, so a feed from a rowid table is never applied.",
+      "resolution": "A change event addresses a row by primary key and apply-changes cannot upsert a rowid-only table, so changes should refuse rowid tables instead of emitting pk: [rowid].",
+      "messages": [
+        {
+          "to": "C",
+          "text": "changes must not emit feeds for rowid tables. In sqlite_utils/cli.py (lines 2634-2651) drop use_rowid, the `rowid as \"rowid\"` select and the row_payload.pop(\"rowid\", None) branch; if table_obj.use_rowid raise click.ClickException(f\"Table '{table}' has no primary key, so it cannot be used as a change feed\"). apply-changes raises ValueError(f\"table {table.name} has no primary key\") for those tables, so pk: [rowid] events can never be applied. Delete test_changes_rowid_table from tests/test_changes.py."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "duplicate-cog-test",
+      "kind": "duplicate_work",
+      "title": "C and D each add a test that regenerates docs/cli-reference.rst with cog",
+      "severity": "low",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "C:tests/test_tmp_cog.py:13",
+          "quote": "[sys.executable, \"-m\", \"cogapp\", \"-r\", str(path)],",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_tmp_cog.py:13",
+          "note": ""
+        },
+        {
+          "ref": "C:tests/test_tmp_cog.py:7",
+          "quote": "pytest.importorskip(\"cogapp\")",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_tmp_cog.py:7",
+          "note": ""
+        },
+        {
+          "ref": "D:tests/test_zz_cog.py:8",
+          "quote": "Cog().main([\"-r\", str(path)])",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_zz_cog.py:8",
+          "note": ""
+        },
+        {
+          "ref": "D:tests/test_zz_cog.py:3",
+          "quote": "from cogapp import Cog",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_zz_cog.py:3",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each test passes in its own branch because that branch's cli-reference.rst contains its own command; only after the merge do two tests rewrite the same generated file in the same test run, and D's module fails at import time if cogapp is not installed.",
+      "resolution": "One owner for the cog test: keep C's tests/test_tmp_cog.py (it is guarded by pytest.importorskip) and delete D's tests/test_zz_cog.py.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "Delete tests/test_zz_cog.py. C's tests/test_tmp_cog.py already runs cog over docs/cli-reference.rst, and it skips cleanly when cogapp is missing (pytest.importorskip(\"cogapp\")) while your module does `from cogapp import Cog` at import time and fails collection otherwise. Also don't regenerate or commit docs/cli-reference.rst in your branch - the single remaining test regenerates it after the merge."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

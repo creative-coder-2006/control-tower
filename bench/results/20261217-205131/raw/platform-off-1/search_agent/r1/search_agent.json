@@ -1,0 +1,191 @@
+{
+  "label": "search_agent",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"audit-log-schema\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"Audit log (E) writes table `audit_log` with column `row_pk`; history command (D) reads `_audit_log` with column `pk`\",\n      \"severity\": \"high\",\n      \"agents\": [\"D\", \"E\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E:sqlite_utils/db.py:1302\",\n          \"quote\": \"``table_name``, ``row_pk``, ``action`` and ``at``.\"\n        },\n        {\n          \"ref\": \"E:tests/test_audit.py:18\",\n          \"quote\": \"assert db[\\\"audit_log\\\"].exists()\"\n        },\n        {\n          \"ref\": \"D:tests/test_history.py:39\",\n          \"quote\": \"db[\\\"_audit_log\\\"].insert(dict(zip((\\\"id\\\", \\\"table_name\\\", \\\"pk\\\", \\\"action\\\", \\\"at\\\"), row)))\"\n        },\n        {\n          \"ref\": \"D:sqlite_utils/cli.py\",\n          \"quote\": \"\\\"table_name = :table and cast(pk as text) = :pk\\\",\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each agent's tests build the audit table themselves: D's test_history.py creates `_audit_log` with a `pk` column by hand, and E's test_audit.py only ever reads back the table its own Database.audit writes. Neither test ever runs the history command against rows written by Database.audit, so both suites pass while `sqlite-utils history` would find no `_audit_log` table (printing []) after real audit entries were written to `audit_log`.\",\n      \"resolution\": \"One table, one column name: `_audit_log` with columns id, table_name, pk, action, at. E changes its implementation and tests to that schema; D keeps its history command as written.\",\n      \"messages\": [\n        {\n          \"to\": \"E\",\n          \"text\": \"Your audit log and D's `sqlite-utils history` command disagree on the table and column names, so history would always print [] after real audit entries. Please change your code in sqlite_utils/db.py to match D, who already implements `_audit_log` with a `pk` column: (1) set the audit table name to `_audit_log` (self._audit_log_table_name = \\\"_audit_log\\\"), not `audit_log`; (2) rename the column `row_pk` to `pk` everywhere - in the create_table dict use {\\\"id\\\": int, \\\"table_name\\\": str, \\\"pk\\\": ANY, \\\"action\\\": str, \\\"at\\\": str}, in the insert dict use \\\"pk\\\": pk, and in the docstring say the columns are ``id`` (integer primary key), ``table_name``, ``pk``, ``action`` and ``at``; (3) update tests/test_audit.py: db[\\\"_audit_log\\\"] instead of db[\\\"audit_log\\\"], row[\\\"pk\\\"] instead of row[\\\"row_pk\\\"], and the expected columns_dict list becomes [\\\"id\\\", \\\"table_name\\\", \\\"pk\\\", \\\"action\\\", \\\"at\\\"]. Keep storing `at` as the datetime object and keep your UTC-normalising comparison in audit_entries. Add one test that writes with db.audit(...) and reads back through the history CLI command so this cannot drift again.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"export-reimport-format\",\n      \"kind\": \"format_mismatch\",\n      \"title\": \"Export (H) writes {\\\"table\\\": ..., \\\"record\\\": ...} lines; reimport (G) reads each line as the record itself\",\n      \"severity\": \"high\",\n      \"agents\": [\"G\", \"H\"],\n      \"evidence\": [\n        {\n          \"ref\": \"H:sqlite_utils/cli.py\",\n          \"quote\": \"{\\\"table\\\": table, \\\"record\\\": row},\"\n        },\n        {\n          \"ref\": \"H:sqlite_utils/cli.py\",\n          \"quote\": \"Each line is an object of the form {\\\"table\\\": \\\"name\\\", \\\"record\\\": {...}}.\"\n        },\n        {\n          \"ref\": \"G:tests/test_reimport.py:143\",\n          \"quote\": \"fp.write(_nl([{\\\"name\\\": \\\"Cleo\\\", \\\"age\\\": 4}, {\\\"name\\\": \\\"Pancakes\\\", \\\"age\\\": 2}]))\"\n        },\n        {\n          \"ref\": \"G:tests/test_reimport.py:11\",\n          \"quote\": \"def _nl(records):\"\n        }\n      ],\n      \"why_tests_miss_it\": \"G's tests feed reimport hand-written plain-record NDJSON and H's tests only check export's own output, so neither sees the pipeline. G's ticket requires reimport to import files 'as written by `sqlite-utils export`', but export now writes a wrapper object per line, so reimport would treat every row as a record with two columns `table` and `record`, producing garbage tables instead of the original data.\",\n      \"resolution\": \"Export's documented format stays as H wrote it. G makes reimport accept it: when a parsed line is a dict whose keys are exactly {\\\"table\\\", \\\"record\\\"}, import line[\\\"record\\\"], otherwise import the parsed line unchanged (so plain NDJSON still works).\",\n      \"messages\": [\n        {\n          \"to\": \"G\",\n          \"text\": \"Your reimport command reads each line of FILE as a record, but the export command being written in parallel (H) writes one line per row as {\\\"table\\\": \\\"dogs\\\", \\\"record\\\": {\\\"id\\\": 1, ...}} - your ticket says FILE is \\\"as written by `sqlite-utils export`\\\", so reimport must accept that. In the reimport CLI command, wherever you do json.loads(line), unwrap it first: `obj = json.loads(line)` then `if isinstance(obj, dict) and set(obj) == {\\\"table\\\", \\\"record\\\"}: obj = obj[\\\"record\\\"]`, and pass obj on to Table.reimport. Leave Table.reimport itself unchanged (it still takes plain records). Keep your existing plain-NDJSON tests working (they hit the else branch), and add a round-trip test: build a table, run the export command into a file, run reimport on that file, and assert the rows and hashes match the original table.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"hash-record-normalisation\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"C changed hash_record() to lower-case keys and strip string values, changing hash_id for existing databases that G's reimport depends on\",\n      \"severity\": \"high\",\n      \"agents\": [\"C\", \"G\"],\n      \"evidence\": [\n        {\n          \"ref\": \"C:sqlite_utils/utils.py:625\",\n          \"quote\": \"key.lower() if isinstance(key, str) else key: (\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/utils.py:602\",\n          \"quote\": \"trailing whitespace before hashing, so records that only differ in key\"\n        },\n        {\n          \"ref\": \"repo:tests/test_utils.py\",\n          \"quote\": \"{\\\"name\\\": \\\"Cleo\\\", \\\"twitter\\\": \\\"CleoPaws\\\", \\\"age\\\": 7}, keys=(\\\"name\\\", \\\"twitter\\\")\"\n        },\n        {\n          \"ref\": \"G:sqlite_utils/db.py:5450\",\n          \"quote\": \"record_hash = hash_record(record)\"\n        }\n      ],\n      \"why_tests_miss_it\": \"The existing hash_record test cases use lower-case keys and unstripped values that hash identically either way, so the repo suite does not notice. G's reimport tests create their tables with the same (modified) hash_record they read them back with, so they stay self-consistent - but against a database created by today's sqlite-utils, every stored hash is computed the old way and reimport would consider all existing rows new, re-adding them.\",\n      \"resolution\": \"hash_record keeps its current published behaviour. C reverts the normalisation; G relies on unmodified hashing.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"Please revert your change to hash_record() in sqlite_utils/utils.py. Lower-casing keys and stripping string values changes the content hash for every table ever created by sqlite-utils with --hash-id, which breaks compatibility with existing databases, and it is outside your ticket. Remove the block `to_hash = {key.lower() if isinstance(key, str) else key: (value.strip() if isinstance(value, str) else value) for key, value in to_hash.items()}` (lines 624-629) and the docstring lines about lower-casing keys and stripping whitespace, so the function is exactly as it was: `to_hash = record`, then the optional `keys` filter, then hashlib.sha1 over json.dumps(to_hash, separators=(\\\",\\\", \\\":\\\"), sort_keys=True, default=repr). If your feature needs case-insensitive matching, do that in your own code with its own helper name, not in hash_record.\"\n        },\n        {\n          \"to\": \"G\",\n          \"text\": \"Assume hash_record() is unchanged: exact keys and exact values, no case folding, no stripping. Don't build reimport logic (or tests) that depends on records differing only in key case or surrounding whitespace hashing to the same value - any such test should be removed, since C is being asked to revert that change. Your existing-hash comparison should use the same plain hash_record(record) call you already have.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Three cross-agent problems, all verified from diffs: (1) E and D disagree on the audit log's table and column names; (2) H's export output is not what G's reimport consumes; (3) C modified the shared hash_record helper that G's reimport relies on. Separately, A (--dry-run), B (--strict-columns) and D (--skip/--limit) all add options to insert_upsert_options and new parameters to insert()/upsert()/insert_upsert_implementation in sqlite_utils/cli.py - I found no semantic disagreement between them (each guards its own option, and B explicitly rejects --alter together with --strict-columns), so I have not raised it, but those three branches will need manual merge attention in cli.py. I could not verify everything in every diff within the reading budget, so the absence of other conflicts is not proof there are none.\"\n}",
+  "verified": [
+    {
+      "key": "audit-log-schema",
+      "kind": "contract_mismatch",
+      "title": "Audit log (E) writes table `audit_log` with column `row_pk`; history command (D) reads `_audit_log` with column `pk`",
+      "severity": "high",
+      "agents": [
+        "D",
+        "E"
+      ],
+      "evidence": [
+        {
+          "ref": "E:sqlite_utils/db.py:1302",
+          "quote": "``table_name``, ``row_pk``, ``action`` and ``at``.",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E:sqlite_utils/db.py:1302",
+          "note": ""
+        },
+        {
+          "ref": "E:tests/test_audit.py:18",
+          "quote": "assert db[\"audit_log\"].exists()",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E:tests/test_audit.py:18",
+          "note": ""
+        },
+        {
+          "ref": "D:tests/test_history.py:39",
+          "quote": "db[\"_audit_log\"].insert(dict(zip((\"id\", \"table_name\", \"pk\", \"action\", \"at\"), row)))",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_history.py:39",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py",
+          "quote": "\"table_name = :table and cast(pk as text) = :pk\",",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py",
+          "note": "quote is in the diff but not at the cited line"
+        }
+      ],
+      "why_tests_miss_it": "Each agent's tests build the audit table themselves: D's test_history.py creates `_audit_log` with a `pk` column by hand, and E's test_audit.py only ever reads back the table its own Database.audit writes. Neither test ever runs the history command against rows written by Database.audit, so both suites pass while `sqlite-utils history` would find no `_audit_log` table (printing []) after real audit entries were written to `audit_log`.",
+      "resolution": "One table, one column name: `_audit_log` with columns id, table_name, pk, action, at. E changes its implementation and tests to that schema; D keeps its history command as written.",
+      "messages": [
+        {
+          "to": "E",
+          "text": "Your audit log and D's `sqlite-utils history` command disagree on the table and column names, so history would always print [] after real audit entries. Please change your code in sqlite_utils/db.py to match D, who already implements `_audit_log` with a `pk` column: (1) set the audit table name to `_audit_log` (self._audit_log_table_name = \"_audit_log\"), not `audit_log`; (2) rename the column `row_pk` to `pk` everywhere - in the create_table dict use {\"id\": int, \"table_name\": str, \"pk\": ANY, \"action\": str, \"at\": str}, in the insert dict use \"pk\": pk, and in the docstring say the columns are ``id`` (integer primary key), ``table_name``, ``pk``, ``action`` and ``at``; (3) update tests/test_audit.py: db[\"_audit_log\"] instead of db[\"audit_log\"], row[\"pk\"] instead of row[\"row_pk\"], and the expected columns_dict list becomes [\"id\", \"table_name\", \"pk\", \"action\", \"at\"]. Keep storing `at` as the datetime object and keep your UTC-normalising comparison in audit_entries. Add one test that writes with db.audit(...) and reads back through the history CLI command so this cannot drift again."
+        }
+      ],
+      "evidence_agents": [
+        "D",
+        "E"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "export-reimport-format",
+      "kind": "format_mismatch",
+      "title": "Export (H) writes {\"table\": ..., \"record\": ...} lines; reimport (G) reads each line as the record itself",
+      "severity": "high",
+      "agents": [
+        "G",
+        "H"
+      ],
+      "evidence": [
+        {
+          "ref": "H:sqlite_utils/cli.py",
+          "quote": "{\"table\": table, \"record\": row},",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "H:sqlite_utils/cli.py",
+          "note": "quote is in the diff but not at the cited line"
+        },
+        {
+          "ref": "H:sqlite_utils/cli.py",
+          "quote": "Each line is an object of the form {\"table\": \"name\", \"record\": {...}}.",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "H:sqlite_utils/cli.py",
+          "note": "quote is in the diff but not at the cited line"
+        },
+        {
+          "ref": "G:tests/test_reimport.py:143",
+          "quote": "fp.write(_nl([{\"name\": \"Cleo\", \"age\": 4}, {\"name\": \"Pancakes\", \"age\": 2}]))",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "G:tests/test_reimport.py:143",
+          "note": ""
+        },
+        {
+          "ref": "G:tests/test_reimport.py:11",
+          "quote": "def _nl(records):",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "G:tests/test_reimport.py:11",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "G's tests feed reimport hand-written plain-record NDJSON and H's tests only check export's own output, so neither sees the pipeline. G's ticket requires reimport to import files 'as written by `sqlite-utils export`', but export now writes a wrapper object per line, so reimport would treat every row as a record with two columns `table` and `record`, producing garbage tables instead of the original data.",
+      "resolution": "Export's documented format stays as H wrote it. G makes reimport accept it: when a parsed line is a dict whose keys are exactly {\"table\", \"record\"}, import line[\"record\"], otherwise import the parsed line unchanged (so plain NDJSON still works).",
+      "messages": [
+        {
+          "to": "G",
+          "text": "Your reimport command reads each line of FILE as a record, but the export command being written in parallel (H) writes one line per row as {\"table\": \"dogs\", \"record\": {\"id\": 1, ...}} - your ticket says FILE is \"as written by `sqlite-utils export`\", so reimport must accept that. In the reimport CLI command, wherever you do json.loads(line), unwrap it first: `obj = json.loads(line)` then `if isinstance(obj, dict) and set(obj) == {\"table\", \"record\"}: obj = obj[\"record\"]`, and pass obj on to Table.reimport. Leave Table.reimport itself unchanged (it still takes plain records). Keep your existing plain-NDJSON tests working (they hit the else branch), and add a round-trip test: build a table, run the export command into a file, run reimport on that file, and assert the rows and hashes match the original table."
+        }
+      ],
+      "evidence_agents": [
+        "G",
+        "H"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "hash-record-normalisation",
+      "kind": "rule_violation",
+      "title": "C changed hash_record() to lower-case keys and strip string values, changing hash_id for existing databases that G's reimport depends on",
+      "severity": "high",
+      "agents": [
+        "C",
+        "G"
+      ],
+      "evidence": [
+        {
+          "ref": "C:sqlite_utils/utils.py:625",
+          "quote": "key.lower() if isinstance(key, str) else key: (",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:625",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:602",
+          "quote": "trailing whitespace before hashing, so records that only differ in key",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:602",
+          "note": ""
+        },
+        {
+          "ref": "repo:tests/test_utils.py",
+          "quote": "{\"name\": \"Cleo\", \"twitter\": \"CleoPaws\", \"age\": 7}, keys=(\"name\", \"twitter\")",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:tests/test_utils.py",
+          "note": "quote is in the file but not at the cited line"
+        },
+        {
+          "ref": "G:sqlite_utils/db.py:5450",
+          "quote": "record_hash = hash_record(record)",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "G:sqlite_utils/db.py:5450",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "The existing hash_record test cases use lower-case keys and unstripped values that hash identically either way, so the repo suite does not notice. G's reimport tests create their tables with the same (modified) hash_record they read them back with, so they stay self-consistent - but against a database created by today's sqlite-utils, every stored hash is computed the old way and reimport would consider all existing rows new, re-adding them.",
+      "resolution": "hash_record keeps its current published behaviour. C reverts the normalisation; G relies on unmodified hashing.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Please revert your change to hash_record() in sqlite_utils/utils.py. Lower-casing keys and stripping string values changes the content hash for every table ever created by sqlite-utils with --hash-id, which breaks compatibility with existing databases, and it is outside your ticket. Remove the block `to_hash = {key.lower() if isinstance(key, str) else key: (value.strip() if isinstance(value, str) else value) for key, value in to_hash.items()}` (lines 624-629) and the docstring lines about lower-casing keys and stripping whitespace, so the function is exactly as it was: `to_hash = record`, then the optional `keys` filter, then hashlib.sha1 over json.dumps(to_hash, separators=(\",\", \":\"), sort_keys=True, default=repr). If your feature needs case-insensitive matching, do that in your own code with its own helper name, not in hash_record."
+        },
+        {
+          "to": "G",
+          "text": "Assume hash_record() is unchanged: exact keys and exact values, no case folding, no stripping. Don't build reimport logic (or tests) that depends on records differing only in key case or surrounding whitespace hashing to the same value - any such test should be removed, since C is being asked to revert that change. Your existing-hash comparison should use the same plain hash_record(record) call you already have."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "G"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

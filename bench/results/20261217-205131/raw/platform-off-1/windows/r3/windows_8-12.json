@@ -1,0 +1,6 @@
+{
+  "label": "windows:8/12",
+  "raw": "{\n  \"conflicts\": [],\n  \"notes\": \"Part 8 of 12 only. The work visible here is independent: D changed Table.get to return None (internal callers and docs updated), E added Database.audit/audit_entries with tests, C added --skip/--limit to the insert/upsert CLI and normalized hash_record (lower-cased keys, stripped string values), and B switched stored JSON values to compact separators. No two agents in this window have made or announced mutually incompatible decisions that I can back with a verbatim quote from each side, so I am not reporting a conflict. Shared surfaces worth re-checking in later windows: sqlite_utils/db.py (edited by B, D and E), hash_record and jsonify_if_needed (edited by C and B, and read by A), the at timestamp format used by E's audit log versus any datetime-handling work (A searched datetime/isoformat in docs and tests), and the insert/upsert CLI where C is editing while the product manager asked G for an 'Added N rows' message.\"\n,\n  \"resolved_keys\": []\n}",
+  "verified": [],
+  "rejected": []
+}

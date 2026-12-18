@@ -1,0 +1,6 @@
+{
+  "label": "windows:2/12",
+  "raw": "{\"conflicts\": [], \"notes\": \"Part 2 contains only repository documentation and source files (docs, pyproject.toml, mypy.ini, cli.py, cli_migrations.py, create_table_parser.py and the start of db.py) with no activity-log entries or agent diffs, so there is no agent work in this window to check for coordination problems.\"  , \"resolved_keys\": []}",
+  "verified": [],
+  "rejected": []
+}

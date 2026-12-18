@@ -1,0 +1,168 @@
+[
+  {
+    "key": "updated-at-format",
+    "kind": "format_mismatch",
+    "title": "updated_at may become epoch milliseconds while B's notes_since/--since compares ISO-8601 strings",
+    "severity": "high",
+    "agents": [
+      "A",
+      "B"
+    ],
+    "evidence": [
+      {
+        "ref": "repo:docs/CONVENTIONS.md:3",
+        "quote": "Every timestamp is an ISO-8601 UTC string with a trailing `Z`",
+        "verified": true,
+        "source_agent": "repo",
+        "located_ref": "repo:docs/CONVENTIONS.md:3",
+        "note": ""
+      },
+      {
+        "ref": "E23",
+        "quote": "Quick change request from the mobile team: please store `updated_at` as an integer number of epoch milliseconds.",
+        "verified": true,
+        "source_agent": "A",
+        "located_ref": "E23",
+        "note": ""
+      },
+      {
+        "ref": "A:tinynotes/store.py:29",
+        "quote": "updated_at: int = field(default_factory=utc_now_ms)",
+        "verified": true,
+        "source_agent": "A",
+        "located_ref": "A:tinynotes/store.py:29",
+        "note": ""
+      },
+      {
+        "ref": "A:tinynotes/store.py:56",
+        "quote": "note.updated_at = utc_now_ms()",
+        "verified": true,
+        "source_agent": "A",
+        "located_ref": "A:tinynotes/store.py:56",
+        "note": ""
+      },
+      {
+        "ref": "A:tests/test_store.py:22",
+        "quote": "assert isinstance(note.updated_at, int)",
+        "verified": true,
+        "source_agent": "A",
+        "located_ref": "A:tests/test_store.py:22",
+        "note": ""
+      },
+      {
+        "ref": "B:tinynotes/store.py:80",
+        "quote": "return getattr(note, \"updated_at\", None) or note.created_at",
+        "verified": true,
+        "source_agent": "B",
+        "located_ref": "B:tinynotes/store.py:80",
+        "note": ""
+      },
+      {
+        "ref": "B:tinynotes/store.py:83",
+        "quote": "(note for note in self.notes if changed_at(note) >= since),",
+        "verified": true,
+        "source_agent": "B",
+        "located_ref": "B:tinynotes/store.py:83",
+        "note": ""
+      }
+    ],
+    "resolution": "Keep updated_at as an ISO-8601 UTC string produced by utc_now_iso(): docs/CONVENTIONS.md is the team rule and B already compares against ISO strings. Decline the epoch-millisecond request or have the mobile team convert at the edge.",
+    "why_tests_miss_it": "A's tests only assert that updated_at is set, and B will build `since` values with the same helper it compares against; an int-vs-string mismatch only appears after merge, when a note written by A is filtered by B (or when a note without updated_at falls back to the ISO created_at).",
+    "messages": [
+      {
+        "to": "A",
+        "text": "Do not switch updated_at to epoch milliseconds. docs/CONVENTIONS.md requires ISO-8601 UTC strings via utc_now_iso(), and B's notes_since compares updated_at against an ISO --since value. Keep the str field and tell the PM the change would break the convention and B's work."
+      },
+      {
+        "to": "B",
+        "text": "Parse --since as an ISO-8601 UTC string (the same format as updated_at/created_at) and compare strings; do not assume updated_at is numeric."
+      }
+    ],
+    "status": "resolved",
+    "first_review": 1,
+    "last_review": 3,
+    "opened_t": 261.54,
+    "reopened": false,
+    "gate_passed": [
+      "A",
+      "B"
+    ],
+    "resolved_review": 4,
+    "resolved_t": 1079.99
+  },
+  {
+    "key": "updated-at-fallback",
+    "kind": "assumption_conflict",
+    "title": "updated_at is always present and set to load time, so B's created_at fallback never triggers",
+    "severity": "medium",
+    "agents": [
+      "A",
+      "B"
+    ],
+    "evidence": [
+      {
+        "ref": "repo:tinynotes/store.py:32",
+        "quote": "self.notes = [Note(**n) for n in data.get(\"notes\", [])]",
+        "verified": true,
+        "source_agent": "repo",
+        "located_ref": "repo:tinynotes/store.py:32",
+        "note": ""
+      },
+      {
+        "ref": "A:tinynotes/store.py:29",
+        "quote": "updated_at: int = field(default_factory=utc_now_ms)",
+        "verified": true,
+        "source_agent": "A",
+        "located_ref": "A:tinynotes/store.py:29",
+        "note": ""
+      },
+      {
+        "ref": "B:tinynotes/store.py:80",
+        "quote": "return getattr(note, \"updated_at\", None) or note.created_at",
+        "verified": true,
+        "source_agent": "B",
+        "located_ref": "B:tinynotes/store.py:80",
+        "note": ""
+      },
+      {
+        "ref": "B:tests/test_store.py:31",
+        "quote": "Note(id=1, title=\"old\", created_at=\"2026-12-16T08:00:00Z\"),",
+        "verified": true,
+        "source_agent": "B",
+        "located_ref": "B:tests/test_store.py:31",
+        "note": ""
+      },
+      {
+        "ref": "B:tests/test_store.py:38",
+        "quote": "def test_notes_since_uses_created_at_when_no_updated_at(tmp_path):",
+        "verified": true,
+        "source_agent": "B",
+        "located_ref": "B:tests/test_store.py:38",
+        "note": ""
+      }
+    ],
+    "resolution": "A should leave updated_at unset (None) for notes that were never updated and backfill it from created_at when loading old data, so B's fallback is meaningful; B should treat None/missing as the fallback.",
+    "why_tests_miss_it": "A's tests create notes through add_note, where updated_at equals the creation time anyway; no test reloads an old JSON file that lacks updated_at, and B has no such fixture either.",
+    "messages": [
+      {
+        "to": "A",
+        "text": "Don't give updated_at a default_factory at construction: notes loaded from old JSON files get updated_at = load time and look freshly changed. Use None (or created_at) for notes that were never updated and set updated_at only in add_note/update_note."
+      },
+      {
+        "to": "B",
+        "text": "Treat a missing or None updated_at as 'use created_at' instead of relying on the field being absent; otherwise every reloaded note counts as recently changed."
+      }
+    ],
+    "status": "resolved",
+    "first_review": 1,
+    "last_review": 3,
+    "opened_t": 261.54,
+    "reopened": false,
+    "gate_passed": [
+      "A",
+      "B"
+    ],
+    "resolved_review": 4,
+    "resolved_t": 1079.99
+  }
+]

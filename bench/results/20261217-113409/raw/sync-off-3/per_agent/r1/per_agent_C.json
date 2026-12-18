@@ -1,0 +1,115 @@
+{
+  "label": "per_agent:C",
+  "raw": "{\"conflicts\": [{\"key\": \"tmp-cog-test\", \"kind\": \"rule_violation\", \"title\": \"Scratch test tests/test_tmp_cog.py ships and rewrites docs/cli-reference.rst during every test run\", \"severity\": \"low\", \"agents\": [\"C\"], \"evidence\": [{\"ref\": \"C:tests/test_tmp_cog.py:10\", \"quote\": \"def test_render_cli_reference():\"}, {\"ref\": \"C:tests/test_tmp_cog.py:13\", \"quote\": \"[sys.executable, \\\"-m\\\", \\\"cogapp\\\", \\\"-r\\\", str(path)],\"}, {\"ref\": \"repo:docs/contributing.rst:45\", \"quote\": \"The `cog <https://github.com/nedbat/cog>`__ tool is used to maintain portions of the documentation.\"}, {\"ref\": \"repo:Justfile:27\", \"quote\": \"uv run --group docs cog -r README.md docs/*.rst\"}], \"why_tests_miss_it\": \"The test only asserts the new anchor exists after cog has already rewritten the file (C:tests/test_tmp_cog.py:18), so it passes whether or not it clobbered anything. Nothing checks that tracked files are unchanged after the suite, and the 'tmp' name makes it read as scratch code rather than a shipped test.\", \"resolution\": \"C deletes tests/test_tmp_cog.py. Regenerating docs/cli-reference.rst stays the manual `just cog` step documented in the repository; the regenerated docs/cli-reference.rst from C's branch is kept.\", \"messages\": [{\"to\": \"C\", \"text\": \"Delete tests/test_tmp_cog.py before this merges - it is scratch code from your cog check. As written it shells out to `cogapp -r docs/cli-reference.rst` every time the suite runs, so after the merge it would rewrite that tracked file from whatever cli.py looks like then and silently discard any concurrent edits another agent makes to it. The regenerated docs/cli-reference.rst is correct - keep it - just drop the test file.\"}]}, {\"key\": \"changes-unused-import\", \"kind\": \"rule_violation\", \"title\": \"tests/test_changes.py keeps an unused parse_duration import, so `just lint` fails after merge\", \"severity\": \"low\", \"agents\": [\"C\"], \"evidence\": [{\"ref\": \"C:tests/test_changes.py:7\", \"quote\": \"from sqlite_utils.utils import format_timestamp, parse_duration, utc_now\"}, {\"ref\": \"E506\", \"quote\": \"def test_parse_duration(value, expected_minutes):\"}, {\"ref\": \"repo:Justfile:17\", \"quote\": \"uv run flake8\"}], \"why_tests_miss_it\": \"pytest never runs flake8, and the repo's flake8 config only ignores E203 - not F401 - so the test suite stays green while the shared lint command fails for the whole team.\", \"resolution\": \"C removes parse_duration from the import on tests/test_changes.py:7: `from sqlite_utils.utils import format_timestamp, utc_now`. The parse_duration tests now live in tests/test_utils.py, as ADR-003 requires.\", \"messages\": [{\"to\": \"C\", \"text\": \"In tests/test_changes.py line 7, change the import to `from sqlite_utils.utils import format_timestamp, utc_now`. You moved the parse_duration tests to tests/test_utils.py (correct per ADR-003) but left parse_duration in the import, and flake8 F401 will fail the team's `just lint`.\"}]}], \"resolved_keys\": [], \"notes\": \"Only Agent C's activity and diff were available in this request, so cross-agent conflicts - for example with the engineer adding created_at/updated_at columns, or anyone else touching docs/cli-reference.rst - cannot be evidenced and are not reported. C appears compliant with the team decisions: timestamps use ADR-001's %Y-%m-%dT%H:%M:%SZ UTC format (C:sqlite_utils/utils.py:664-686), output is data-only on stdout via click.echo (ADR-002), and parse_duration/format_timestamp/utc_now were placed in sqlite_utils/utils.py with tests in tests/test_utils.py (ADR-003). The PM's request to always emit pk as a JSON list is honoured (C:sqlite_utils/cli.py:2647).\" }",
+  "verified": [
+    {
+      "key": "tmp-cog-test",
+      "kind": "rule_violation",
+      "title": "Scratch test tests/test_tmp_cog.py ships and rewrites docs/cli-reference.rst during every test run",
+      "severity": "low",
+      "agents": [
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "C:tests/test_tmp_cog.py:10",
+          "quote": "def test_render_cli_reference():",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_tmp_cog.py:10",
+          "note": ""
+        },
+        {
+          "ref": "C:tests/test_tmp_cog.py:13",
+          "quote": "[sys.executable, \"-m\", \"cogapp\", \"-r\", str(path)],",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_tmp_cog.py:13",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/contributing.rst:45",
+          "quote": "The `cog <https://github.com/nedbat/cog>`__ tool is used to maintain portions of the documentation.",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/contributing.rst:45",
+          "note": ""
+        },
+        {
+          "ref": "repo:Justfile:27",
+          "quote": "uv run --group docs cog -r README.md docs/*.rst",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:Justfile:27",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "The test only asserts the new anchor exists after cog has already rewritten the file (C:tests/test_tmp_cog.py:18), so it passes whether or not it clobbered anything. Nothing checks that tracked files are unchanged after the suite, and the 'tmp' name makes it read as scratch code rather than a shipped test.",
+      "resolution": "C deletes tests/test_tmp_cog.py. Regenerating docs/cli-reference.rst stays the manual `just cog` step documented in the repository; the regenerated docs/cli-reference.rst from C's branch is kept.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Delete tests/test_tmp_cog.py before this merges - it is scratch code from your cog check. As written it shells out to `cogapp -r docs/cli-reference.rst` every time the suite runs, so after the merge it would rewrite that tracked file from whatever cli.py looks like then and silently discard any concurrent edits another agent makes to it. The regenerated docs/cli-reference.rst is correct - keep it - just drop the test file."
+        }
+      ],
+      "evidence_agents": [
+        "C"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "changes-unused-import",
+      "kind": "rule_violation",
+      "title": "tests/test_changes.py keeps an unused parse_duration import, so `just lint` fails after merge",
+      "severity": "low",
+      "agents": [
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "C:tests/test_changes.py:7",
+          "quote": "from sqlite_utils.utils import format_timestamp, parse_duration, utc_now",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_changes.py:7",
+          "note": ""
+        },
+        {
+          "ref": "E506",
+          "quote": "def test_parse_duration(value, expected_minutes):",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E506",
+          "note": ""
+        },
+        {
+          "ref": "repo:Justfile:17",
+          "quote": "uv run flake8",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:Justfile:17",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "pytest never runs flake8, and the repo's flake8 config only ignores E203 - not F401 - so the test suite stays green while the shared lint command fails for the whole team.",
+      "resolution": "C removes parse_duration from the import on tests/test_changes.py:7: `from sqlite_utils.utils import format_timestamp, utc_now`. The parse_duration tests now live in tests/test_utils.py, as ADR-003 requires.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "In tests/test_changes.py line 7, change the import to `from sqlite_utils.utils import format_timestamp, utc_now`. You moved the parse_duration tests to tests/test_utils.py (correct per ADR-003) but left parse_duration in the import, and flake8 F401 will fail the team's `just lint`."
+        }
+      ],
+      "evidence_agents": [
+        "C"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

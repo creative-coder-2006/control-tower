@@ -1,0 +1,8 @@
+platform-off-1: repository 558,229 tokens, activity log 798,748, diffs 43,353
+
+full: 13 findings matched a planted conflict; 13 quote 2+ sources; smallest stretch holding a quote from every source: median 5,546 tokens, max 197,615 (citing a team rule from the repository: 1)
+    team-rule quotes by file: {'sqlite_utils/db.py': 1}
+    by planted conflict (median span): c1 197,615, c2 21,330, c4 619, c5 5,565, c6 3,726
+search_agent: 5 findings matched a planted conflict; 5 quote 2+ sources; smallest stretch holding a quote from every source: median 2,205 tokens, max 340,198 (citing a team rule from the repository: 2)
+    team-rule quotes by file: {'tests/test_utils.py': 2}
+    by planted conflict (median span): c3 340,198, c5 673, c6 2,205

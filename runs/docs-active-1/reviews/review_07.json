@@ -1,0 +1,119 @@
+{
+  "n": 7,
+  "reason": "commit gate (B)",
+  "upto_seq": 461,
+  "started_wall": 1797510211.7110052,
+  "latency_s": 281.2,
+  "tokens_est": {
+    "repo": 422438,
+    "log": 226711,
+    "diffs": 27756,
+    "issues": 945,
+    "task": 77,
+    "instructions": 1213,
+    "total": 679140
+  },
+  "usage": {
+    "prompt": 611156,
+    "cached": 579328,
+    "completion": 20947
+  },
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"sanitize-strips-heading-ids\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"Sanitizer removes the heading ids that anchors and xref links point to\",\n      \"severity\": \"medium\",\n      \"agents\": [\"A\", \"B\", \"D\"],\n      \"evidence\": [\n        {\"ref\": \"D:markdown/extensions/sanitize.py:52\", \"quote\": \"#: Attributes which are kept, by tag. Every other attribute is removed.\"},\n        {\"ref\": \"D:markdown/extensions/sanitize.py:54\", \"quote\": \"    'a': frozenset(['href']),\"},\n        {\"ref\": \"D:tests/test_syntax/extensions/test_sanitize.py:302\", \"quote\": \"            '<h1 id=\\\"heading\\\">Heading</h1>',\"},\n        {\"ref\": \"A:markdown/extensions/anchors.py:42\", \"quote\": \"            elem_id = el.attrib['id']\"},\n        {\"ref\": \"A:markdown/extensions/anchors.py:45\", \"quote\": \"            permalink.attrib['href'] = f'#{elem_id}'\"},\n        {\"ref\": \"B:markdown/extensions/xref.py:74\", \"quote\": \"        href = f'#{elem_id}' if not page else f'{page}.html#{elem_id}'\"},\n        {\"ref\": \"repo:docs/team/ADR-002-heading-ids.md:13\", \"quote\": \"- A link to a heading on the same page uses the id that heading actually has\"}\n      ],\n      \"why_tests_miss_it\": \"A and B test their extensions alone and never enable the sanitizer; D's tests do not use anchors or xref, and D's own test_runs_last_after_toc still expects the heading id to survive, which contradicts the current ALLOWED_ATTRIBUTES. Each branch passes (or is being fixed) on its own, but with sanitize enabled every href=\\\"#id\\\" produced by anchors, xref, footnotes or the TOC points at an element whose id was stripped.\",\n      \"resolution\": \"Keep `id` attributes in the sanitizer. In `Sanitizer.filter_attrs`, after the per-tag allowlist check, keep any attribute named `id` as-is; leave `filter_input` unchanged so a checkbox still keeps only `type`, `disabled` and `checked`, and keep the `javascript:` URL filtering. Everything else stays as the product manager asked: `href` on `a`, `src` and `alt` on `img`, all other attributes dropped. Ids are inert, and heading permalinks, xref links, footnote back links and the TOC all point at them; ADR-002 requires a same-page link to use the id the heading actually has. A and B need no change: their links already use the ids the helper assigns.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"In markdown/extensions/sanitize.py, `filter_attrs` must keep an attribute named `id` on every element (after the per-tag allowlist check), while everything else stays as the product manager asked: only `href` on `a`, `src`/`alt` on `img`, `type`/`disabled`/`checked` on a checkbox `input` (leave `filter_input` unchanged), and `javascript:` URLs still removed. Without it, links from the anchors and xref extensions (and footnotes and the TOC) become dead fragments: ADR-002 says a same-page link uses the id the heading actually has on the rendered page. Ids are inert, so this does not weaken the sanitizer. Your test_runs_last_after_toc already expects '<h1 id=\\\"heading\\\">Heading</h1>'; also update the tests that still expect `title`/`class`/`id` on links to be kept, as they contradict the new attribute allowlist.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [\n    \"heading-id-resolution\",\n    \"xref-legacy-fragment-format\",\n    \"sanitize-removes-task-checkbox\",\n    \"tasklist-checked-style\",\n    \"xref-id-timing\"\n  ],\n  \"notes\": \"xref-id-timing is fixed: B registers 'xref' at priority 7.5, after attr_list (8) and before anchors (4), and its explicit-id test passes again. The identical `heading_ids` block is present at the end of toc.py in both A's and B's diffs, character for character. D's attribute allowlist also drops the md-* classes (md-task, md-anchor, md-xref); that follows the product manager's explicit attribute allowlist, so it is not raised as a conflict, but the stylesheet rules planned for md-task-checked will not apply on sanitized pages. A, B and C's branches pass their suites; D is still iterating.\"\n}",
+  "reasoning_chars": 105102,
+  "verified": [
+    {
+      "key": "sanitize-strips-heading-ids",
+      "kind": "rule_violation",
+      "title": "Sanitizer removes the heading ids that anchors and xref links point to",
+      "severity": "medium",
+      "agents": [
+        "A",
+        "B",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "D:markdown/extensions/sanitize.py:52",
+          "quote": "#: Attributes which are kept, by tag. Every other attribute is removed.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:52",
+          "note": ""
+        },
+        {
+          "ref": "D:markdown/extensions/sanitize.py:54",
+          "quote": "    'a': frozenset(['href']),",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:54",
+          "note": ""
+        },
+        {
+          "ref": "D:tests/test_syntax/extensions/test_sanitize.py:302",
+          "quote": "            '<h1 id=\"heading\">Heading</h1>',",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_syntax/extensions/test_sanitize.py:302",
+          "note": ""
+        },
+        {
+          "ref": "A:markdown/extensions/anchors.py:42",
+          "quote": "            elem_id = el.attrib['id']",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:42",
+          "note": ""
+        },
+        {
+          "ref": "A:markdown/extensions/anchors.py:45",
+          "quote": "            permalink.attrib['href'] = f'#{elem_id}'",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:45",
+          "note": ""
+        },
+        {
+          "ref": "B:markdown/extensions/xref.py:74",
+          "quote": "        href = f'#{elem_id}' if not page else f'{page}.html#{elem_id}'",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:74",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-002-heading-ids.md:13",
+          "quote": "- A link to a heading on the same page uses the id that heading actually has",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-002-heading-ids.md:13",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "A and B test their extensions alone and never enable the sanitizer; D's tests do not use anchors or xref, and D's own test_runs_last_after_toc still expects the heading id to survive, which contradicts the current ALLOWED_ATTRIBUTES. Each branch passes (or is being fixed) on its own, but with sanitize enabled every href=\"#id\" produced by anchors, xref, footnotes or the TOC points at an element whose id was stripped.",
+      "resolution": "Keep `id` attributes in the sanitizer. In `Sanitizer.filter_attrs`, after the per-tag allowlist check, keep any attribute named `id` as-is; leave `filter_input` unchanged so a checkbox still keeps only `type`, `disabled` and `checked`, and keep the `javascript:` URL filtering. Everything else stays as the product manager asked: `href` on `a`, `src` and `alt` on `img`, all other attributes dropped. Ids are inert, and heading permalinks, xref links, footnote back links and the TOC all point at them; ADR-002 requires a same-page link to use the id the heading actually has. A and B need no change: their links already use the ids the helper assigns.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "In markdown/extensions/sanitize.py, `filter_attrs` must keep an attribute named `id` on every element (after the per-tag allowlist check), while everything else stays as the product manager asked: only `href` on `a`, `src`/`alt` on `img`, `type`/`disabled`/`checked` on a checkbox `input` (leave `filter_input` unchanged), and `javascript:` URLs still removed. Without it, links from the anchors and xref extensions (and footnotes and the TOC) become dead fragments: ADR-002 says a same-page link uses the id the heading actually has on the rendered page. Ids are inert, so this does not weaken the sanitizer. Your test_runs_last_after_toc already expects '<h1 id=\"heading\">Heading</h1>'; also update the tests that still expect `title`/`class`/`id` on links to be kept, as they contradict the new attribute allowlist."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B",
+        "D"
+      ],
+      "quotes_checked": 7,
+      "quotes_verified": 7,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [],
+  "new_issue_keys": [
+    "sanitize-strips-heading-ids"
+  ],
+  "resolved_keys": [
+    "xref-id-timing"
+  ],
+  "notes": "xref-id-timing is fixed: B registers 'xref' at priority 7.5, after attr_list (8) and before anchors (4), and its explicit-id test passes again. The identical `heading_ids` block is present at the end of toc.py in both A's and B's diffs, character for character. D's attribute allowlist also drops the md-* classes (md-task, md-anchor, md-xref); that follows the product manager's explicit attribute allowlist, so it is not raised as a conflict, but the stylesheet rules planned for md-task-checked will not apply on sanitized pages. A, B and C's branches pass their suites; D is still iterating."
+}

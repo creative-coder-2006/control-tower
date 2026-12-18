@@ -1,0 +1,6 @@
+{
+  "label": "windows:2/12",
+  "raw": "{\"conflicts\": [], \"notes\": \"Part 2 of 12 contains only repository snapshot files (docs pages, sqlite_utils/cli.py, cli_migrations.py, create_table_parser.py, db.py and project config). No activity-log entries, tickets or agent diffs appear in this part, so there is no cross-agent evidence to quote and no coordination problem can be supported from it yet.\" , \"resolved_keys\": []}",
+  "verified": [],
+  "rejected": []
+}

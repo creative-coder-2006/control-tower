@@ -1,0 +1,6 @@
+{
+  "label": "windows:2/6",
+  "raw": "{\"conflicts\": [], \"notes\": \"This window (part 2 of 6) contains only repository snapshot material (repo:markdown/extensions/*.py, htmlparser.py, inlinepatterns.py, postprocessors.py, preprocessors.py, serializers.py, test_tools.py, treeprocessors.py, util.py, mkdocs.yml, pyproject.toml and test files). It includes no activity-log entries (E-numbers), no tickets or messages, and no agent diffs for A, B, C or D, so no cross-agent coordination problem can be evidenced from this part. Nothing reported.\" , \"resolved_keys\": []}",
+  "verified": [],
+  "rejected": []
+}

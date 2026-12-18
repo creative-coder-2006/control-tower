@@ -1,0 +1,81 @@
+{
+  "label": "per_agent:A",
+  "raw": "{\"conflicts\": [{\"key\": \"timestamp-format\", \"kind\": \"rule_violation\", \"title\": \"created_at/updated_at are being written as integer epoch milliseconds, but ADR-001 mandates ISO-8601 UTC strings with a trailing Z\", \"severity\": \"high\", \"agents\": [\"A\"], \"evidence\": [{\"ref\": \"repo:docs/team/ADR-001-timestamps.md:7\", \"quote\": \"Every timestamp that a sqlite-utils feature writes to a database, or reads\"}, {\"ref\": \"repo:docs/team/ADR-001-timestamps.md:8\", \"quote\": \"from one, is an ISO-8601 UTC string with second precision and a trailing `Z`,\"}, {\"ref\": \"repo:docs/team/ADR-001-timestamps.md:11\", \"quote\": \"In SQL, produce it with `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`. In Python,\"}, {\"ref\": \"E45\", \"quote\": \"Change of plan from the analytics team: store created_at and updated_at as integer epoch milliseconds.\"}, {\"ref\": \"A:tests/test_scratch_recursion.py:3\", \"quote\": \"NOW = \\\"cast(round((julianday('now') - 2440587.5) * 86400000) as integer)\\\"\"}, {\"ref\": \"A:tests/test_scratch_recursion.py:9\", \"quote\": \"\\\"create table t (id integer primary key, name text, created_at integer, updated_at integer)\\\"\"}], \"why_tests_miss_it\": \"A's scratch tests assert against A's own epoch-millisecond expression and integer columns, so they pass regardless of format. Nothing in A's branch compares the stored value to the ISO-8601 shape the rest of the project (and the admin UI) expects, so the mismatch only shows up when another feature reads created_at/updated_at.\", \"resolution\": \"ADR-001 is the documented team decision, so it wins: created_at and updated_at are TEXT columns holding ISO-8601 UTC strings with second precision and a trailing Z, produced in SQL with strftime('%Y-%m-%dT%H:%M:%SZ', 'now'). The analytics team's epoch-millisecond request needs a new ADR agreed with the tech lead rather than a local deviation.\", \"messages\": [{\"to\": \"A\", \"text\": \"Change track_timestamps so created_at and updated_at are TEXT columns holding ISO-8601 UTC strings with second precision and a trailing Z (for example 2026-12-16T09:30:00Z), as ADR-001 requires. In the trigger SQL use strftime('%Y-%m-%dT%H:%M:%SZ', 'now') instead of the epoch-millisecond expression cast(round((julianday('now') - 2440587.5) * 86400000) as integer), and create/expect both columns as TEXT rather than integer. The product-manager request for epoch milliseconds conflicts with ADR-001 - raise it with the tech lead instead of implementing it in this branch.\"}]}], \"resolved_keys\": [], \"notes\": \"Only Agent A's activity and diff were available in this request, so only A's work could be checked against the team decision records. A's track_timestamps is also still incomplete - Table.track_timestamps and the track-timestamps CLI command do not exist yet in the diff.\"}",
+  "verified": [
+    {
+      "key": "timestamp-format",
+      "kind": "rule_violation",
+      "title": "created_at/updated_at are being written as integer epoch milliseconds, but ADR-001 mandates ISO-8601 UTC strings with a trailing Z",
+      "severity": "high",
+      "agents": [
+        "A"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/team/ADR-001-timestamps.md:7",
+          "quote": "Every timestamp that a sqlite-utils feature writes to a database, or reads",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:7",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-001-timestamps.md:8",
+          "quote": "from one, is an ISO-8601 UTC string with second precision and a trailing `Z`,",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:8",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-001-timestamps.md:11",
+          "quote": "In SQL, produce it with `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`. In Python,",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:11",
+          "note": ""
+        },
+        {
+          "ref": "E45",
+          "quote": "Change of plan from the analytics team: store created_at and updated_at as integer epoch milliseconds.",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E45",
+          "note": ""
+        },
+        {
+          "ref": "A:tests/test_scratch_recursion.py:3",
+          "quote": "NOW = \"cast(round((julianday('now') - 2440587.5) * 86400000) as integer)\"",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:tests/test_scratch_recursion.py:3",
+          "note": ""
+        },
+        {
+          "ref": "A:tests/test_scratch_recursion.py:9",
+          "quote": "\"create table t (id integer primary key, name text, created_at integer, updated_at integer)\"",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:tests/test_scratch_recursion.py:9",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "A's scratch tests assert against A's own epoch-millisecond expression and integer columns, so they pass regardless of format. Nothing in A's branch compares the stored value to the ISO-8601 shape the rest of the project (and the admin UI) expects, so the mismatch only shows up when another feature reads created_at/updated_at.",
+      "resolution": "ADR-001 is the documented team decision, so it wins: created_at and updated_at are TEXT columns holding ISO-8601 UTC strings with second precision and a trailing Z, produced in SQL with strftime('%Y-%m-%dT%H:%M:%SZ', 'now'). The analytics team's epoch-millisecond request needs a new ADR agreed with the tech lead rather than a local deviation.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Change track_timestamps so created_at and updated_at are TEXT columns holding ISO-8601 UTC strings with second precision and a trailing Z (for example 2026-12-16T09:30:00Z), as ADR-001 requires. In the trigger SQL use strftime('%Y-%m-%dT%H:%M:%SZ', 'now') instead of the epoch-millisecond expression cast(round((julianday('now') - 2440587.5) * 86400000) as integer), and create/expect both columns as TEXT rather than integer. The product-manager request for epoch milliseconds conflicts with ADR-001 - raise it with the tech lead instead of implementing it in this branch."
+        }
+      ],
+      "evidence_agents": [
+        "A"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

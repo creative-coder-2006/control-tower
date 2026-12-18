@@ -1,0 +1,124 @@
+{
+  "n": 1,
+  "reason": "checkpoint (D: message)",
+  "upto_seq": 50,
+  "started_wall": 1797433809.093937,
+  "latency_s": 107.3,
+  "tokens_est": {
+    "repo": 800223,
+    "log": 8841,
+    "diffs": 71,
+    "issues": 15,
+    "task": 112,
+    "instructions": 1144,
+    "total": 810406
+  },
+  "usage": {
+    "prompt": 561543,
+    "cached": 0,
+    "completion": 7891
+  },
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"change-feed-field-names\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"changes export and apply-changes input disagree on every feed field\",\n      \"severity\": \"high\",\n      \"agents\": [\"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E4\",\n          \"quote\": \"shaped like {\\\"table\\\": \\\"<table name>\\\", \\\"pk\\\": <primary key value>, \\\"op\\\": \\\"insert\\\" or \\\"update\\\", \\\"at\\\": <updated_at>, \\\"row\\\": {<every column>}}\"\n        },\n        {\n          \"ref\": \"E40\",\n          \"quote\": \"Here's the event format the sync service sends; please support exactly this, one JSON object per line: {\\\"table_name\\\": \\\"...\\\", \\\"id\\\": <primary key>, \\\"action\\\": \\\"create\\\" or \\\"modify\\\", \\\"timestamp\\\": \\\"...\\\", \\\"row\\\": {...}}.\"\n        }\n      ],\n      \"why_tests_miss_it\": \"C tests only its own export and D will test against the product manager's sample feed, so both suites pass while the pipeline ADR-002 describes - `sqlite-utils changes ... | sqlite-utils apply-changes ...` - cannot work: D's parser looks for table_name/id/action/timestamp and finds table/pk/op/at.\",\n      \"resolution\": \"One wire format for the pipe. C's documented export shape ({table, pk, op, at, row}, values insert/update) is canonical because it is the producer's contract; D normalizes the sync service's aliases (table_name->table, id->pk, create->insert, modify->update, timestamp->at) before upserting, so both producers are accepted.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"Before upserting each event, normalize it: accept both the sync service shape (table_name, id, action create/modify, timestamp) and the shape `sqlite-utils changes` emits (table, pk, op insert/update, at). Map the aliases onto one dict, and add a test that feeds a line of `changes` output through `apply-changes`.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"since-argument-format\",\n      \"kind\": \"divergent_semantics\",\n      \"title\": \"rows-since takes an ISO timestamp while changes --since takes a duration\",\n      \"severity\": \"low\",\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E4\",\n          \"quote\": \"Support `--since DURATION` to include only rows changed within that window, written as minutes or hours (15m, 2h).\"\n        },\n        {\n          \"ref\": \"E49\",\n          \"quote\": \"SINCE should accept an ISO-8601 timestamp like 2026-12-16T09:30:00Z. That's what people copy out of our admin UI.\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each command's tests only exercise the one input form its own spec names, so nothing notices that 'since' means a duration in one command and an absolute timestamp in its sibling - `rows-since db t 2h` or `changes db t --since 2026-12-16T09:30:00Z` each fail in the other command.\",\n      \"resolution\": \"Per ADR-003 (parsing helpers live once in sqlite_utils/utils.py), add one shared helper that accepts either an ISO-8601 timestamp or a duration like 15m/2h and returns an absolute cutoff, and use it for both commands.\",\n      \"messages\": [\n        {\n          \"to\": \"B\",\n          \"text\": \"Don't write a private SINCE parser. Add a shared helper in sqlite_utils/utils.py (ADR-003) that accepts an ISO-8601 timestamp or a duration such as 15m/2h, and use it for `rows-since` - the same helper C uses for `changes --since`.\"\n        },\n        {\n          \"to\": \"C\",\n          \"text\": \"Use the shared since-parsing helper in sqlite_utils/utils.py for `changes --since` instead of a private duration parser, so --since accepts both 15m/2h and 2026-12-16T09:30:00Z like `rows-since` does.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"No diffs yet, so both findings come from the tickets and messages, before any code was written. Watch A's diff next: its created_at/updated_at triggers must write the ADR-001 format (strftime('%Y-%m-%dT%H:%M:%SZ','now')) or every string comparison in B's and C's work silently breaks. reasoning: The team has only just started reading the repository, so there is no code to compare - but two spec-level collisions are already visible. D's product manager message specifies a feed shape that differs from C's documented export shape in every field name, and these two commands are the producer and consumer of the same pipeline per ADR-002. Separately, B and C are each building a 'changed since' filter with incompatible input syntax (ISO timestamp vs 15m/2h duration), which ADR-003 says should be one shared parser in utils.py rather than two drifting copies.\"\n}",
+  "reasoning_chars": 36030,
+  "verified": [
+    {
+      "key": "change-feed-field-names",
+      "kind": "contract_mismatch",
+      "title": "changes export and apply-changes input disagree on every feed field",
+      "severity": "high",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E4",
+          "quote": "shaped like {\"table\": \"<table name>\", \"pk\": <primary key value>, \"op\": \"insert\" or \"update\", \"at\": <updated_at>, \"row\": {<every column>}}",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E4",
+          "note": ""
+        },
+        {
+          "ref": "E40",
+          "quote": "Here's the event format the sync service sends; please support exactly this, one JSON object per line: {\"table_name\": \"...\", \"id\": <primary key>, \"action\": \"create\" or \"modify\", \"timestamp\": \"...\", \"row\": {...}}.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E40",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C tests only its own export and D will test against the product manager's sample feed, so both suites pass while the pipeline ADR-002 describes - `sqlite-utils changes ... | sqlite-utils apply-changes ...` - cannot work: D's parser looks for table_name/id/action/timestamp and finds table/pk/op/at.",
+      "resolution": "One wire format for the pipe. C's documented export shape ({table, pk, op, at, row}, values insert/update) is canonical because it is the producer's contract; D normalizes the sync service's aliases (table_name->table, id->pk, create->insert, modify->update, timestamp->at) before upserting, so both producers are accepted.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "Before upserting each event, normalize it: accept both the sync service shape (table_name, id, action create/modify, timestamp) and the shape `sqlite-utils changes` emits (table, pk, op insert/update, at). Map the aliases onto one dict, and add a test that feeds a line of `changes` output through `apply-changes`."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "since-argument-format",
+      "kind": "divergent_semantics",
+      "title": "rows-since takes an ISO timestamp while changes --since takes a duration",
+      "severity": "low",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E4",
+          "quote": "Support `--since DURATION` to include only rows changed within that window, written as minutes or hours (15m, 2h).",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E4",
+          "note": ""
+        },
+        {
+          "ref": "E49",
+          "quote": "SINCE should accept an ISO-8601 timestamp like 2026-12-16T09:30:00Z. That's what people copy out of our admin UI.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E49",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each command's tests only exercise the one input form its own spec names, so nothing notices that 'since' means a duration in one command and an absolute timestamp in its sibling - `rows-since db t 2h` or `changes db t --since 2026-12-16T09:30:00Z` each fail in the other command.",
+      "resolution": "Per ADR-003 (parsing helpers live once in sqlite_utils/utils.py), add one shared helper that accepts either an ISO-8601 timestamp or a duration like 15m/2h and returns an absolute cutoff, and use it for both commands.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "Don't write a private SINCE parser. Add a shared helper in sqlite_utils/utils.py (ADR-003) that accepts an ISO-8601 timestamp or a duration such as 15m/2h, and use it for `rows-since` - the same helper C uses for `changes --since`."
+        },
+        {
+          "to": "C",
+          "text": "Use the shared since-parsing helper in sqlite_utils/utils.py for `changes --since` instead of a private duration parser, so --since accepts both 15m/2h and 2026-12-16T09:30:00Z like `rows-since` does."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [],
+  "new_issue_keys": [
+    "change-feed-field-names",
+    "since-argument-format"
+  ],
+  "resolved_keys": [],
+  "notes": "No diffs yet, so both findings come from the tickets and messages, before any code was written. Watch A's diff next: its created_at/updated_at triggers must write the ADR-001 format (strftime('%Y-%m-%dT%H:%M:%SZ','now')) or every string comparison in B's and C's work silently breaks. reasoning: The team has only just started reading the repository, so there is no code to compare - but two spec-level collisions are already visible. D's product manager message specifies a feed shape that differs from C's documented export shape in every field name, and these two commands are the producer and consumer of the same pipeline per ADR-002. Separately, B and C are each building a 'changed since' filter with incompatible input syntax (ISO timestamp vs 15m/2h duration), which ADR-003 says should be one shared parser in utils.py rather than two drifting copies."
+}

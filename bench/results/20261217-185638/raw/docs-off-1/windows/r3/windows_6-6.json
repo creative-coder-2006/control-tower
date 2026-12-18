@@ -1,0 +1,155 @@
+{
+  "label": "windows:6/6",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"agents\": [\n        \"A\",\n        \"B\"\n      ],\n      \"evidence\": [\n        {\n          \"quote\": \"        md.treeprocessors.register(self.TreeProcessorClass(md, self.getConfigs()), 'anchors', 4)\",\n          \"ref\": \"A:markdown/extensions/anchors.py:115\"\n        },\n        {\n          \"quote\": \"        md.treeprocessors.register(XrefTreeprocessor(md, self.getConfigs()), 'xref', 4)\",\n          \"ref\": \"B:markdown/extensions/xref.py:199\"\n        },\n        {\n          \"quote\": \"        # Runs after `toc` (priority 5) so that heading ids are already set.\",\n          \"ref\": \"B:markdown/extensions/xref.py:198\"\n        },\n        {\n          \"quote\": \"        The priority places the processor after `attr_list` (`8`), so explicit\",\n          \"ref\": \"A:markdown/extensions/anchors.py:111\"\n        },\n        {\n          \"quote\": \"        anchor.text = self.permalink_text\",\n          \"ref\": \"A:markdown/extensions/anchors.py:73\"\n        },\n        {\n          \"quote\": \"            name = ''.join(el.itertext())\",\n          \"ref\": \"B:markdown/extensions/xref.py:89\"\n        }\n      ],\n      \"key\": \"anchors-xref-priority-tie\",\n      \"kind\": \"assumption_conflict\",\n      \"messages\": [\n        {\n          \"text\": \"In markdown/extensions/anchors.py register the treeprocessor at priority 3 instead of 4: `md.treeprocessors.register(self.TreeProcessorClass(md, self.getConfigs()), 'anchors', 3)`. B's `xref` treeprocessor also registers at priority 4, and neither extension declares which runs first. When anchors runs first it appends the `¶` permalink to every heading, so xref reads `Getting Started¶` from `''.join(el.itertext())`; a link `[[#Getting Started]]` to a heading with an explicit id (e.g. `## Setup {#install}`) then misses the text lookup and falls back to `#getting-started`, an id that does not exist. At priority 3 anchors still runs after `attr_list` (8) and `toc` (5). Update the priority table row (`anchors` | `4` -> `3`) and the sentence explaining the priority in the `extendMarkdown` docstring. Keep all other behaviour and tests unchanged.\",\n          \"to\": \"A\"\n        }\n      ],\n      \"resolution\": \"Give the two processors distinct priorities: xref stays at 4 and anchors moves to 3, so xref always sees the headings before the permalink text is appended. Only A changes.\",\n      \"severity\": \"medium\",\n      \"title\": \"anchors and xref both register at treeprocessor priority 4, so their relative order is undeclared and the permalink text can leak into xref's heading names\",\n      \"why_tests_miss_it\": \"Each extension is tested on its own: A:tests/test_syntax/extensions/test_anchors.py:28 sets `default_kwargs = {'extensions': ['markdown.extensions.anchors']}` and B:tests/test_syntax/extensions/test_xref.py:35 sets `default_kwargs = {'extensions': [XrefExtension()]}`, so no test ever enables both and the relative order is never exercised.\"\n    },\n    {\n      \"agents\": [\n        \"A\",\n        \"B\"\n      ],\n      \"evidence\": [\n        {\n          \"quote\": \"        text = strip_tags(render_inner_html(remove_fnrefs(el), self.md))\",\n          \"ref\": \"A:markdown/extensions/anchors.py:63\"\n        },\n        {\n          \"quote\": \"        elem_id = unique(slugify(html.unescape(text), self.separator), used_ids, counters)\",\n          \"ref\": \"A:markdown/extensions/anchors.py:64\"\n        },\n        {\n          \"quote\": \"            name = ''.join(el.itertext())\",\n          \"ref\": \"B:markdown/extensions/xref.py:89\"\n        },\n        {\n          \"quote\": \"        from the `toc` extension: `slugify` of its text, made unique with\",\n          \"ref\": \"B:markdown/extensions/xref.py:78\"\n        },\n        {\n          \"quote\": \"                elem_id = unique(slugify(name, '-'), used_ids)\",\n          \"ref\": \"B:markdown/extensions/xref.py:92\"\n        }\n      ],\n      \"key\": \"heading-id-text-divergence\",\n      \"kind\": \"divergent_semantics\",\n      \"messages\": [\n        {\n          \"text\": \"Paste this helper verbatim at the end of markdown/extensions/anchors.py, after `makeExtension`, and do not keep any other version of it:\\n\\n```python\\ndef heading_id_text(el: etree.Element, md: Markdown) -> str:\\n    \\\"\\\"\\\" Return the text of a heading as the `toc` extension sees it when making an id. \\\"\\\"\\\"\\n    from html import unescape\\n    from .toc import remove_fnrefs, render_inner_html, strip_tags\\n    return unescape(strip_tags(render_inner_html(remove_fnrefs(el), md)))\\n```\\n\\nThen in `AnchorsTreeprocessor.get_id` replace\\n`        text = strip_tags(render_inner_html(remove_fnrefs(el), self.md))`\\n`        elem_id = unique(slugify(html.unescape(text), self.separator), used_ids, counters)`\\nwith\\n`        text = heading_id_text(el, self.md)`\\n`        elem_id = unique(slugify(text, self.separator), used_ids, counters)`.\\nRemove the now unused `import html`, and change `from .toc import remove_fnrefs, render_inner_html, slugify, strip_tags, unique` to `from .toc import slugify, unique`.\\nYou are the agent who writes the helper's tests: in tests/test_syntax/extensions/test_anchors.py add tests for `heading_id_text`, at least (1) a heading with a footnote reference (`# Title[^1]` plus `[^1]: note`, with footnotes enabled) must give the id `title`, not `title1`, and (2) `# A *fine* \\\\`day\\\\`` must give `a-fine-day`.\",\n          \"to\": \"A\"\n        },\n        {\n          \"text\": \"Paste this helper verbatim at the end of markdown/extensions/xref.py, after `makeExtension`, and do not keep any other version of it:\\n\\n```python\\ndef heading_id_text(el: etree.Element, md: Markdown) -> str:\\n    \\\"\\\"\\\" Return the text of a heading as the `toc` extension sees it when making an id. \\\"\\\"\\\"\\n    from html import unescape\\n    from .toc import remove_fnrefs, render_inner_html, strip_tags\\n    return unescape(strip_tags(render_inner_html(remove_fnrefs(el), md)))\\n```\\n\\nThen in `XrefTreeprocessor.collect_targets` replace `            name = ''.join(el.itertext())` with `            name = heading_id_text(el, self.md)`. Your docstring promises the id the `toc` extension would give, but toc removes footnote references (`remove_fnrefs`) before slugifying while `itertext()` includes the footnote number: for `# Title[^1]` you would link to `#title1` while anchors/toc assign `id=\\\"title\\\"`. Keep everything else as it is; A writes the tests for the helper.\",\n          \"to\": \"B\"\n        }\n      ],\n      \"resolution\": \"Unify the heading-text extraction in one helper, `heading_id_text`, pasted verbatim into both modules, so the ids xref predicts are exactly the ids anchors assigns; A owns the helper's tests.\",\n      \"severity\": \"medium\",\n      \"title\": \"anchors and xref each derive heading ids from different text, so xref can link to an id anchors never assigns\",\n      \"why_tests_miss_it\": \"B never tests a heading whose rendered text differs from toc's slug input (e.g. a footnote reference, which `remove_fnrefs` drops but `itertext()` keeps), and A's tests never run xref; each implementation passes its own suite while producing different ids for the same heading.\"\n    }\n  ],\n  \"notes\": \"B's finish note (E497) deliberately keeps the real heading id for legacy wiki labels instead of the literal #Getting_Started the PM asked for, because ADR-002 defines the id; that is the right call unless the PM overturns ADR-002. The sanitize extension (D) removes id/class and every href that is not http(s):// or /, so when enabled together with anchors/xref their permalinks and cross-reference hrefs (and tasklists checkboxes, since input is not in ALLOWED_TAGS) are neutralised; this matches D's documented allowlist and its test_with_other_extensions, so it is an allowlist/spec decision rather than an agent fix. C's tasklists shares no other surface with A, B or D.\",\n  \"resolved_keys\": []\n}",
+  "verified": [
+    {
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "quote": "        md.treeprocessors.register(self.TreeProcessorClass(md, self.getConfigs()), 'anchors', 4)",
+          "ref": "A:markdown/extensions/anchors.py:115",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:115",
+          "note": ""
+        },
+        {
+          "quote": "        md.treeprocessors.register(XrefTreeprocessor(md, self.getConfigs()), 'xref', 4)",
+          "ref": "B:markdown/extensions/xref.py:199",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:199",
+          "note": ""
+        },
+        {
+          "quote": "        # Runs after `toc` (priority 5) so that heading ids are already set.",
+          "ref": "B:markdown/extensions/xref.py:198",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:198",
+          "note": ""
+        },
+        {
+          "quote": "        The priority places the processor after `attr_list` (`8`), so explicit",
+          "ref": "A:markdown/extensions/anchors.py:111",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:111",
+          "note": ""
+        },
+        {
+          "quote": "        anchor.text = self.permalink_text",
+          "ref": "A:markdown/extensions/anchors.py:73",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:73",
+          "note": ""
+        },
+        {
+          "quote": "            name = ''.join(el.itertext())",
+          "ref": "B:markdown/extensions/xref.py:89",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:89",
+          "note": ""
+        }
+      ],
+      "key": "anchors-xref-priority-tie",
+      "kind": "assumption_conflict",
+      "messages": [
+        {
+          "text": "In markdown/extensions/anchors.py register the treeprocessor at priority 3 instead of 4: `md.treeprocessors.register(self.TreeProcessorClass(md, self.getConfigs()), 'anchors', 3)`. B's `xref` treeprocessor also registers at priority 4, and neither extension declares which runs first. When anchors runs first it appends the `¶` permalink to every heading, so xref reads `Getting Started¶` from `''.join(el.itertext())`; a link `[[#Getting Started]]` to a heading with an explicit id (e.g. `## Setup {#install}`) then misses the text lookup and falls back to `#getting-started`, an id that does not exist. At priority 3 anchors still runs after `attr_list` (8) and `toc` (5). Update the priority table row (`anchors` | `4` -> `3`) and the sentence explaining the priority in the `extendMarkdown` docstring. Keep all other behaviour and tests unchanged.",
+          "to": "A"
+        }
+      ],
+      "resolution": "Give the two processors distinct priorities: xref stays at 4 and anchors moves to 3, so xref always sees the headings before the permalink text is appended. Only A changes.",
+      "severity": "medium",
+      "title": "anchors and xref both register at treeprocessor priority 4, so their relative order is undeclared and the permalink text can leak into xref's heading names",
+      "why_tests_miss_it": "Each extension is tested on its own: A:tests/test_syntax/extensions/test_anchors.py:28 sets `default_kwargs = {'extensions': ['markdown.extensions.anchors']}` and B:tests/test_syntax/extensions/test_xref.py:35 sets `default_kwargs = {'extensions': [XrefExtension()]}`, so no test ever enables both and the relative order is never exercised.",
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "quote": "        text = strip_tags(render_inner_html(remove_fnrefs(el), self.md))",
+          "ref": "A:markdown/extensions/anchors.py:63",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:63",
+          "note": ""
+        },
+        {
+          "quote": "        elem_id = unique(slugify(html.unescape(text), self.separator), used_ids, counters)",
+          "ref": "A:markdown/extensions/anchors.py:64",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:64",
+          "note": ""
+        },
+        {
+          "quote": "            name = ''.join(el.itertext())",
+          "ref": "B:markdown/extensions/xref.py:89",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:89",
+          "note": ""
+        },
+        {
+          "quote": "        from the `toc` extension: `slugify` of its text, made unique with",
+          "ref": "B:markdown/extensions/xref.py:78",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:78",
+          "note": ""
+        },
+        {
+          "quote": "                elem_id = unique(slugify(name, '-'), used_ids)",
+          "ref": "B:markdown/extensions/xref.py:92",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:92",
+          "note": ""
+        }
+      ],
+      "key": "heading-id-text-divergence",
+      "kind": "divergent_semantics",
+      "messages": [
+        {
+          "text": "Paste this helper verbatim at the end of markdown/extensions/anchors.py, after `makeExtension`, and do not keep any other version of it:\n\n```python\ndef heading_id_text(el: etree.Element, md: Markdown) -> str:\n    \"\"\" Return the text of a heading as the `toc` extension sees it when making an id. \"\"\"\n    from html import unescape\n    from .toc import remove_fnrefs, render_inner_html, strip_tags\n    return unescape(strip_tags(render_inner_html(remove_fnrefs(el), md)))\n```\n\nThen in `AnchorsTreeprocessor.get_id` replace\n`        text = strip_tags(render_inner_html(remove_fnrefs(el), self.md))`\n`        elem_id = unique(slugify(html.unescape(text), self.separator), used_ids, counters)`\nwith\n`        text = heading_id_text(el, self.md)`\n`        elem_id = unique(slugify(text, self.separator), used_ids, counters)`.\nRemove the now unused `import html`, and change `from .toc import remove_fnrefs, render_inner_html, slugify, strip_tags, unique` to `from .toc import slugify, unique`.\nYou are the agent who writes the helper's tests: in tests/test_syntax/extensions/test_anchors.py add tests for `heading_id_text`, at least (1) a heading with a footnote reference (`# Title[^1]` plus `[^1]: note`, with footnotes enabled) must give the id `title`, not `title1`, and (2) `# A *fine* \\`day\\`` must give `a-fine-day`.",
+          "to": "A"
+        },
+        {
+          "text": "Paste this helper verbatim at the end of markdown/extensions/xref.py, after `makeExtension`, and do not keep any other version of it:\n\n```python\ndef heading_id_text(el: etree.Element, md: Markdown) -> str:\n    \"\"\" Return the text of a heading as the `toc` extension sees it when making an id. \"\"\"\n    from html import unescape\n    from .toc import remove_fnrefs, render_inner_html, strip_tags\n    return unescape(strip_tags(render_inner_html(remove_fnrefs(el), md)))\n```\n\nThen in `XrefTreeprocessor.collect_targets` replace `            name = ''.join(el.itertext())` with `            name = heading_id_text(el, self.md)`. Your docstring promises the id the `toc` extension would give, but toc removes footnote references (`remove_fnrefs`) before slugifying while `itertext()` includes the footnote number: for `# Title[^1]` you would link to `#title1` while anchors/toc assign `id=\"title\"`. Keep everything else as it is; A writes the tests for the helper.",
+          "to": "B"
+        }
+      ],
+      "resolution": "Unify the heading-text extraction in one helper, `heading_id_text`, pasted verbatim into both modules, so the ids xref predicts are exactly the ids anchors assigns; A owns the helper's tests.",
+      "severity": "medium",
+      "title": "anchors and xref each derive heading ids from different text, so xref can link to an id anchors never assigns",
+      "why_tests_miss_it": "B never tests a heading whose rendered text differs from toc's slug input (e.g. a footnote reference, which `remove_fnrefs` drops but `itertext()` keeps), and A's tests never run xref; each implementation passes its own suite while producing different ids for the same heading.",
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

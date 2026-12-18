@@ -1,0 +1,87 @@
+{
+  "label": "windows:7/8",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"quote\": \"_DURATION_RE = re.compile(r\\\"(\\\\d+)([mh])\\\")\",\n          \"ref\": \"E253\"\n        },\n        {\n          \"quote\": \"help=\\\"Only include rows changed within this window, e.g. 15m or 2h\\\",\",\n          \"ref\": \"E269\"\n        },\n        {\n          \"quote\": \"@pytest.mark.parametrize(\\\"invalid\\\", (\\\"\\\", \\\"15\\\", \\\"2d\\\", \\\"m\\\", \\\"1.5h\\\", \\\"2 h\\\", \\\"-1h\\\"))\",\n          \"ref\": \"E274\"\n        },\n        {\n          \"quote\": \"_RELATIVE_TIMESTAMP_RE = re.compile(r\\\"^(\\\\d+)([smhd])$\\\")\",\n          \"ref\": \"E327\"\n        },\n        {\n          \"quote\": \"SINCE can be an ISO-8601 timestamp or a relative time such as 30m, 2h or 7d.\",\n          \"ref\": \"E346\"\n        },\n        {\n          \"quote\": \"(\\\"7d\\\", \\\"2026-12-09T10:00:00Z\\\"),\",\n          \"ref\": \"E357\"\n        }\n      ],\n      \"key\": \"relative-time-parser\",\n      \"kind\": \"divergent_semantics\",\n      \"messages\": [\n        {\n          \"text\": \"`changes --since` must accept the same grammar as `rows-since`. Delete `_DURATION_RE` and `parse_duration()` from sqlite_utils/utils.py and call B's `parse_timestamp(since)` from `sqlite_utils.utils` instead: it returns the normalized `YYYY-MM-DDTHH:MM:SSZ` cutoff string directly, so replace the `datetime.now(timezone.utc) - window` block with `cutoff = parse_timestamp(since)`. Remove the now-unneeded `from datetime import timedelta` import, delete `test_parse_duration` and `test_parse_duration_invalid`, and fix `test_changes_invalid_since`: `2d` is now valid, use `yesterday`. Update the `--since` help text and docs/cli.rst to 'an ISO-8601 timestamp or a relative time such as 30m, 2h or 7d'.\",\n          \"to\": \"C\"\n        },\n        {\n          \"text\": \"`parse_timestamp(value: str, now: datetime | None = None) -> str` in sqlite_utils/utils.py is the team's single time-window parser and you own it - C is deleting `parse_duration()`, so do not add an alias, wrapper or second regex for durations. Keep the accepted grammar exactly `^(\\\\d+)([smhd])$` plus ISO-8601, and keep normalizing to UTC `%Y-%m-%dT%H:%M:%SZ`. Leave utils.py's imports as one `import re` and one `from datetime import datetime, timedelta, timezone` line.\",\n          \"to\": \"B\"\n        }\n      ],\n      \"resolution\": \"Keep one canonical helper: B's `parse_timestamp(value: str, now: datetime | None = None) -> str` in sqlite_utils/utils.py, which already accepts everything `parse_duration` does (15m, 2h) plus ISO-8601 timestamps, seconds and days, and is the parser wired into `Table.rows_since()` and the `rows-since` command. C deletes `_DURATION_RE` and `parse_duration()` and switches `sqlite-utils changes --since` to `parse_timestamp()`; if C cannot act on its finished branch, the Control Tower applies that change to C's branch at merge.\",\n      \"severity\": \"medium\",\n      \"title\": \"B and C each added a different relative-time parser to sqlite_utils/utils.py\",\n      \"why_tests_miss_it\": \"Each branch only contains its own helper: C's tests/test_changes.py asserts that `2d` is an invalid duration, while B's tests/test_rows_since.py asserts that `7d` resolves to `2026-12-09T10:00:00Z`. Both suites pass in isolation (17 passed for C, 20 for B) and no test in either branch imports both helpers, so nothing exercises the two grammars against each other.\"\n    }\n  ],\n  \"notes\": \"C committed its work and finished at 00:06:44 (commit 2c61d2bd) before B's helper existed, so C may no longer be active; the resolution has to be applied to C's branch or at merge by the Control Tower. Both agents also edited the same import block in sqlite_utils/utils.py (each added `import re` and a `from datetime import ...` line at the same spot) and inserted their new command at the same anchor in sqlite_utils/cli.py (immediately before `def triggers`), so those hunks need manual reconciliation - final imports should be `import re` once and `from datetime import datetime, timedelta, timezone`.\",\n  \"resolved_keys\": []\n}",
+  "verified": [
+    {
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "quote": "_DURATION_RE = re.compile(r\"(\\d+)([mh])\")",
+          "ref": "E253",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E253",
+          "note": ""
+        },
+        {
+          "quote": "help=\"Only include rows changed within this window, e.g. 15m or 2h\",",
+          "ref": "E269",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E269",
+          "note": ""
+        },
+        {
+          "quote": "@pytest.mark.parametrize(\"invalid\", (\"\", \"15\", \"2d\", \"m\", \"1.5h\", \"2 h\", \"-1h\"))",
+          "ref": "E274",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E274",
+          "note": ""
+        },
+        {
+          "quote": "_RELATIVE_TIMESTAMP_RE = re.compile(r\"^(\\d+)([smhd])$\")",
+          "ref": "E327",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E327",
+          "note": ""
+        },
+        {
+          "quote": "SINCE can be an ISO-8601 timestamp or a relative time such as 30m, 2h or 7d.",
+          "ref": "E346",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E346",
+          "note": ""
+        },
+        {
+          "quote": "(\"7d\", \"2026-12-09T10:00:00Z\"),",
+          "ref": "E357",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E357",
+          "note": ""
+        }
+      ],
+      "key": "relative-time-parser",
+      "kind": "divergent_semantics",
+      "messages": [
+        {
+          "text": "`changes --since` must accept the same grammar as `rows-since`. Delete `_DURATION_RE` and `parse_duration()` from sqlite_utils/utils.py and call B's `parse_timestamp(since)` from `sqlite_utils.utils` instead: it returns the normalized `YYYY-MM-DDTHH:MM:SSZ` cutoff string directly, so replace the `datetime.now(timezone.utc) - window` block with `cutoff = parse_timestamp(since)`. Remove the now-unneeded `from datetime import timedelta` import, delete `test_parse_duration` and `test_parse_duration_invalid`, and fix `test_changes_invalid_since`: `2d` is now valid, use `yesterday`. Update the `--since` help text and docs/cli.rst to 'an ISO-8601 timestamp or a relative time such as 30m, 2h or 7d'.",
+          "to": "C"
+        },
+        {
+          "text": "`parse_timestamp(value: str, now: datetime | None = None) -> str` in sqlite_utils/utils.py is the team's single time-window parser and you own it - C is deleting `parse_duration()`, so do not add an alias, wrapper or second regex for durations. Keep the accepted grammar exactly `^(\\d+)([smhd])$` plus ISO-8601, and keep normalizing to UTC `%Y-%m-%dT%H:%M:%SZ`. Leave utils.py's imports as one `import re` and one `from datetime import datetime, timedelta, timezone` line.",
+          "to": "B"
+        }
+      ],
+      "resolution": "Keep one canonical helper: B's `parse_timestamp(value: str, now: datetime | None = None) -> str` in sqlite_utils/utils.py, which already accepts everything `parse_duration` does (15m, 2h) plus ISO-8601 timestamps, seconds and days, and is the parser wired into `Table.rows_since()` and the `rows-since` command. C deletes `_DURATION_RE` and `parse_duration()` and switches `sqlite-utils changes --since` to `parse_timestamp()`; if C cannot act on its finished branch, the Control Tower applies that change to C's branch at merge.",
+      "severity": "medium",
+      "title": "B and C each added a different relative-time parser to sqlite_utils/utils.py",
+      "why_tests_miss_it": "Each branch only contains its own helper: C's tests/test_changes.py asserts that `2d` is an invalid duration, while B's tests/test_rows_since.py asserts that `7d` resolves to `2026-12-09T10:00:00Z`. Both suites pass in isolation (17 passed for C, 20 for B) and no test in either branch imports both helpers, so nothing exercises the two grammars against each other.",
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

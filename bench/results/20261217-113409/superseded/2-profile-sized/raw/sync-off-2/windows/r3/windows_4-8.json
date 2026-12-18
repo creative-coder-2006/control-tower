@@ -1,0 +1,6 @@
+{
+  "label": "windows:4/8",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 4 contains only repository test files (test_cli_bulk, test_cli_convert, test_cli_insert, test_cli_memory, test_cli_migrate, test_cli_record, test_column_affinity, test_column_casing, test_constructor, test_conversions, test_convert, test_create, test_create_table_parser, test_create_view, test_default_value, test_delete, test_docs, test_duplicate, test_enable_counts, test_extract, test_extracts, test_foreign_keys, test_fts, test_get, test_gis, test_hypothesis, test_insert_files, test_introspect, test_list_mode) with no agent diffs, activity-log entries or ticket messages, so no cross-agent conflict can be evidenced from this window. Nothing to report.\"}",
+  "verified": [],
+  "rejected": []
+}

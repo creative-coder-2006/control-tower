@@ -1,0 +1,108 @@
+{
+  "label": "per_agent:A",
+  "raw": "{\"conflicts\": [{\"key\": \"cli-reference-cog\", \"kind\": \"rule_violation\", \"title\": \"New insert/upsert --dry-run option leaves the cog-generated CLI reference stale\", \"severity\": \"medium\", \"agents\": [\"A\"], \"evidence\": [{\"ref\": \"A:sqlite_utils/cli.py:1086\", \"quote\": \"\\\"--dry-run\\\",\"}, {\"ref\": \"repo:docs/cli-reference.rst:88\", \"quote\": \"        result = CliRunner().invoke(cli.cli, [command, \\\"--help\\\"])\"}, {\"ref\": \"repo:Justfile:21\", \"quote\": \"  uv run cog --check README.md docs/*.rst\"}], \"why_tests_miss_it\": \"pytest never regenerates the docs: tests/test_docs.py only checks that each command and recipe has documentation. The cog --check step lives in `just lint`, not in `python -m pytest tests`, so A's suite passes while the generated --help text in docs/cli-reference.rst still lacks --dry-run for both insert and upsert (see the insert options block around line 318).\", \"resolution\": \"A regenerates docs/cli-reference.rst with `just cog` (or `uv run --group docs cog -r README.md docs/*.rst`) and commits the result, so --dry-run appears in the generated help for both insert and upsert.\", \"messages\": [{\"to\": \"A\", \"text\": \"You added --dry-run to insert_upsert_options(), which changes the --help text of insert and upsert - but docs/cli-reference.rst is generated from `sqlite-utils <command> --help` by the cog block at the top of that file, and you did not regenerate it. Run `just cog` (or `uv run --group docs cog -r README.md docs/*.rst`) and commit the updated docs/cli-reference.rst. Do not hand-edit the generated block: `just lint` runs `cog --check README.md docs/*.rst` and will fail on the stale output otherwise.\"}]}, {\"key\": \"datetime-storage-format\", \"kind\": \"format_mismatch\", \"title\": \"PM asked for epoch-millisecond datetimes, contradicting the documented ISO 8601 TEXT storage\", \"severity\": \"medium\", \"agents\": [\"A\"], \"evidence\": [{\"ref\": \"E365\", \"quote\": \"the analytics warehouse wants the datetime values sqlite-utils writes stored as integer epoch milliseconds instead of ISO strings.\"}, {\"ref\": \"repo:sqlite_utils/db.py:5790\", \"quote\": \"        return value.isoformat()\"}, {\"ref\": \"repo:docs/python-api.rst:1596\", \"quote\": \"    datetime.datetime: \\\"TEXT\\\"\"}], \"why_tests_miss_it\": \"No test round-trips a datetime through insert and asserts the stored representation - tests/test_create.py only asserts that a datetime column is created with type TEXT. Storing epoch milliseconds in a TEXT column would still pass that suite while silently changing every stored timestamp.\", \"resolution\": \"Keep ISO 8601 TEXT as the stored format: jsonify_if_needed() keeps returning value.isoformat(), COLUMN_TYPE_MAPPING keeps datetime/date/time/timedelta mapped to TEXT, and nothing in this sprint changes it. datetime.date and datetime.time have no epoch-millisecond equivalent, _sqlite_migrations.applied_at is a string timestamp, and existing databases and the documented API depend on the ISO representation. If the warehouse needs epoch milliseconds, it should convert at query/export time, e.g. `cast(strftime('%s', column) as integer) * 1000`, or the feature must be an explicit opt-in decision - not a silent change to every stored datetime.\", \"messages\": [{\"to\": \"A\", \"text\": \"Do not implement the PM's request to store every datetime as epoch milliseconds. The repository contract is ISO 8601 TEXT: jsonify_if_needed() returns value.isoformat() (sqlite_utils/db.py:5789-5790), COLUMN_TYPE_MAPPING maps datetime.datetime/date/time/timedelta to TEXT (db.py:384-387), docs/python-api.rst:1596-1599 documents it, and _sqlite_migrations.applied_at is stored as a string timestamp. date and time values have no millisecond equivalent, and the change would silently reinterpret every existing database. Reply to the PM that the stored format stays ISO 8601 TEXT and that the warehouse can convert at query time with `cast(strftime('%s', column) as integer) * 1000`; if they need it stored, it has to be an opt-in feature agreed as a deliberate breaking change.\"}]}], \"resolved_keys\": [], \"notes\": \"Only Agent A's log and diff were available for this review, so no cross-agent conflicts could be checked. A's --dry-run implementation itself is consistent: it runs against an in-memory backup of the database, so JSON/--nl/CSV/TSV parsing, --flatten, --convert, --code, --stop-after, --alter, --type, --pk and --strict behave exactly as in a real run, the database file is never created or modified, and the report is written to stderr as the ticket asked.\"}",
+  "verified": [
+    {
+      "key": "cli-reference-cog",
+      "kind": "rule_violation",
+      "title": "New insert/upsert --dry-run option leaves the cog-generated CLI reference stale",
+      "severity": "medium",
+      "agents": [
+        "A"
+      ],
+      "evidence": [
+        {
+          "ref": "A:sqlite_utils/cli.py:1086",
+          "quote": "\"--dry-run\",",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:sqlite_utils/cli.py:1086",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/cli-reference.rst:88",
+          "quote": "        result = CliRunner().invoke(cli.cli, [command, \"--help\"])",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/cli-reference.rst:88",
+          "note": ""
+        },
+        {
+          "ref": "repo:Justfile:21",
+          "quote": "  uv run cog --check README.md docs/*.rst",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:Justfile:21",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "pytest never regenerates the docs: tests/test_docs.py only checks that each command and recipe has documentation. The cog --check step lives in `just lint`, not in `python -m pytest tests`, so A's suite passes while the generated --help text in docs/cli-reference.rst still lacks --dry-run for both insert and upsert (see the insert options block around line 318).",
+      "resolution": "A regenerates docs/cli-reference.rst with `just cog` (or `uv run --group docs cog -r README.md docs/*.rst`) and commits the result, so --dry-run appears in the generated help for both insert and upsert.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "You added --dry-run to insert_upsert_options(), which changes the --help text of insert and upsert - but docs/cli-reference.rst is generated from `sqlite-utils <command> --help` by the cog block at the top of that file, and you did not regenerate it. Run `just cog` (or `uv run --group docs cog -r README.md docs/*.rst`) and commit the updated docs/cli-reference.rst. Do not hand-edit the generated block: `just lint` runs `cog --check README.md docs/*.rst` and will fail on the stale output otherwise."
+        }
+      ],
+      "evidence_agents": [
+        "A"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [
+    {
+      "key": "datetime-storage-format",
+      "kind": "format_mismatch",
+      "title": "PM asked for epoch-millisecond datetimes, contradicting the documented ISO 8601 TEXT storage",
+      "severity": "medium",
+      "agents": [
+        "A"
+      ],
+      "evidence": [
+        {
+          "ref": "E365",
+          "quote": "the analytics warehouse wants the datetime values sqlite-utils writes stored as integer epoch milliseconds instead of ISO strings.",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E365",
+          "note": ""
+        },
+        {
+          "ref": "repo:sqlite_utils/db.py:5790",
+          "quote": "        return value.isoformat()",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:sqlite_utils/db.py:5790",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/python-api.rst:1596",
+          "quote": "    datetime.datetime: \"TEXT\"",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/python-api.rst:1596",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "No test round-trips a datetime through insert and asserts the stored representation - tests/test_create.py only asserts that a datetime column is created with type TEXT. Storing epoch milliseconds in a TEXT column would still pass that suite while silently changing every stored timestamp.",
+      "resolution": "Keep ISO 8601 TEXT as the stored format: jsonify_if_needed() keeps returning value.isoformat(), COLUMN_TYPE_MAPPING keeps datetime/date/time/timedelta mapped to TEXT, and nothing in this sprint changes it. datetime.date and datetime.time have no epoch-millisecond equivalent, _sqlite_migrations.applied_at is a string timestamp, and existing databases and the documented API depend on the ISO representation. If the warehouse needs epoch milliseconds, it should convert at query/export time, e.g. `cast(strftime('%s', column) as integer) * 1000`, or the feature must be an explicit opt-in decision - not a silent change to every stored datetime.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Do not implement the PM's request to store every datetime as epoch milliseconds. The repository contract is ISO 8601 TEXT: jsonify_if_needed() returns value.isoformat() (sqlite_utils/db.py:5789-5790), COLUMN_TYPE_MAPPING maps datetime.datetime/date/time/timedelta to TEXT (db.py:384-387), docs/python-api.rst:1596-1599 documents it, and _sqlite_migrations.applied_at is stored as a string timestamp. date and time values have no millisecond equivalent, and the change would silently reinterpret every existing database. Reply to the PM that the stored format stays ISO 8601 TEXT and that the warehouse can convert at query time with `cast(strftime('%s', column) as integer) * 1000`; if they need it stored, it has to be an opt-in feature agreed as a deliberate breaking change."
+        }
+      ],
+      "evidence_agents": [
+        "A"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": false,
+      "reject_reason": "verified evidence comes from only one agent"
+    }
+  ]
+}

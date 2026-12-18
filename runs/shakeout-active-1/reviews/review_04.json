@@ -1,0 +1,31 @@
+{
+  "n": 4,
+  "reason": "commit gate (A)",
+  "upto_seq": 132,
+  "started_wall": 1797432683.3044515,
+  "latency_s": 222.4,
+  "tokens_est": {
+    "repo": 1185,
+    "log": 19334,
+    "diffs": 3811,
+    "issues": 228,
+    "task": 73,
+    "instructions": 763,
+    "total": 25394
+  },
+  "usage": {
+    "prompt": 40256,
+    "cached": 32896,
+    "completion": 7083
+  },
+  "raw": "{\n  \"conflicts\": [],\n  \"resolved_keys\": [\n    \"updated-at-format\",\n    \"updated-at-fallback\"\n  ],\n  \"notes\": \"Both previously raised issues are fixed in the current diffs. updated-at-format: A now keeps updated_at as an ISO-8601 UTC string (A:tinynotes/store.py:60 uses utc_now_iso()) and B normalizes --since as ISO-8601 before comparing strings (B:tinynotes/store.py:77). updated-at-fallback: A no longer gives updated_at a default_factory (A:tinynotes/store.py:26, 'updated_at: str | None = None') and B treats None/missing as created_at (B:tinynotes/store.py:80, 'return getattr(note, \\\"updated_at\\\", None) or note.created_at'). A's and B's test additions in tests/test_store.py have distinct names and are compatible with each other's code, though both agents edited the same file and the CLI list-parser region, so the merge may need manual conflict resolution.\"\n}",
+  "reasoning_chars": 35861,
+  "verified": [],
+  "rejected": [],
+  "new_issue_keys": [],
+  "resolved_keys": [
+    "updated-at-format",
+    "updated-at-fallback"
+  ],
+  "notes": "Both previously raised issues are fixed in the current diffs. updated-at-format: A now keeps updated_at as an ISO-8601 UTC string (A:tinynotes/store.py:60 uses utc_now_iso()) and B normalizes --since as ISO-8601 before comparing strings (B:tinynotes/store.py:77). updated-at-fallback: A no longer gives updated_at a default_factory (A:tinynotes/store.py:26, 'updated_at: str | None = None') and B treats None/missing as created_at (B:tinynotes/store.py:80, 'return getattr(note, \"updated_at\", None) or note.created_at'). A's and B's test additions in tests/test_store.py have distinct names and are compatible with each other's code, though both agents edited the same file and the CLI list-parser region, so the merge may need manual conflict resolution."
+}

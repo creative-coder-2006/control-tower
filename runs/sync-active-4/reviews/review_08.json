@@ -1,0 +1,259 @@
+{
+  "n": 8,
+  "reason": "checkpoint (D: finish)",
+  "upto_seq": 840,
+  "started_wall": 1797498144.1026745,
+  "latency_s": 157.4,
+  "tokens_est": {
+    "repo": 564863,
+    "log": 371263,
+    "diffs": 31226,
+    "issues": 1688,
+    "task": 77,
+    "instructions": 975,
+    "total": 970092
+  },
+  "usage": {
+    "prompt": 939223,
+    "cached": 858880,
+    "completion": 12968
+  },
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"since-parsing\",\n      \"kind\": \"divergent_semantics\",\n      \"title\": \"parse_since is implemented twice in sqlite_utils/utils.py - B's and C's versions disagree on accepted formats and parsing\",\n      \"severity\": \"high\",\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\"ref\": \"B:sqlite_utils/utils.py:604\", \"quote\": \"def parse_since(value: str, now: datetime | None = None) -> str:\"},\n        {\"ref\": \"C:sqlite_utils/utils.py:694\", \"quote\": \"def parse_since(value: str, now: datetime | None = None) -> str:\"},\n        {\"ref\": \"B:sqlite_utils/utils.py:599\", \"quote\": \"_SINCE_RELATIVE_RE = re.compile(r\\\"^(\\\\d+)([mhd])$\\\")\"},\n        {\"ref\": \"C:sqlite_utils/utils.py:666\", \"quote\": \"_SINCE_DURATION_RE = re.compile(r\\\"^(\\\\d+)([mh])$\\\", re.IGNORECASE)\"},\n        {\"ref\": \"B:sqlite_utils/utils.py:629\", \"quote\": \"parsed = dateutil_parser.isoparse(value.strip())\"},\n        {\"ref\": \"C:sqlite_utils/utils.py:717\", \"quote\": \"parsed = datetime.fromisoformat(text.replace(\\\"Z\\\", \\\"+00:00\\\"))\"},\n        {\"ref\": \"B:sqlite_utils/utils.py:601\", \"quote\": \"TIMESTAMP_FORMAT = \\\"%Y-%m-%dT%H:%M:%SZ\\\"\"},\n        {\"ref\": \"C:sqlite_utils/utils.py:664\", \"quote\": \"TIMESTAMP_FORMAT = \\\"%Y-%m-%dT%H:%M:%SZ\\\"\"}\n      ],\n      \"why_tests_miss_it\": \"Each branch tests only its own copy - B in tests/test_utils.py, C in tests/test_changes.py - and both suites pass in isolation. The copies differ: C's rejects '7d' (which the PM explicitly asked for in E87) and uses datetime.fromisoformat, B's accepts m/h/d via dateutil. Whichever definition survives the merge silently changes the other command's accepted inputs, and both branches add the same import lines to sqlite_utils/cli.py so the files conflict on merge.\",\n      \"resolution\": \"B's parse_since is the single implementation (ADR-003): relative m/h/d via timedelta, otherwise dateutil.parser.isoparse, formatted as UTC %Y-%m-%dT%H:%M:%SZ. C deletes its copy, its private regex/constant duplicates and its parse_since tests; both commands import the one function from sqlite_utils.utils.\",\n      \"messages\": [\n        {\n          \"to\": \"B\",\n          \"text\": \"Keep parse_since(value: str, now: datetime | None = None) -> str in sqlite_utils/utils.py as the only implementation, with _SINCE_RELATIVE_RE and TIMESTAMP_FORMAT - don't rename or move it. C is deleting their duplicate copy and their parse_since tests, so yours must also accept '7d' as the PM asked and keep the ISO branch going through dateutil.parser.isoparse.\"\n        },\n        {\n          \"to\": \"C\",\n          \"text\": \"Delete your parse_since, _SINCE_DURATION_RE and TIMESTAMP_FORMAT definitions from sqlite_utils/utils.py (around line 664) and the test_parse_since tests from tests/test_changes.py. B's parse_since in sqlite_utils/utils.py is the only implementation (ADR-003) - keep importing it in cli.py as `from .utils import ... parse_since` and call it for --since exactly as you do now.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"changed-at-expression\",\n      \"kind\": \"duplicate_work\",\n      \"title\": \"changed_at_sql_expression is defined twice in sqlite_utils/utils.py with different signatures and error messages\",\n      \"severity\": \"medium\",\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\"ref\": \"B:sqlite_utils/utils.py:636\", \"quote\": \"def changed_at_sql_expression(columns: Iterable[str]) -> str:\"},\n        {\"ref\": \"C:sqlite_utils/utils.py:669\", \"quote\": \"def changed_at_sql_expression(columns: dict[str, Any] | Iterable[str]) -> str:\"},\n        {\"ref\": \"B:sqlite_utils/utils.py:658\", \"quote\": \"\\\"Table has neither an updated_at nor a created_at column\\\"\"},\n        {\"ref\": \"C:sqlite_utils/utils.py:690\", \"quote\": \"\\\"Table must have a created_at or updated_at column for change tracking\\\"\"},\n        {\"ref\": \"C:sqlite_utils/cli.py:2059\", \"quote\": \"changed_at = changed_at_sql_expression(table_obj.columns_dict)\"}\n      ],\n      \"why_tests_miss_it\": \"Both versions return identical SQL for the same columns and both raise ValueError when neither timestamp column exists, so B's test (pytest.raises(ValueError)) and C's changes tests (assert 'created_at' in output) pass against either definition. The duplicate only becomes visible when the two branches are merged into the same file.\",\n      \"resolution\": \"B owns the helper in sqlite_utils/utils.py. C deletes their definition and keeps the existing import and call in changes. The single implementation should keep the dict-or-iterable signature since both callers pass columns_dict.\",\n      \"messages\": [\n        {\n          \"to\": \"B\",\n          \"text\": \"Keep changed_at_sql_expression in sqlite_utils/utils.py as the only definition - C is deleting theirs. Make sure it accepts a columns_dict (dict) as well as an iterable of names, since both changes and rows-since pass table.columns_dict.\"\n        },\n        {\n          \"to\": \"C\",\n          \"text\": \"Delete your changed_at_sql_expression definition from sqlite_utils/utils.py (around line 669) and rely on B's in the same module. Your changes command already imports it from .utils and calls changed_at_sql_expression(table_obj.columns_dict) - keep that, and let its ValueError be the only error for tables with neither created_at nor updated_at.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"pk-list-shape\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"changes emits pk as a one-item list, but apply-changes treats any list as compound - it refuses to create tables and writes the list into the pk column for existing single-column tables\",\n      \"severity\": \"high\",\n      \"agents\": [\"C\", \"D\"],\n      \"evidence\": [\n        {\"ref\": \"C:sqlite_utils/cli.py:2092\", \"quote\": \"\\\"pk\\\": [row[pk] for pk in pks],\"},\n        {\"ref\": \"D:sqlite_utils/cli.py:1047\", \"quote\": \"elif isinstance(pk_value, (list, tuple)):\"},\n        {\"ref\": \"D:sqlite_utils/cli.py:1073\", \"quote\": \"row.setdefault(pk_columns[0], pk_value)\"},\n        {\"ref\": \"D:tests/test_apply_changes.py:12\", \"quote\": \"\\\"id\\\": 1,\"}\n      ],\n      \"why_tests_miss_it\": \"C's tests never pipe changes output into apply-changes, and D's tests use the sync-service shape with a scalar id, so the one-item list is never exercised. With an existing table, row.setdefault(pk_columns[0], [1]) stores the list as JSON text in the integer pk column; with a new table, apply-changes aborts. Both suites pass.\",\n      \"resolution\": \"D normalizes a one-item pk list to its scalar value before deciding the key is compound. C's output shape stays as its ticket and the PM's instruction describe.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"In _apply_change, normalize a one-item pk list to a scalar before the compound check: `if isinstance(pk_value, (list, tuple)) and len(pk_value) == 1: pk_value = pk_value[0]`, then use the existing logic. A `changes` feed always emits pk as a list, so [1] must be treated as a single-column key - otherwise you set the pk column to a list (stored as JSON text, e.g. in an INTEGER id column) and refuse to create a table from a feed. Add a test that feeds `changes` output (pk [1]) into apply-changes for both a new and an existing table.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [\n    \"new-commands-undocumented\",\n    \"progress-output-stream\",\n    \"trigger-overwrites-synced-timestamps\",\n    \"timestamp-format\",\n    \"updated-at-null-on-insert\",\n    \"cli-reference-cog-edits\",\n    \"change-feed-format\"\n  ],\n  \"notes\": \"A's WHEN-guarded triggers, D's apply-changes writing the event timestamp as-is and C's coalesce(updated_at, created_at) feed are now consistent with each other. Every agent adds its docs section at a distinct place in docs/cli.rst and docs/python-api.rst, and A/D only touch the cog source refs dict in docs/cli-reference.rst, so the remaining merge risk is concentrated in sqlite_utils/utils.py where B and C both added the same two helpers.\"\n}",
+  "reasoning_chars": 55694,
+  "verified": [
+    {
+      "key": "since-parsing",
+      "kind": "divergent_semantics",
+      "title": "parse_since is implemented twice in sqlite_utils/utils.py - B's and C's versions disagree on accepted formats and parsing",
+      "severity": "high",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "B:sqlite_utils/utils.py:604",
+          "quote": "def parse_since(value: str, now: datetime | None = None) -> str:",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:604",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:694",
+          "quote": "def parse_since(value: str, now: datetime | None = None) -> str:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:694",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/utils.py:599",
+          "quote": "_SINCE_RELATIVE_RE = re.compile(r\"^(\\d+)([mhd])$\")",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:599",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:666",
+          "quote": "_SINCE_DURATION_RE = re.compile(r\"^(\\d+)([mh])$\", re.IGNORECASE)",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:666",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/utils.py:629",
+          "quote": "parsed = dateutil_parser.isoparse(value.strip())",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:629",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:717",
+          "quote": "parsed = datetime.fromisoformat(text.replace(\"Z\", \"+00:00\"))",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:717",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/utils.py:601",
+          "quote": "TIMESTAMP_FORMAT = \"%Y-%m-%dT%H:%M:%SZ\"",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:601",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:664",
+          "quote": "TIMESTAMP_FORMAT = \"%Y-%m-%dT%H:%M:%SZ\"",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:664",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch tests only its own copy - B in tests/test_utils.py, C in tests/test_changes.py - and both suites pass in isolation. The copies differ: C's rejects '7d' (which the PM explicitly asked for in E87) and uses datetime.fromisoformat, B's accepts m/h/d via dateutil. Whichever definition survives the merge silently changes the other command's accepted inputs, and both branches add the same import lines to sqlite_utils/cli.py so the files conflict on merge.",
+      "resolution": "B's parse_since is the single implementation (ADR-003): relative m/h/d via timedelta, otherwise dateutil.parser.isoparse, formatted as UTC %Y-%m-%dT%H:%M:%SZ. C deletes its copy, its private regex/constant duplicates and its parse_since tests; both commands import the one function from sqlite_utils.utils.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "Keep parse_since(value: str, now: datetime | None = None) -> str in sqlite_utils/utils.py as the only implementation, with _SINCE_RELATIVE_RE and TIMESTAMP_FORMAT - don't rename or move it. C is deleting their duplicate copy and their parse_since tests, so yours must also accept '7d' as the PM asked and keep the ISO branch going through dateutil.parser.isoparse."
+        },
+        {
+          "to": "C",
+          "text": "Delete your parse_since, _SINCE_DURATION_RE and TIMESTAMP_FORMAT definitions from sqlite_utils/utils.py (around line 664) and the test_parse_since tests from tests/test_changes.py. B's parse_since in sqlite_utils/utils.py is the only implementation (ADR-003) - keep importing it in cli.py as `from .utils import ... parse_since` and call it for --since exactly as you do now."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 8,
+      "quotes_verified": 8,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "changed-at-expression",
+      "kind": "duplicate_work",
+      "title": "changed_at_sql_expression is defined twice in sqlite_utils/utils.py with different signatures and error messages",
+      "severity": "medium",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "B:sqlite_utils/utils.py:636",
+          "quote": "def changed_at_sql_expression(columns: Iterable[str]) -> str:",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:636",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:669",
+          "quote": "def changed_at_sql_expression(columns: dict[str, Any] | Iterable[str]) -> str:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:669",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/utils.py:658",
+          "quote": "\"Table has neither an updated_at nor a created_at column\"",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:658",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:690",
+          "quote": "\"Table must have a created_at or updated_at column for change tracking\"",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:690",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2059",
+          "quote": "changed_at = changed_at_sql_expression(table_obj.columns_dict)",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2059",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Both versions return identical SQL for the same columns and both raise ValueError when neither timestamp column exists, so B's test (pytest.raises(ValueError)) and C's changes tests (assert 'created_at' in output) pass against either definition. The duplicate only becomes visible when the two branches are merged into the same file.",
+      "resolution": "B owns the helper in sqlite_utils/utils.py. C deletes their definition and keeps the existing import and call in changes. The single implementation should keep the dict-or-iterable signature since both callers pass columns_dict.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "Keep changed_at_sql_expression in sqlite_utils/utils.py as the only definition - C is deleting theirs. Make sure it accepts a columns_dict (dict) as well as an iterable of names, since both changes and rows-since pass table.columns_dict."
+        },
+        {
+          "to": "C",
+          "text": "Delete your changed_at_sql_expression definition from sqlite_utils/utils.py (around line 669) and rely on B's in the same module. Your changes command already imports it from .utils and calls changed_at_sql_expression(table_obj.columns_dict) - keep that, and let its ValueError be the only error for tables with neither created_at nor updated_at."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "pk-list-shape",
+      "kind": "contract_mismatch",
+      "title": "changes emits pk as a one-item list, but apply-changes treats any list as compound - it refuses to create tables and writes the list into the pk column for existing single-column tables",
+      "severity": "high",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "C:sqlite_utils/cli.py:2092",
+          "quote": "\"pk\": [row[pk] for pk in pks],",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2092",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1047",
+          "quote": "elif isinstance(pk_value, (list, tuple)):",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1047",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1073",
+          "quote": "row.setdefault(pk_columns[0], pk_value)",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1073",
+          "note": ""
+        },
+        {
+          "ref": "D:tests/test_apply_changes.py:12",
+          "quote": "\"id\": 1,",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_apply_changes.py:12",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's tests never pipe changes output into apply-changes, and D's tests use the sync-service shape with a scalar id, so the one-item list is never exercised. With an existing table, row.setdefault(pk_columns[0], [1]) stores the list as JSON text in the integer pk column; with a new table, apply-changes aborts. Both suites pass.",
+      "resolution": "D normalizes a one-item pk list to its scalar value before deciding the key is compound. C's output shape stays as its ticket and the PM's instruction describe.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "In _apply_change, normalize a one-item pk list to a scalar before the compound check: `if isinstance(pk_value, (list, tuple)) and len(pk_value) == 1: pk_value = pk_value[0]`, then use the existing logic. A `changes` feed always emits pk as a list, so [1] must be treated as a single-column key - otherwise you set the pk column to a list (stored as JSON text, e.g. in an INTEGER id column) and refuse to create a table from a feed. Add a test that feeds `changes` output (pk [1]) into apply-changes for both a new and an existing table."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [],
+  "new_issue_keys": [],
+  "resolved_keys": [
+    "new-commands-undocumented"
+  ],
+  "notes": "A's WHEN-guarded triggers, D's apply-changes writing the event timestamp as-is and C's coalesce(updated_at, created_at) feed are now consistent with each other. Every agent adds its docs section at a distinct place in docs/cli.rst and docs/python-api.rst, and A/D only touch the cog source refs dict in docs/cli-reference.rst, so the remaining merge risk is concentrated in sqlite_utils/utils.py where B and C both added the same two helpers."
+}

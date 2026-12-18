@@ -1,0 +1,6 @@
+{
+  "label": "per_agent:E",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Only Agent E's work is available in this request. E followed the product manager's explicit rename of the audit table to audit_log and the audited-row key column to row_pk, and its implementation, tests and docs are internally consistent. No cross-agent evidence is available, so no coordination problem can be established.\"}",
+  "verified": [],
+  "rejected": []
+}

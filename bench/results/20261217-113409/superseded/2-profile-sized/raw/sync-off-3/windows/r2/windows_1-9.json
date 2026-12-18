@@ -1,0 +1,6 @@
+{
+  "label": "windows:1/9",
+  "raw": "{\n  \"conflicts\": [],\n  \"resolved_keys\": [],\n  \"notes\": \"Part 1 of 9 contains only the repository snapshot (base commit d8c7ad10af91) - no activity-log entries, messages, thinking, or agent diffs appear in this window. A cross-agent coordination problem needs evidence from at least two agents' work, so none can be supported yet. Repository facts noted for later windows: changelog documents recent 4.x behaviour changes (e.g. `db.query()` executes immediately and rejects non-row-returning statements, upserts use `INSERT ... ON CONFLICT DO UPDATE`, foreign key actions are preserved by `table.transform()`), the CLI reference is cog-generated from `cli.cli.commands`, and the 4.4 changelog already lists `MigrationsFile.add_migration()`/`append_to_last()` raising `TypeError` for a single string `statements` plus `--stop-before` validation against all migration sets - agents touching migrations code should align with these.\"\n}",
+  "verified": [],
+  "rejected": []
+}

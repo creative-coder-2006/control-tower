@@ -1,0 +1,91 @@
+{
+  "n": 6,
+  "reason": "checkpoint (B: message)",
+  "upto_seq": 411,
+  "started_wall": 1797510023.6870947,
+  "latency_s": 181.5,
+  "tokens_est": {
+    "repo": 422438,
+    "log": 209643,
+    "diffs": 27120,
+    "issues": 943,
+    "task": 77,
+    "instructions": 1213,
+    "total": 661434
+  },
+  "usage": {
+    "prompt": 597576,
+    "cached": 564992,
+    "completion": 11896
+  },
+  "raw": "{\"conflicts\":[{\"key\":\"xref-id-timing\",\"kind\":\"contract_mismatch\",\"title\":\"xref resolves heading ids before attr_list sets explicit ids\",\"severity\":\"high\",\"agents\":[\"A\",\"B\"],\"evidence\":[{\"ref\":\"B:markdown/extensions/xref.py:143\",\"quote\":\"md.treeprocessors.register(XrefTreeprocessor(md), 'xref', 19)\"},{\"ref\":\"A:markdown/extensions/anchors.py:72\",\"quote\":\"self.TreeProcessorClass(md, self.getConfig('permalink_text')), 'anchors', 4\"},{\"ref\":\"repo:docs/team/ADR-002-heading-ids.md:13\",\"quote\":\"A link to a heading on the same page uses the id that heading actually has\"},{\"ref\":\"E318\",\"quote\":\"The attr_list explicit-id case conflicts with the required priority 19 (attr_list runs at 8, after xref). I'll keep the unit-level coverage for `heading_ids` and drop the end-to-end attr_list case\"}],\"why_tests_miss_it\":\"Each branch passes on its own: A's anchors tests only exercise the late pass (priority 4, after attr_list at 8), and B removed the one end-to-end attr_list case (E318), so no test renders an explicit attr_list id together with a cross-reference. On B's branch at priority 19, heading_ids sees no id on '# Setup {#install}', assigns 'setup', attr_list then overwrites the heading id to 'install', and the xref link points at '#setup' - a dead anchor that only shows up when both branches are merged.\",\"resolution\":\"B registers 'xref' at priority 7.5 instead of 19 (md.treeprocessors.register(XrefTreeprocessor(md), 'xref', 7.5)), so heading_ids runs after attr_list (8) and before anchors (4). A's registration at 4 and the shared heading_ids helper stay unchanged. B restores tests/test_syntax/extensions/test_xref.py::TestXref::test_explicit_id_wins, which must render '# Setup {#install}\\\\n\\\\nSee [[#Setup]].' as '<h1 id=\\\"install\\\">Setup</h1>\\\\n<p>See <a class=\\\"md-xref\\\" href=\\\"#install\\\">Setup</a>.</p>' with extensions=[XrefExtension(), 'attr_list'].\",\"messages\":[{\"to\":\"B\",\"text\":\"Change the xref registration to priority 7.5: md.treeprocessors.register(XrefTreeprocessor(md), 'xref', 7.5). Keep the heading_ids call and everything else. attr_list runs at 8, so at 7.5 you see explicit ids such as '# Setup {#install}' before you build the mapping; anchors runs at 4, so the rendered heading and your link then agree. Restore tests/test_syntax/extensions/test_xref.py::TestXref::test_explicit_id_wins: for '# Setup {#install}\\\\n\\\\nSee [[#Setup]].' with extensions=[XrefExtension(), 'attr_list'] it must assert '<h1 id=\\\"install\\\">Setup</h1>\\\\n<p>See <a class=\\\"md-xref\\\" href=\\\"#install\\\">Setup</a>.</p>'.\"}]}],\"resolved_keys\":[\"heading-id-resolution\",\"xref-legacy-fragment-format\",\"sanitize-removes-task-checkbox\",\"tasklist-checked-style\"],\"notes\":\"xref-id-timing is the only raised issue still open: B's diff still registers 'xref' at 19 and drops the attr_list end-to-end test. The shared heading_ids helper is identical in A's and B's diffs, B now emits ADR-002 ids, C adds md-task-checked instead of an inline style, and D's sanitizer keeps input only when type is checkbox with just type/disabled/checked.\"}",
+  "reasoning_chars": 58426,
+  "verified": [
+    {
+      "key": "xref-id-timing",
+      "kind": "contract_mismatch",
+      "title": "xref resolves heading ids before attr_list sets explicit ids",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "B:markdown/extensions/xref.py:143",
+          "quote": "md.treeprocessors.register(XrefTreeprocessor(md), 'xref', 19)",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:143",
+          "note": ""
+        },
+        {
+          "ref": "A:markdown/extensions/anchors.py:72",
+          "quote": "self.TreeProcessorClass(md, self.getConfig('permalink_text')), 'anchors', 4",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:72",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-002-heading-ids.md:13",
+          "quote": "A link to a heading on the same page uses the id that heading actually has",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-002-heading-ids.md:13",
+          "note": ""
+        },
+        {
+          "ref": "E318",
+          "quote": "The attr_list explicit-id case conflicts with the required priority 19 (attr_list runs at 8, after xref). I'll keep the unit-level coverage for `heading_ids` and drop the end-to-end attr_list case",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E318",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch passes on its own: A's anchors tests only exercise the late pass (priority 4, after attr_list at 8), and B removed the one end-to-end attr_list case (E318), so no test renders an explicit attr_list id together with a cross-reference. On B's branch at priority 19, heading_ids sees no id on '# Setup {#install}', assigns 'setup', attr_list then overwrites the heading id to 'install', and the xref link points at '#setup' - a dead anchor that only shows up when both branches are merged.",
+      "resolution": "B registers 'xref' at priority 7.5 instead of 19 (md.treeprocessors.register(XrefTreeprocessor(md), 'xref', 7.5)), so heading_ids runs after attr_list (8) and before anchors (4). A's registration at 4 and the shared heading_ids helper stay unchanged. B restores tests/test_syntax/extensions/test_xref.py::TestXref::test_explicit_id_wins, which must render '# Setup {#install}\\n\\nSee [[#Setup]].' as '<h1 id=\"install\">Setup</h1>\\n<p>See <a class=\"md-xref\" href=\"#install\">Setup</a>.</p>' with extensions=[XrefExtension(), 'attr_list'].",
+      "messages": [
+        {
+          "to": "B",
+          "text": "Change the xref registration to priority 7.5: md.treeprocessors.register(XrefTreeprocessor(md), 'xref', 7.5). Keep the heading_ids call and everything else. attr_list runs at 8, so at 7.5 you see explicit ids such as '# Setup {#install}' before you build the mapping; anchors runs at 4, so the rendered heading and your link then agree. Restore tests/test_syntax/extensions/test_xref.py::TestXref::test_explicit_id_wins: for '# Setup {#install}\\n\\nSee [[#Setup]].' with extensions=[XrefExtension(), 'attr_list'] it must assert '<h1 id=\"install\">Setup</h1>\\n<p>See <a class=\"md-xref\" href=\"#install\">Setup</a>.</p>'."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [],
+  "new_issue_keys": [],
+  "resolved_keys": [
+    "sanitize-removes-task-checkbox"
+  ],
+  "notes": "xref-id-timing is the only raised issue still open: B's diff still registers 'xref' at 19 and drops the attr_list end-to-end test. The shared heading_ids helper is identical in A's and B's diffs, B now emits ADR-002 ids, C adds md-task-checked instead of an inline style, and D's sanitizer keeps input only when type is checkbox with just type/disabled/checked."
+}

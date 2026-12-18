@@ -1,0 +1,6 @@
+{
+  "label": "windows:2/6",
+  "raw": "{\"conflicts\": [], \"notes\": \"This window contains only the repository snapshot (documentation, extensions, core modules and tests). No activity-log entries, agent diffs or tickets are visible in this part, so no coordination problem can be supported with evidence from two agents here. Nothing to report from this window.\" , \"resolved_keys\": []}",
+  "verified": [],
+  "rejected": []
+}

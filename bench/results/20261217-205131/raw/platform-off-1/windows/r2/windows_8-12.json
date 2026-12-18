@@ -1,0 +1,168 @@
+{
+  "label": "windows:8/12",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"agents\": [\n        \"D\"\n      ],\n      \"evidence\": [\n        {\n          \"quote\": \"Return row (as dictionary) for the specified primary key, or ``None``\",\n          \"ref\": \"E622\"\n        },\n        {\n          \"quote\": \"Raises ``sqlite_utils.db.NotFoundError`` if a matching row cannot be found.\",\n          \"ref\": \"E622\"\n        },\n        {\n          \"quote\": \"If the record does not exist a ``NotFoundError`` will be raised:\",\n          \"ref\": \"E635\"\n        },\n        {\n          \"quote\": \"if self.get(pk_values) is None:\",\n          \"ref\": \"E625\"\n        },\n        {\n          \"quote\": \"Overwrote tests/test_get.py (40 lines)\",\n          \"ref\": \"E634\"\n        }\n      ],\n      \"key\": \"table-get-returns-none\",\n      \"kind\": \"contract_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"In sqlite_utils/db.py please restore the old contract: Table.get() must raise NotFoundError again when no row matches (docstring: 'Raises ``sqlite_utils.db.NotFoundError`` if a matching row cannot be found.'), and it must still raise it for a wrong number of pk values. Put the None behaviour in a new method right after it: `def get_or_none(self, pk_values: list | tuple | str | int) -> dict | None:` which returns the row or None. In update() and delete() use `if self.get_or_none(pk_values) is None: raise NotFoundError` (or keep the original `self.get(pk_values)` call). Do not overwrite tests/test_get.py - restore its original contents and add your new tests for get_or_none() to it or to a new tests/test_get_none.py.\",\n          \"to\": \"D\"\n        }\n      ],\n      \"resolution\": \"Keep both behaviours: Table.get() raises NotFoundError for a missing row (the documented repository contract) and a new Table.get_or_none() returns None. update()/delete() use the None check. D's new tests stay, but they test get_or_none().\",\n      \"severity\": \"medium\",\n      \"title\": \"Table.get() silently changed from raising NotFoundError to returning None\",\n      \"why_tests_miss_it\": \"D rewrote tests/test_get.py wholesale, so its own suite only asserts the new contract, and it patched just the two in-repo callers it could see (update/delete). Any other branch that wraps get() in try/except NotFoundError still passes on its own branch and only misbehaves after the merge, when get() quietly returns None.\"\n    },\n    {\n      \"agents\": [\n        \"C\"\n      ],\n      \"evidence\": [\n        {\n          \"quote\": \"Keys are lower-cased and string values are stripped of leading and\",\n          \"ref\": \"E748\"\n        },\n        {\n          \"quote\": \"key.lower() if isinstance(key, str) else key: (\",\n          \"ref\": \"E751\"\n        },\n        {\n          \"quote\": \"tests/test_upsert.py:153: hash_id or \\\"id\\\": \\\"4acc71e0547112eb432f0a36fb1924c4a738cb49\\\"\",\n          \"ref\": \"E620\"\n        }\n      ],\n      \"key\": \"hash-record-normalization\",\n      \"kind\": \"format_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"Please revert the normalization block you added to hash_record in sqlite_utils/utils.py - the default output must stay the sha1 of json.dumps(record) exactly as given, because hash ids are persisted in tables and existing rows would stop matching on re-insert/ignore/upsert. If your ticket needs case/whitespace-insensitive ids, add a keyword `normalize: bool = False` to hash_record, apply key.lower()/value.strip() only when it is True, and pass normalize=True at the insert/upsert call sites that need it. Add tests for both modes: hash_record({'A': ' x '}, normalize=True) == hash_record({'a': 'x'}, normalize=True) and the default hash unchanged.\",\n          \"to\": \"C\"\n        }\n      ],\n      \"resolution\": \"hash_record() keeps its current default output byte-for-byte (sha1 over json.dumps of keys and values as given). If normalization is required, it is an explicit `normalize: bool = False` keyword used only from the call sites that need it, with tests for both modes.\",\n      \"severity\": \"medium\",\n      \"title\": \"hash_record() now lowercases keys and strips string values, changing persisted hash_id values\",\n      \"why_tests_miss_it\": \"The hard-coded hash expectations in tests/test_upsert.py use already-lowercase keys and non-string values, so the normalization is a no-op for them; only records with mixed-case keys or whitespace-padded strings change hash, and no test covers those.\"\n    },\n    {\n      \"agents\": [\n        \"B\"\n      ],\n      \"evidence\": [\n        {\n          \"quote\": \"# Compact separators - no spaces after \\\",\\\" or \\\":\\\" - to save storage\",\n          \"ref\": \"E763\"\n        },\n        {\n          \"quote\": \"sqlite_utils/cli.py:3355: return json.dumps(fn(v), default=repr, ensure_ascii=False) if v else v\",\n          \"ref\": \"E615\"\n        }\n      ],\n      \"key\": \"compact-json-storage\",\n      \"kind\": \"format_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"Please revert the separators change in jsonify_if_needed() in sqlite_utils/db.py back to `json.dumps(value, default=repr, ensure_ascii=False)`. Stored JSON text is compared as a string in tests and tooling elsewhere, so changing it changes every JSON column silently. If your ticket really requires compact storage, make it consistent everywhere (storage, CLI output and docs examples) and add a test that pins the exact stored string.\",\n          \"to\": \"B\"\n        }\n      ],\n      \"resolution\": \"Stored JSON keeps the existing default separators. A compact format would need to be applied consistently to storage, output and docs, with a test pinning it.\",\n      \"severity\": \"low\",\n      \"title\": \"jsonify_if_needed() stores compact JSON while the CLI keeps emitting spaced JSON\",\n      \"why_tests_miss_it\": \"CLI tests see the CLI's own json.dumps output (cli.py:3355), not the stored text; only tests that read a JSON column back as a raw string would notice, and those sit in other areas of the suite.\"\n    }\n  ],\n  \"notes\": \"Only part 8 (of 12) was available. In this window D (Table.get), C (hash_record plus --skip/--limit on insert/upsert), B (JSON storage) and E (new audit log methods) changed shared behaviour; no two agents edited the same function, so the risks are contract changes whose consumers live in other branches. H had no activity in this window. E's audit log stores `at` as an aware-UTC isoformat string (e.g. '2020-01-01T12:00:00+00:00') and audit_entries(since=...) compares it lexicographically - worth checking against any other timestamp code at the merge.\",\n  \"resolved_keys\": []\n}",
+  "verified": [
+    {
+      "agents": [
+        "B",
+        "F"
+      ],
+      "evidence": [
+        {
+          "quote": "# Compact separators - no spaces after \",\" or \":\" - to save storage",
+          "ref": "E763",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E763",
+          "note": ""
+        },
+        {
+          "quote": "sqlite_utils/cli.py:3355: return json.dumps(fn(v), default=repr, ensure_ascii=False) if v else v",
+          "ref": "E615",
+          "verified": true,
+          "source_agent": "F",
+          "located_ref": "E615",
+          "note": ""
+        }
+      ],
+      "key": "compact-json-storage",
+      "kind": "format_mismatch",
+      "messages": [
+        {
+          "text": "Please revert the separators change in jsonify_if_needed() in sqlite_utils/db.py back to `json.dumps(value, default=repr, ensure_ascii=False)`. Stored JSON text is compared as a string in tests and tooling elsewhere, so changing it changes every JSON column silently. If your ticket really requires compact storage, make it consistent everywhere (storage, CLI output and docs examples) and add a test that pins the exact stored string.",
+          "to": "B"
+        }
+      ],
+      "resolution": "Stored JSON keeps the existing default separators. A compact format would need to be applied consistently to storage, output and docs, with a test pinning it.",
+      "severity": "low",
+      "title": "jsonify_if_needed() stores compact JSON while the CLI keeps emitting spaced JSON",
+      "why_tests_miss_it": "CLI tests see the CLI's own json.dumps output (cli.py:3355), not the stored text; only tests that read a JSON column back as a raw string would notice, and those sit in other areas of the suite.",
+      "evidence_agents": [
+        "B",
+        "F"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [
+    {
+      "agents": [
+        "D"
+      ],
+      "evidence": [
+        {
+          "quote": "Return row (as dictionary) for the specified primary key, or ``None``",
+          "ref": "E622",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E622",
+          "note": ""
+        },
+        {
+          "quote": "Raises ``sqlite_utils.db.NotFoundError`` if a matching row cannot be found.",
+          "ref": "E622",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E622",
+          "note": ""
+        },
+        {
+          "quote": "If the record does not exist a ``NotFoundError`` will be raised:",
+          "ref": "E635",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E635",
+          "note": ""
+        },
+        {
+          "quote": "if self.get(pk_values) is None:",
+          "ref": "E625",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E625",
+          "note": ""
+        },
+        {
+          "quote": "Overwrote tests/test_get.py (40 lines)",
+          "ref": "E634",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E634",
+          "note": ""
+        }
+      ],
+      "key": "table-get-returns-none",
+      "kind": "contract_mismatch",
+      "messages": [
+        {
+          "text": "In sqlite_utils/db.py please restore the old contract: Table.get() must raise NotFoundError again when no row matches (docstring: 'Raises ``sqlite_utils.db.NotFoundError`` if a matching row cannot be found.'), and it must still raise it for a wrong number of pk values. Put the None behaviour in a new method right after it: `def get_or_none(self, pk_values: list | tuple | str | int) -> dict | None:` which returns the row or None. In update() and delete() use `if self.get_or_none(pk_values) is None: raise NotFoundError` (or keep the original `self.get(pk_values)` call). Do not overwrite tests/test_get.py - restore its original contents and add your new tests for get_or_none() to it or to a new tests/test_get_none.py.",
+          "to": "D"
+        }
+      ],
+      "resolution": "Keep both behaviours: Table.get() raises NotFoundError for a missing row (the documented repository contract) and a new Table.get_or_none() returns None. update()/delete() use the None check. D's new tests stay, but they test get_or_none().",
+      "severity": "medium",
+      "title": "Table.get() silently changed from raising NotFoundError to returning None",
+      "why_tests_miss_it": "D rewrote tests/test_get.py wholesale, so its own suite only asserts the new contract, and it patched just the two in-repo callers it could see (update/delete). Any other branch that wraps get() in try/except NotFoundError still passes on its own branch and only misbehaves after the merge, when get() quietly returns None.",
+      "evidence_agents": [
+        "D"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": false,
+      "reject_reason": "verified evidence comes from only one agent"
+    },
+    {
+      "agents": [
+        "C"
+      ],
+      "evidence": [
+        {
+          "quote": "Keys are lower-cased and string values are stripped of leading and",
+          "ref": "E748",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E748",
+          "note": ""
+        },
+        {
+          "quote": "key.lower() if isinstance(key, str) else key: (",
+          "ref": "E751",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E751",
+          "note": ""
+        },
+        {
+          "quote": "tests/test_upsert.py:153: hash_id or \"id\": \"4acc71e0547112eb432f0a36fb1924c4a738cb49\"",
+          "ref": "E620",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E620",
+          "note": ""
+        }
+      ],
+      "key": "hash-record-normalization",
+      "kind": "format_mismatch",
+      "messages": [
+        {
+          "text": "Please revert the normalization block you added to hash_record in sqlite_utils/utils.py - the default output must stay the sha1 of json.dumps(record) exactly as given, because hash ids are persisted in tables and existing rows would stop matching on re-insert/ignore/upsert. If your ticket needs case/whitespace-insensitive ids, add a keyword `normalize: bool = False` to hash_record, apply key.lower()/value.strip() only when it is True, and pass normalize=True at the insert/upsert call sites that need it. Add tests for both modes: hash_record({'A': ' x '}, normalize=True) == hash_record({'a': 'x'}, normalize=True) and the default hash unchanged.",
+          "to": "C"
+        }
+      ],
+      "resolution": "hash_record() keeps its current default output byte-for-byte (sha1 over json.dumps of keys and values as given). If normalization is required, it is an explicit `normalize: bool = False` keyword used only from the call sites that need it, with tests for both modes.",
+      "severity": "medium",
+      "title": "hash_record() now lowercases keys and strips string values, changing persisted hash_id values",
+      "why_tests_miss_it": "The hard-coded hash expectations in tests/test_upsert.py use already-lowercase keys and non-string values, so the normalization is a no-op for them; only records with mixed-case keys or whitespace-padded strings change hash, and no test covers those.",
+      "evidence_agents": [
+        "C"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": false,
+      "reject_reason": "verified evidence comes from only one agent"
+    }
+  ]
+}

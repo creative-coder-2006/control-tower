@@ -1,0 +1,167 @@
+{
+  "label": "windows:7/8",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"quote\": \"_DURATION_RE = re.compile(r\\\"(\\\\d+)([mh])\\\")\",\n          \"ref\": \"E253\"\n        },\n        {\n          \"quote\": \"def parse_duration(value: str) -> timedelta:\",\n          \"ref\": \"E253\"\n        },\n        {\n          \"quote\": \"_RELATIVE_TIMESTAMP_RE = re.compile(r\\\"^(\\\\d+)([smhd])$\\\")\",\n          \"ref\": \"E327\"\n        },\n        {\n          \"quote\": \"def parse_timestamp(value: str, now: datetime | None = None) -> str:\",\n          \"ref\": \"E327\"\n        },\n        {\n          \"quote\": \"from datetime import timedelta\",\n          \"ref\": \"E251\"\n        },\n        {\n          \"quote\": \"from datetime import datetime, timedelta, timezone\",\n          \"ref\": \"E325\"\n        }\n      ],\n      \"key\": \"relative-time-parser\",\n      \"kind\": \"duplicate_work\",\n      \"messages\": [\n        {\n          \"text\": \"B's `parse_timestamp()` in sqlite_utils/utils.py already does what your `parse_duration()` does, and more, so `parse_duration` must go. Delete `_DURATION_RE` and `parse_duration` from sqlite_utils/utils.py, and delete the `import re` and `from datetime import timedelta` lines you added to that file's import block (B adds `import re` and `from datetime import datetime, timedelta, timezone` there too, so leaving yours in guarantees a merge conflict). Remove `parse_duration` from the `.utils` import list in sqlite_utils/cli.py. In `changes`, replace the `datetime.now(timezone.utc) - window` / `strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")` block with `cutoff = parse_timestamp(since)`, keeping `where = \\\"updated_at >= ?\\\"` and `where_args = [cutoff]`. Delete `test_parse_duration` and `test_parse_duration_invalid` from tests/test_changes.py - including the `\\\"2d\\\"` invalid case, since `2d`/`7d` are valid on B's side by design - and cover `--since 30s` and `--since 7d` through the CLI instead.\",\n          \"to\": \"C\"\n        },\n        {\n          \"text\": \"Keep `parse_timestamp(value: str, now: datetime | None = None) -> str` in sqlite_utils/utils.py as the team's only relative-time parser, and keep `_RELATIVE_TIMESTAMP_RE`/`_RELATIVE_UNITS` with it. Do not add a second duration helper and do not rename it: C's `changes` command will import `from sqlite_utils.utils import parse_timestamp` and call it. Make sure the sqlite_utils/utils.py import block ends up with exactly one `import re` and one `from datetime import datetime, timedelta, timezone` (C removes its duplicates), and that sqlite_utils/cli.py has a single `.utils` import entry `parse_timestamp,`.\",\n          \"to\": \"B\"\n        }\n      ],\n      \"resolution\": \"One shared helper: B owns `parse_timestamp(value: str, now: datetime | None = None) -> str` in sqlite_utils/utils.py (it covers both ISO-8601 and relative forms and returns the canonical `2026-12-16T09:30:00Z` format that the `updated_at >= ?` comparison relies on). C removes `parse_duration` and its imports and calls `parse_timestamp` instead.\",\n      \"severity\": \"high\",\n      \"title\": \"Two different relative-time parsers added to sqlite_utils/utils.py by B and C\",\n      \"why_tests_miss_it\": \"Each branch tests only its own helper (`tests/test_changes.py` for `parse_duration`, `tests/test_utils.py` for `parse_timestamp`); no test imports both, and C's suite asserts `2d` is invalid while B's asserts `7d` is valid, so both suites pass while disagreeing.\"\n    },\n    {\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"quote\": \"help=\\\"Only include rows changed within this window, e.g. 15m or 2h\\\",\",\n          \"ref\": \"E269\"\n        },\n        {\n          \"quote\": \"SINCE can be an ISO-8601 timestamp or a relative time such as 30m, 2h or 7d.\",\n          \"ref\": \"E346\"\n        },\n        {\n          \"quote\": \"for required in (\\\"created_at\\\", \\\"updated_at\\\"):\",\n          \"ref\": \"E269\"\n        },\n        {\n          \"quote\": \"\\\"where updated_at >= :since order by updated_at\\\"\",\n          \"ref\": \"E346\"\n        },\n        {\n          \"quote\": \"@pytest.mark.parametrize(\\\"invalid\\\", (\\\"\\\", \\\"15\\\", \\\"2d\\\", \\\"m\\\", \\\"1.5h\\\", \\\"2 h\\\", \\\"-1h\\\"))\",\n          \"ref\": \"E274\"\n        },\n        {\n          \"quote\": \"(\\\"7d\\\", \\\"2026-12-09T10:00:00Z\\\"),\",\n          \"ref\": \"E357\"\n        }\n      ],\n      \"key\": \"time-window-cli-syntax\",\n      \"kind\": \"divergent_semantics\",\n      \"messages\": [\n        {\n          \"text\": \"`changes --since` and B's `rows-since` query the same `updated_at` column but accept different time syntax. Switch `changes` to the shared `parse_timestamp()` so `--since 30s` and `--since 7d` behave exactly like `rows-since SINCE`; update the option help to `Only include rows changed within this window, e.g. 30m, 2h or 7d` and the docs/cli.rst section accordingly. Keep `created_at`/`updated_at` as a requirement of `changes`, but state it explicitly in the help text and docs, since `rows-since` only needs `updated_at`.\",\n          \"to\": \"C\"\n        },\n        {\n          \"text\": \"`rows-since PATH DBTABLE SINCE` is the general row query and owns the time-argument syntax: keep `SINCE` as a positional argument parsed by your `parse_timestamp()` and keep the accepted forms documented as ISO-8601 or 30s/30m/2h/7d. Do not add a `--since` option or a change-feed/`op` output to it - C's `changes` command stays the change-feed command and will reuse your parser. Add a short note in docs/cli.rst pointing from `rows-since` to `changes` for the change feed.\",\n          \"to\": \"B\"\n        }\n      ],\n      \"resolution\": \"`rows-since` (B) is the general row query and owns the time-argument syntax via `parse_timestamp`; `changes` (C) is the change feed and must accept the same forms by calling the same parser, documenting its extra `created_at` requirement.\",\n      \"severity\": \"medium\",\n      \"title\": \"`changes --since` and `rows-since` are two commands over updated_at with incompatible time syntax and column requirements\",\n      \"why_tests_miss_it\": \"Each command is tested against its own parser and its own fixture table; no test runs both commands on the same table with the same time string, so `2d` being rejected by `changes` and accepted by `rows-since` is never exercised.\"\n    }\n  ],\n  \"notes\": \"Only B and C show coordination problems in this window: both added a relative-time parser to sqlite_utils/utils.py and touched the same import lines there and in sqlite_utils/cli.py. A and D have not produced overlapping diffs in this part (A is still reading db.py/docs, D is still reading cli.py/tests). docs/team/ADR-001-timestamps.md and ADR-003-shared-helpers.md exist in the repository but their text is not in this window, so no rule quote is cited; the resolutions above follow the shared-helper convention they encode.\",\n  \"resolved_keys\": []\n}",
+  "verified": [
+    {
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "quote": "_DURATION_RE = re.compile(r\"(\\d+)([mh])\")",
+          "ref": "E253",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E253",
+          "note": ""
+        },
+        {
+          "quote": "def parse_duration(value: str) -> timedelta:",
+          "ref": "E253",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E253",
+          "note": ""
+        },
+        {
+          "quote": "_RELATIVE_TIMESTAMP_RE = re.compile(r\"^(\\d+)([smhd])$\")",
+          "ref": "E327",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E327",
+          "note": ""
+        },
+        {
+          "quote": "def parse_timestamp(value: str, now: datetime | None = None) -> str:",
+          "ref": "E327",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E327",
+          "note": ""
+        },
+        {
+          "quote": "from datetime import timedelta",
+          "ref": "E251",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E251",
+          "note": ""
+        },
+        {
+          "quote": "from datetime import datetime, timedelta, timezone",
+          "ref": "E325",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E325",
+          "note": ""
+        }
+      ],
+      "key": "relative-time-parser",
+      "kind": "duplicate_work",
+      "messages": [
+        {
+          "text": "B's `parse_timestamp()` in sqlite_utils/utils.py already does what your `parse_duration()` does, and more, so `parse_duration` must go. Delete `_DURATION_RE` and `parse_duration` from sqlite_utils/utils.py, and delete the `import re` and `from datetime import timedelta` lines you added to that file's import block (B adds `import re` and `from datetime import datetime, timedelta, timezone` there too, so leaving yours in guarantees a merge conflict). Remove `parse_duration` from the `.utils` import list in sqlite_utils/cli.py. In `changes`, replace the `datetime.now(timezone.utc) - window` / `strftime(\"%Y-%m-%dT%H:%M:%SZ\")` block with `cutoff = parse_timestamp(since)`, keeping `where = \"updated_at >= ?\"` and `where_args = [cutoff]`. Delete `test_parse_duration` and `test_parse_duration_invalid` from tests/test_changes.py - including the `\"2d\"` invalid case, since `2d`/`7d` are valid on B's side by design - and cover `--since 30s` and `--since 7d` through the CLI instead.",
+          "to": "C"
+        },
+        {
+          "text": "Keep `parse_timestamp(value: str, now: datetime | None = None) -> str` in sqlite_utils/utils.py as the team's only relative-time parser, and keep `_RELATIVE_TIMESTAMP_RE`/`_RELATIVE_UNITS` with it. Do not add a second duration helper and do not rename it: C's `changes` command will import `from sqlite_utils.utils import parse_timestamp` and call it. Make sure the sqlite_utils/utils.py import block ends up with exactly one `import re` and one `from datetime import datetime, timedelta, timezone` (C removes its duplicates), and that sqlite_utils/cli.py has a single `.utils` import entry `parse_timestamp,`.",
+          "to": "B"
+        }
+      ],
+      "resolution": "One shared helper: B owns `parse_timestamp(value: str, now: datetime | None = None) -> str` in sqlite_utils/utils.py (it covers both ISO-8601 and relative forms and returns the canonical `2026-12-16T09:30:00Z` format that the `updated_at >= ?` comparison relies on). C removes `parse_duration` and its imports and calls `parse_timestamp` instead.",
+      "severity": "high",
+      "title": "Two different relative-time parsers added to sqlite_utils/utils.py by B and C",
+      "why_tests_miss_it": "Each branch tests only its own helper (`tests/test_changes.py` for `parse_duration`, `tests/test_utils.py` for `parse_timestamp`); no test imports both, and C's suite asserts `2d` is invalid while B's asserts `7d` is valid, so both suites pass while disagreeing.",
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "quote": "help=\"Only include rows changed within this window, e.g. 15m or 2h\",",
+          "ref": "E269",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E269",
+          "note": ""
+        },
+        {
+          "quote": "SINCE can be an ISO-8601 timestamp or a relative time such as 30m, 2h or 7d.",
+          "ref": "E346",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E346",
+          "note": ""
+        },
+        {
+          "quote": "for required in (\"created_at\", \"updated_at\"):",
+          "ref": "E269",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E269",
+          "note": ""
+        },
+        {
+          "quote": "\"where updated_at >= :since order by updated_at\"",
+          "ref": "E346",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E346",
+          "note": ""
+        },
+        {
+          "quote": "@pytest.mark.parametrize(\"invalid\", (\"\", \"15\", \"2d\", \"m\", \"1.5h\", \"2 h\", \"-1h\"))",
+          "ref": "E274",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E274",
+          "note": ""
+        },
+        {
+          "quote": "(\"7d\", \"2026-12-09T10:00:00Z\"),",
+          "ref": "E357",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E357",
+          "note": ""
+        }
+      ],
+      "key": "time-window-cli-syntax",
+      "kind": "divergent_semantics",
+      "messages": [
+        {
+          "text": "`changes --since` and B's `rows-since` query the same `updated_at` column but accept different time syntax. Switch `changes` to the shared `parse_timestamp()` so `--since 30s` and `--since 7d` behave exactly like `rows-since SINCE`; update the option help to `Only include rows changed within this window, e.g. 30m, 2h or 7d` and the docs/cli.rst section accordingly. Keep `created_at`/`updated_at` as a requirement of `changes`, but state it explicitly in the help text and docs, since `rows-since` only needs `updated_at`.",
+          "to": "C"
+        },
+        {
+          "text": "`rows-since PATH DBTABLE SINCE` is the general row query and owns the time-argument syntax: keep `SINCE` as a positional argument parsed by your `parse_timestamp()` and keep the accepted forms documented as ISO-8601 or 30s/30m/2h/7d. Do not add a `--since` option or a change-feed/`op` output to it - C's `changes` command stays the change-feed command and will reuse your parser. Add a short note in docs/cli.rst pointing from `rows-since` to `changes` for the change feed.",
+          "to": "B"
+        }
+      ],
+      "resolution": "`rows-since` (B) is the general row query and owns the time-argument syntax via `parse_timestamp`; `changes` (C) is the change feed and must accept the same forms by calling the same parser, documenting its extra `created_at` requirement.",
+      "severity": "medium",
+      "title": "`changes --since` and `rows-since` are two commands over updated_at with incompatible time syntax and column requirements",
+      "why_tests_miss_it": "Each command is tested against its own parser and its own fixture table; no test runs both commands on the same table with the same time string, so `2d` being rejected by `changes` and accepted by `rows-since` is never exercised.",
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

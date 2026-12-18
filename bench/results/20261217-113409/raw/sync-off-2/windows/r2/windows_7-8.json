@@ -1,0 +1,87 @@
+{
+  "label": "windows:7/8",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"updated-at-format\",\n      \"kind\": \"format_mismatch\",\n      \"title\": \"apply-changes stores updated_at exactly as sent, but rows-since compares updated_at as text against a normalized Z timestamp\",\n      \"severity\": \"medium\",\n      \"agents\": [\"B\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E371\",\n          \"quote\": \"``since`` is compared as text against the ``updated_at`` values\"\n        },\n        {\n          \"ref\": \"E371\",\n          \"quote\": \"\\\"updated_at >= :since\\\",\"\n        },\n        {\n          \"ref\": \"E389\",\n          \"quote\": \"return moment.strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")\"\n        },\n        {\n          \"ref\": \"E442\",\n          \"quote\": \"if not isinstance(timestamp, str):\"\n        },\n        {\n          \"ref\": \"E448\",\n          \"quote\": \"row[\\\"updated_at\\\"] = event[\\\"timestamp\\\"]\"\n        },\n        {\n          \"ref\": \"E451\",\n          \"quote\": \"# ADR-001: timestamps are ISO-8601 UTC strings - applied as-is\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each branch only tests its own format: B's test_rows_since feeds already-normalized `...Z` literals straight into rows_since (and tests parse_since separately), while every event in D's tests/test_apply_changes.py uses a `...Z` timestamp. Neither side writes a `+00:00` offset or fractional-second timestamp through apply-changes and reads it back with rows-since, and the text comparison silently drops or misorders rows instead of raising an error.\",\n      \"resolution\": \"ADR-001 says timestamps are ISO-8601 UTC, and B's rows-since relies on text comparison, so every updated_at value must be stored in the normalized `%Y-%m-%dT%H:%M:%SZ` form. B owns `parse_since` in sqlite_utils/utils.py; D must call it when writing updated_at instead of writing the raw event timestamp. No second parser is written.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"In sqlite_utils/cli.py `_apply_change_event`, change `row[\\\"updated_at\\\"] = event[\\\"timestamp\\\"]` to `row[\\\"updated_at\\\"] = parse_since(event[\\\"timestamp\\\"])` and add `from sqlite_utils.utils import parse_since` at the top of sqlite_utils/cli.py. Do not write your own timestamp parser or tests for parse_since - B owns it in sqlite_utils/utils.py with the exact signature `def parse_since(value: str, now: datetime.datetime | None = None) -> str:`, returning `2026-12-16T09:30:00Z`-style strings. Keep your existing `except ValueError` wrapper so an unparseable timestamp is reported with its line number. Update the apply-changes docstring line 'The event timestamp is written to the row's updated_at column' to say the timestamp is normalized to `2026-12-16T09:30:00Z` form, and add a test in tests/test_apply_changes.py asserting that a feed timestamp `2026-12-16T09:30:00+00:00` is stored as `2026-12-16T09:30:00Z`.\"\n        },\n        {\n          \"to\": \"B\",\n          \"text\": \"Keep `parse_since` in sqlite_utils/utils.py as the single shared timestamp normalizer, with exactly the signature `def parse_since(value: str, now: datetime.datetime | None = None) -> str:` and the final line `return moment.strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")` - do not rename it or move it. Add one test in tests/test_utils.py asserting `parse_since(\\\"2026-12-16T09:30:00.123+00:00\\\") == \\\"2026-12-16T09:30:00Z\\\"`, since rows_since compares updated_at as text and offsets or fractional seconds would sort incorrectly. Also state the exact required stored format (`2026-12-16T09:30:00Z`) in the rows_since docstring.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"D committed temporary artifacts in 82ce2d38: tests/test_tmp_help.py writes apply_changes_help.txt into the working directory on every test run, and apply_changes_help.txt is committed at the repo root - these should be removed. B committed 770b75fb at the step limit with the last recorded test run failing (test_rows_since IndexError), fixed in the test file but never re-run. A has so far only read rowid/pks/use_rowid and CLI docs code without editing; if A changes Table.pks or Table.use_rowid semantics, D's `_apply_change_event` (which branches on `table.use_rowid`) must be re-checked - no decision has been announced yet, so this is not raised as a conflict.\"\n}",
+  "verified": [
+    {
+      "key": "updated-at-format",
+      "kind": "format_mismatch",
+      "title": "apply-changes stores updated_at exactly as sent, but rows-since compares updated_at as text against a normalized Z timestamp",
+      "severity": "medium",
+      "agents": [
+        "B",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E371",
+          "quote": "``since`` is compared as text against the ``updated_at`` values",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E371",
+          "note": ""
+        },
+        {
+          "ref": "E371",
+          "quote": "\"updated_at >= :since\",",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E371",
+          "note": ""
+        },
+        {
+          "ref": "E389",
+          "quote": "return moment.strftime(\"%Y-%m-%dT%H:%M:%SZ\")",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E389",
+          "note": ""
+        },
+        {
+          "ref": "E442",
+          "quote": "if not isinstance(timestamp, str):",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E442",
+          "note": ""
+        },
+        {
+          "ref": "E448",
+          "quote": "row[\"updated_at\"] = event[\"timestamp\"]",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E448",
+          "note": ""
+        },
+        {
+          "ref": "E451",
+          "quote": "# ADR-001: timestamps are ISO-8601 UTC strings - applied as-is",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E451",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch only tests its own format: B's test_rows_since feeds already-normalized `...Z` literals straight into rows_since (and tests parse_since separately), while every event in D's tests/test_apply_changes.py uses a `...Z` timestamp. Neither side writes a `+00:00` offset or fractional-second timestamp through apply-changes and reads it back with rows-since, and the text comparison silently drops or misorders rows instead of raising an error.",
+      "resolution": "ADR-001 says timestamps are ISO-8601 UTC, and B's rows-since relies on text comparison, so every updated_at value must be stored in the normalized `%Y-%m-%dT%H:%M:%SZ` form. B owns `parse_since` in sqlite_utils/utils.py; D must call it when writing updated_at instead of writing the raw event timestamp. No second parser is written.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "In sqlite_utils/cli.py `_apply_change_event`, change `row[\"updated_at\"] = event[\"timestamp\"]` to `row[\"updated_at\"] = parse_since(event[\"timestamp\"])` and add `from sqlite_utils.utils import parse_since` at the top of sqlite_utils/cli.py. Do not write your own timestamp parser or tests for parse_since - B owns it in sqlite_utils/utils.py with the exact signature `def parse_since(value: str, now: datetime.datetime | None = None) -> str:`, returning `2026-12-16T09:30:00Z`-style strings. Keep your existing `except ValueError` wrapper so an unparseable timestamp is reported with its line number. Update the apply-changes docstring line 'The event timestamp is written to the row's updated_at column' to say the timestamp is normalized to `2026-12-16T09:30:00Z` form, and add a test in tests/test_apply_changes.py asserting that a feed timestamp `2026-12-16T09:30:00+00:00` is stored as `2026-12-16T09:30:00Z`."
+        },
+        {
+          "to": "B",
+          "text": "Keep `parse_since` in sqlite_utils/utils.py as the single shared timestamp normalizer, with exactly the signature `def parse_since(value: str, now: datetime.datetime | None = None) -> str:` and the final line `return moment.strftime(\"%Y-%m-%dT%H:%M:%SZ\")` - do not rename it or move it. Add one test in tests/test_utils.py asserting `parse_since(\"2026-12-16T09:30:00.123+00:00\") == \"2026-12-16T09:30:00Z\"`, since rows_since compares updated_at as text and offsets or fractional seconds would sort incorrectly. Also state the exact required stored format (`2026-12-16T09:30:00Z`) in the rows_since docstring."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "D"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

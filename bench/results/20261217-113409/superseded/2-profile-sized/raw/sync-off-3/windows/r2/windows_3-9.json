@@ -1,0 +1,6 @@
+{
+  "label": "windows:3/9",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"This window contains only repository snapshot files (sqlite_utils/db.py, migrations.py, utils.py, recording.py, tests, etc.) - no activity-log entries, tickets or agent diffs - so there is no cross-agent evidence in this part to support a coordination problem.\"}",
+  "verified": [],
+  "rejected": []
+}

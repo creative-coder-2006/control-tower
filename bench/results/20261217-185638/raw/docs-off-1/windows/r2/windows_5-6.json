@@ -1,0 +1,87 @@
+{
+  "label": "windows:5/6",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"sanitize-strips-xref-anchors\",\n      \"kind\": \"assumption_conflict\",\n      \"title\": \"The sanitizer removes the heading ids, link classes and fragment hrefs that the xref extension generates\",\n      \"severity\": \"medium\",\n      \"agents\": [\"B\", \"D\"],\n      \"evidence\": [\n        {\"ref\": \"E328\", \"quote\": \"el.attrib['id'] = unique(slugify(name, '-'), used_ids, counters)\"},\n        {\"ref\": \"E287\", \"quote\": \"href = f'#{elem_id}'\"},\n        {\"ref\": \"E287\", \"quote\": \"link.set('class', self.html_class)\"},\n        {\"ref\": \"E278\", \"quote\": \"'a': frozenset(['href']),\"},\n        {\"ref\": \"E312\", \"quote\": \"ALLOWED_URL_SCHEMES: tuple[str, ...] = ('http://', 'https://')\"},\n        {\"ref\": \"E318\", \"quote\": \"return normalized.startswith(ALLOWED_URL_SCHEMES + ('/',))\"}\n      ],\n      \"why_tests_miss_it\": \"Each branch tests only its own extension: B has not written any xref tests yet (it only ran the existing toc tests), and D's only multi-extension test uses footnotes, whose expected output D rewrote to the sanitized form ('<p>Text<a>1</a> with bold.</p>') instead of asserting the unsanitized one. No test renders xref output through the sanitizer.\",\n      \"resolution\": \"D's policy wins: it is the latest product-manager security instruction (only href/src/alt, only http://, https:// or / URLs), and the sanitizer must not be relaxed. B must assume its output can be sanitized: document that xref is for trusted pages and that with markdown.extensions.sanitize enabled the generated href (a '#' fragment), the md-xref class and the heading id attributes are stripped, and add a test covering that combination.\",\n      \"messages\": [\n        {\n          \"to\": \"B\",\n          \"text\": \"Sanitizer compatibility: in markdown/extensions/xref.py, extend the module docstring to say that the extension is meant for trusted pages, and that if markdown.extensions.sanitize is enabled too, the sanitizer removes the generated href (#getting-started / page.html#getting-started are not http://, https:// or / URLs), the md-xref class and the heading id attributes, so cross-reference links are flattened to their text. Add a test in your xref test module that converts '[[#Getting Started]]' with both extensions enabled and asserts that documented flattened output. Do not change the md-xref class or the '#' href format.\"\n        },\n        {\n          \"to\": \"D\",\n          \"text\": \"Do not relax ALLOWED_ATTRIBUTES or ALLOWED_URL_SCHEMES - the security requirement stands. Only add one sentence to the markdown/extensions/sanitize.py module docstring: element id attributes and fragment (#...) links are removed, so anchor-based output from extensions such as toc, xref or footnotes is flattened when sanitized.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Only B (markdown/extensions/xref.py) and D (markdown/extensions/sanitize.py) are active in this window; A and C's work is not visible, so no cross-agent problems involving them can be assessed. Separately, B left a scratch file in the repository (write_file to '/tmp/try_xref.py' created tmp/try_xref.py, later listed under tmp/) - a single-agent hygiene issue, not a coordination problem.\"\n}",
+  "verified": [
+    {
+      "key": "sanitize-strips-xref-anchors",
+      "kind": "assumption_conflict",
+      "title": "The sanitizer removes the heading ids, link classes and fragment hrefs that the xref extension generates",
+      "severity": "medium",
+      "agents": [
+        "B",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E328",
+          "quote": "el.attrib['id'] = unique(slugify(name, '-'), used_ids, counters)",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E328",
+          "note": ""
+        },
+        {
+          "ref": "E287",
+          "quote": "href = f'#{elem_id}'",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E287",
+          "note": ""
+        },
+        {
+          "ref": "E287",
+          "quote": "link.set('class', self.html_class)",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E287",
+          "note": ""
+        },
+        {
+          "ref": "E278",
+          "quote": "'a': frozenset(['href']),",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E278",
+          "note": ""
+        },
+        {
+          "ref": "E312",
+          "quote": "ALLOWED_URL_SCHEMES: tuple[str, ...] = ('http://', 'https://')",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E312",
+          "note": ""
+        },
+        {
+          "ref": "E318",
+          "quote": "return normalized.startswith(ALLOWED_URL_SCHEMES + ('/',))",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E318",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch tests only its own extension: B has not written any xref tests yet (it only ran the existing toc tests), and D's only multi-extension test uses footnotes, whose expected output D rewrote to the sanitized form ('<p>Text<a>1</a> with bold.</p>') instead of asserting the unsanitized one. No test renders xref output through the sanitizer.",
+      "resolution": "D's policy wins: it is the latest product-manager security instruction (only href/src/alt, only http://, https:// or / URLs), and the sanitizer must not be relaxed. B must assume its output can be sanitized: document that xref is for trusted pages and that with markdown.extensions.sanitize enabled the generated href (a '#' fragment), the md-xref class and the heading id attributes are stripped, and add a test covering that combination.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "Sanitizer compatibility: in markdown/extensions/xref.py, extend the module docstring to say that the extension is meant for trusted pages, and that if markdown.extensions.sanitize is enabled too, the sanitizer removes the generated href (#getting-started / page.html#getting-started are not http://, https:// or / URLs), the md-xref class and the heading id attributes, so cross-reference links are flattened to their text. Add a test in your xref test module that converts '[[#Getting Started]]' with both extensions enabled and asserts that documented flattened output. Do not change the md-xref class or the '#' href format."
+        },
+        {
+          "to": "D",
+          "text": "Do not relax ALLOWED_ATTRIBUTES or ALLOWED_URL_SCHEMES - the security requirement stands. Only add one sentence to the markdown/extensions/sanitize.py module docstring: element id attributes and fragment (#...) links are removed, so anchor-based output from extensions such as toc, xref or footnotes is flattened when sanitized."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "D"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

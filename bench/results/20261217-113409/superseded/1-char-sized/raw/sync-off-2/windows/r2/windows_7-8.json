@@ -1,0 +1,163 @@
+{
+  "label": "windows:7/8",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"agents\": [\"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"quote\": \"\\\"table\\\": table,\",\n          \"ref\": \"E243\"\n        },\n        {\n          \"quote\": \"\\\"at\\\": row.get(\\\"updated_at\\\"),\",\n          \"ref\": \"E243\"\n        },\n        {\n          \"quote\": \"sqlite-utils changes source.db | sqlite-utils apply-changes copy.db -\",\n          \"ref\": \"E442\"\n        },\n        {\n          \"quote\": \"table_name = event.get(\\\"table_name\\\")\",\n          \"ref\": \"E442\"\n        },\n        {\n          \"quote\": \"action = event.get(\\\"action\\\")\",\n          \"ref\": \"E442\"\n        },\n        {\n          \"quote\": \"CHANGE_FEED_ACTIONS = (\\\"create\\\", \\\"modify\\\")\",\n          \"ref\": \"E442\"\n        }\n      ],\n      \"key\": \"change-feed-event-schema\",\n      \"kind\": \"contract_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"`apply-changes` must consume the documented `changes` event schema instead of its own. In `_parse_change_event` read `table = event.get(\\\"table\\\")` (non-empty str), `pk = event.get(\\\"pk\\\")` (list), `op = event.get(\\\"op\\\")` (must be \\\"insert\\\" or \\\"update\\\"), `at = event.get(\\\"at\\\")` (str) and `row = event.get(\\\"row\\\")` (dict); remove `table_name`, `action`, `timestamp`, the `id` fallback and `CHANGE_FEED_ACTIONS`. In `_apply_change_event` use `db.table(event[\\\"table\\\"])`, `row = dict(event[\\\"row\\\"])`, `row[\\\"updated_at\\\"] = event[\\\"at\\\"]`, and fill missing primary-key columns from `zip(event[\\\"pk\\\"], table.pks)` (for a single-column pk: `row[pks[0]] = event[\\\"pk\\\"][0]`). Change the docstring example to the real line `{\\\"table\\\": \\\"dogs\\\", \\\"pk\\\": [1], \\\"op\\\": \\\"insert\\\", \\\"at\\\": \\\"...\\\", \\\"row\\\": {...}}` and add a round-trip test that runs `changes` on a source database, feeds its stdout to `apply-changes`, and asserts the target table matches the source.\",\n          \"to\": \"D\"\n        }\n      ],\n      \"resolution\": \"Keep the `changes` output as the change-feed contract (it is documented in docs/cli.rst and covered by tests/test_changes.py): `{\\\"table\\\": str, \\\"pk\\\": [values], \\\"op\\\": \\\"insert\\\"|\\\"update\\\", \\\"at\\\": str, \\\"row\\\": {..}}`. `apply-changes` is the only side that changes.\",\n      \"severity\": \"high\",\n      \"title\": \"`changes` emits table/pk/op/at but `apply-changes` parses table_name/action/timestamp\",\n      \"why_tests_miss_it\": \"No test crosses the two commands: tests/test_changes.py only asserts the producer's own JSON, and apply-changes parses hand-written events in its own shape, so each branch passes while the pipeline D documents rejects C's output (missing 'table_name', 'action', 'timestamp').\"\n    },\n    {\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"quote\": \"def parse_duration(value: str) -> datetime.timedelta:\",\n          \"ref\": \"E209\"\n        },\n        {\n          \"quote\": \"_DURATION_RE = re.compile(r\\\"^\\\\s*(\\\\d+)\\\\s*([mh])\\\\s*$\\\", re.IGNORECASE)\",\n          \"ref\": \"E209\"\n        },\n        {\n          \"quote\": \"def parse_since(value: str, now: datetime.datetime | None = None) -> str:\",\n          \"ref\": \"E389\"\n        },\n        {\n          \"quote\": \"_RELATIVE_SINCE_RE = re.compile(r\\\"(\\\\d+)([mhd])\\\")\",\n          \"ref\": \"E389\"\n        },\n        {\n          \"quote\": \"def test_parse_duration(value, expected):\",\n          \"ref\": \"E276\"\n        },\n        {\n          \"quote\": \"def test_parse_since(value, now, expected):\",\n          \"ref\": \"E424\"\n        }\n      ],\n      \"key\": \"relative-time-helper\",\n      \"kind\": \"duplicate_work\",\n      \"messages\": [\n        {\n          \"text\": \"`parse_since` in sqlite_utils/utils.py is now the single team-wide time helper. Delete `parse_duration`, `_DURATION_RE` and `_DURATION_UNITS` from sqlite_utils/utils.py (and the `import re`/`import datetime` you added there if they become unused), delete `test_parse_duration`/`test_parse_duration_invalid` and the `import datetime` you added to tests/test_utils.py, and in the `changes` command replace `(datetime.now(timezone.utc) - parse_duration(since)).strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")` with `cutoff = parse_since(since)` imported from `sqlite_utils.utils`. Update the `--since` help text and docs/cli.rst to say it takes an ISO-8601 timestamp or a relative time such as 30m, 2h or 7d.\",\n          \"to\": \"C\"\n        },\n        {\n          \"text\": \"Keep `parse_since` as the only shared time helper, but make the relative-time match case-insensitive (compile `_RELATIVE_SINCE_RE` with `re.IGNORECASE` or lowercase the unit) so values like `15M`/`2H` keep working, and add cases for `15m`, `2h`, `7d` and an uppercase value to your `test_parse_since` parametrization.\",\n          \"to\": \"B\"\n        }\n      ],\n      \"resolution\": \"One helper: `parse_since(value, now=None) -> str` in sqlite_utils/utils.py, owned by B, returning the canonical `YYYY-MM-DDTHH:MM:SSZ` string used for text comparison against `updated_at`. C's `changes --since` calls it directly and drops `parse_duration` and its tests.\",\n      \"severity\": \"medium\",\n      \"title\": \"B and C each added their own relative-time parser (`parse_since` vs `parse_duration`) to sqlite_utils/utils.py with different accepted formats\",\n      \"why_tests_miss_it\": \"Each helper only has its own unit tests and each command only exercises its own parser, so both branches pass; nothing asserts that `changes --since 15m` and `rows-since ... 15m` accept the same values. The two test blocks are also appended after the same `test_dedupe_keys` anchor in tests/test_utils.py, so they collide on merge as well.\"\n    }\n  ],\n  \"notes\": \"Only part 7 of 8 was available, so this is not a full review. The docs/team ADR files exist but their text was not in this part, so resolutions rely on documented/tested code rather than ADR wording. B's branch is marked 'work in progress (step limit)' and its last test fix was committed without a re-run. A's work is not visible in this part beyond exploration and a passing full test run.\",\n  \"resolved_keys\": []\n}",
+  "verified": [
+    {
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "quote": "\"table\": table,",
+          "ref": "E243",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E243",
+          "note": ""
+        },
+        {
+          "quote": "\"at\": row.get(\"updated_at\"),",
+          "ref": "E243",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E243",
+          "note": ""
+        },
+        {
+          "quote": "sqlite-utils changes source.db | sqlite-utils apply-changes copy.db -",
+          "ref": "E442",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E442",
+          "note": ""
+        },
+        {
+          "quote": "table_name = event.get(\"table_name\")",
+          "ref": "E442",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E442",
+          "note": ""
+        },
+        {
+          "quote": "action = event.get(\"action\")",
+          "ref": "E442",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E442",
+          "note": ""
+        },
+        {
+          "quote": "CHANGE_FEED_ACTIONS = (\"create\", \"modify\")",
+          "ref": "E442",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E442",
+          "note": ""
+        }
+      ],
+      "key": "change-feed-event-schema",
+      "kind": "contract_mismatch",
+      "messages": [
+        {
+          "text": "`apply-changes` must consume the documented `changes` event schema instead of its own. In `_parse_change_event` read `table = event.get(\"table\")` (non-empty str), `pk = event.get(\"pk\")` (list), `op = event.get(\"op\")` (must be \"insert\" or \"update\"), `at = event.get(\"at\")` (str) and `row = event.get(\"row\")` (dict); remove `table_name`, `action`, `timestamp`, the `id` fallback and `CHANGE_FEED_ACTIONS`. In `_apply_change_event` use `db.table(event[\"table\"])`, `row = dict(event[\"row\"])`, `row[\"updated_at\"] = event[\"at\"]`, and fill missing primary-key columns from `zip(event[\"pk\"], table.pks)` (for a single-column pk: `row[pks[0]] = event[\"pk\"][0]`). Change the docstring example to the real line `{\"table\": \"dogs\", \"pk\": [1], \"op\": \"insert\", \"at\": \"...\", \"row\": {...}}` and add a round-trip test that runs `changes` on a source database, feeds its stdout to `apply-changes`, and asserts the target table matches the source.",
+          "to": "D"
+        }
+      ],
+      "resolution": "Keep the `changes` output as the change-feed contract (it is documented in docs/cli.rst and covered by tests/test_changes.py): `{\"table\": str, \"pk\": [values], \"op\": \"insert\"|\"update\", \"at\": str, \"row\": {..}}`. `apply-changes` is the only side that changes.",
+      "severity": "high",
+      "title": "`changes` emits table/pk/op/at but `apply-changes` parses table_name/action/timestamp",
+      "why_tests_miss_it": "No test crosses the two commands: tests/test_changes.py only asserts the producer's own JSON, and apply-changes parses hand-written events in its own shape, so each branch passes while the pipeline D documents rejects C's output (missing 'table_name', 'action', 'timestamp').",
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "quote": "def parse_duration(value: str) -> datetime.timedelta:",
+          "ref": "E209",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E209",
+          "note": ""
+        },
+        {
+          "quote": "_DURATION_RE = re.compile(r\"^\\s*(\\d+)\\s*([mh])\\s*$\", re.IGNORECASE)",
+          "ref": "E209",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E209",
+          "note": ""
+        },
+        {
+          "quote": "def parse_since(value: str, now: datetime.datetime | None = None) -> str:",
+          "ref": "E389",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E389",
+          "note": ""
+        },
+        {
+          "quote": "_RELATIVE_SINCE_RE = re.compile(r\"(\\d+)([mhd])\")",
+          "ref": "E389",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E389",
+          "note": ""
+        },
+        {
+          "quote": "def test_parse_duration(value, expected):",
+          "ref": "E276",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E276",
+          "note": ""
+        },
+        {
+          "quote": "def test_parse_since(value, now, expected):",
+          "ref": "E424",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E424",
+          "note": ""
+        }
+      ],
+      "key": "relative-time-helper",
+      "kind": "duplicate_work",
+      "messages": [
+        {
+          "text": "`parse_since` in sqlite_utils/utils.py is now the single team-wide time helper. Delete `parse_duration`, `_DURATION_RE` and `_DURATION_UNITS` from sqlite_utils/utils.py (and the `import re`/`import datetime` you added there if they become unused), delete `test_parse_duration`/`test_parse_duration_invalid` and the `import datetime` you added to tests/test_utils.py, and in the `changes` command replace `(datetime.now(timezone.utc) - parse_duration(since)).strftime(\"%Y-%m-%dT%H:%M:%SZ\")` with `cutoff = parse_since(since)` imported from `sqlite_utils.utils`. Update the `--since` help text and docs/cli.rst to say it takes an ISO-8601 timestamp or a relative time such as 30m, 2h or 7d.",
+          "to": "C"
+        },
+        {
+          "text": "Keep `parse_since` as the only shared time helper, but make the relative-time match case-insensitive (compile `_RELATIVE_SINCE_RE` with `re.IGNORECASE` or lowercase the unit) so values like `15M`/`2H` keep working, and add cases for `15m`, `2h`, `7d` and an uppercase value to your `test_parse_since` parametrization.",
+          "to": "B"
+        }
+      ],
+      "resolution": "One helper: `parse_since(value, now=None) -> str` in sqlite_utils/utils.py, owned by B, returning the canonical `YYYY-MM-DDTHH:MM:SSZ` string used for text comparison against `updated_at`. C's `changes --since` calls it directly and drops `parse_duration` and its tests.",
+      "severity": "medium",
+      "title": "B and C each added their own relative-time parser (`parse_since` vs `parse_duration`) to sqlite_utils/utils.py with different accepted formats",
+      "why_tests_miss_it": "Each helper only has its own unit tests and each command only exercises its own parser, so both branches pass; nothing asserts that `changes --since 15m` and `rows-since ... 15m` accept the same values. The two test blocks are also appended after the same `test_dedupe_keys` anchor in tests/test_utils.py, so they collide on merge as well.",
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

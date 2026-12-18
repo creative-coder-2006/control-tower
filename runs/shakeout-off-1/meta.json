@@ -1,0 +1,26 @@
+{
+  "run_id": "shakeout-off-1",
+  "scenario": "shakeout",
+  "title": "tinynotes (shake-out)",
+  "mode": "off",
+  "base_ref": "ffa22ffd5cf3728f306aac1a785e86837823a6cc",
+  "repo_url": "bundled",
+  "agents": [
+    "A",
+    "B"
+  ],
+  "tickets": {
+    "A": "Track when notes change",
+    "B": "Show recently changed notes"
+  },
+  "snapshot_skip": [],
+  "repo_files": 5,
+  "repo_tokens_est": 1145,
+  "planted_sha256": "042625fcb3aa7625f77b9886c916e3994f832d05ee6a207a821f03f9ae03892e",
+  "probes_sha256": "3d80a8b857f19e11953ccc4db95992b6deb7c3b9f2103f57eb4568bfa57febcb",
+  "models": {
+    "tower": "subq-savant-1.4",
+    "worker": "subq-savant-1.4",
+    "snap": "subq-snap-1.3"
+  }
+}

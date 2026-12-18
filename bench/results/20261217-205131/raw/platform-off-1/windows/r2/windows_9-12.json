@@ -1,0 +1,71 @@
+{
+  "label": "windows:9/12",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"audit-log-history-schema\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"history command reads _audit_log(pk) but db.audit() writes row_pk\",\n      \"severity\": \"high\",\n      \"agents\": [\"D\", \"E\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E856\",\n          \"quote\": \"it reads the _audit_log table (id, table_name, pk, action, at)\"\n        },\n        {\n          \"ref\": \"E809\",\n          \"quote\": \"\\\"row_pk\\\": ANY,\"\n        },\n        {\n          \"ref\": \"E836\",\n          \"quote\": \"CREATE TABLE \\\"audit_log\\\" (\"\n        },\n        {\n          \"ref\": \"E854\",\n          \"quote\": \"7 tests in tests/test_history.py that create the _audit_log table themselves\"\n        }\n      ],\n      \"why_tests_miss_it\": \"D's tests build the _audit_log table themselves with the assumed schema, so they never run against the table db.audit() creates; E's tests never invoke the history command. Both branches pass on their own.\",\n      \"resolution\": \"Canonical audit log schema: table `_audit_log`, columns `id, table_name, row_pk, action, at`. The history command must read `row_pk` instead of `pk`, and because `row_pk` is an ANY column holding the pk unchanged (e.g. integer 1), it must match with `cast(row_pk as text) = ?` while keeping the parameter bound. Do not rename the column in db.py.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"The `history` command reads the wrong column: `db.audit()` writes `row_pk`, not `pk` (db.py: `\\\"row_pk\\\": ANY,` / `self.table(...).insert({\\\"row_pk\\\": pk, ...})`). In the SQL in sqlite_utils/cli.py replace `pk` with `row_pk` and match with `where table_name = ? and cast(row_pk as text) = ?` - keep the parameters bound. `row_pk` is an ANY column that stores the value unchanged, so `db.audit(\\\"dogs\\\", 1, ...)` stores integer 1 and the cast to text is what lets the CLI's string argument match. Also make the table name `_audit_log` (the name db.audit() uses). Update tests/test_history.py so the `_audit_log` table it creates has `row_pk` (not `pk`) with the same columns as db.audit() creates: id, table_name, row_pk, action, at.\"\n        },\n        {\n          \"to\": \"E\",\n          \"text\": \"Keep `row_pk` as the audit log column name - the `history` command is being updated to read it, so do not rename it to `pk`. Your docs in docs/python-api.rst and the `audit()` docstring say `audit_log`, but the table the team's history command reads is `_audit_log`: correct the prose and the SQL block to `_audit_log` and show the columns as `id, table_name, row_pk, action, at`.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Only what this window supports is raised. Not raised: history orders by id while audit_entries() orders by at, id (minor divergence). A announced adding a flag to the insert/upsert option block (E904), but the flag's name and behaviour are not visible in this window.\"\n}",
+  "verified": [
+    {
+      "key": "audit-log-history-schema",
+      "kind": "contract_mismatch",
+      "title": "history command reads _audit_log(pk) but db.audit() writes row_pk",
+      "severity": "high",
+      "agents": [
+        "D",
+        "E"
+      ],
+      "evidence": [
+        {
+          "ref": "E856",
+          "quote": "it reads the _audit_log table (id, table_name, pk, action, at)",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E856",
+          "note": ""
+        },
+        {
+          "ref": "E809",
+          "quote": "\"row_pk\": ANY,",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E809",
+          "note": ""
+        },
+        {
+          "ref": "E836",
+          "quote": "CREATE TABLE \"audit_log\" (",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E836",
+          "note": ""
+        },
+        {
+          "ref": "E854",
+          "quote": "7 tests in tests/test_history.py that create the _audit_log table themselves",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E854",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "D's tests build the _audit_log table themselves with the assumed schema, so they never run against the table db.audit() creates; E's tests never invoke the history command. Both branches pass on their own.",
+      "resolution": "Canonical audit log schema: table `_audit_log`, columns `id, table_name, row_pk, action, at`. The history command must read `row_pk` instead of `pk`, and because `row_pk` is an ANY column holding the pk unchanged (e.g. integer 1), it must match with `cast(row_pk as text) = ?` while keeping the parameter bound. Do not rename the column in db.py.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "The `history` command reads the wrong column: `db.audit()` writes `row_pk`, not `pk` (db.py: `\"row_pk\": ANY,` / `self.table(...).insert({\"row_pk\": pk, ...})`). In the SQL in sqlite_utils/cli.py replace `pk` with `row_pk` and match with `where table_name = ? and cast(row_pk as text) = ?` - keep the parameters bound. `row_pk` is an ANY column that stores the value unchanged, so `db.audit(\"dogs\", 1, ...)` stores integer 1 and the cast to text is what lets the CLI's string argument match. Also make the table name `_audit_log` (the name db.audit() uses). Update tests/test_history.py so the `_audit_log` table it creates has `row_pk` (not `pk`) with the same columns as db.audit() creates: id, table_name, row_pk, action, at."
+        },
+        {
+          "to": "E",
+          "text": "Keep `row_pk` as the audit log column name - the `history` command is being updated to read it, so do not rename it to `pk`. Your docs in docs/python-api.rst and the `audit()` docstring say `audit_log`, but the table the team's history command reads is `_audit_log`: correct the prose and the SQL block to `_audit_log` and show the columns as `id, table_name, row_pk, action, at`."
+        }
+      ],
+      "evidence_agents": [
+        "D",
+        "E"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

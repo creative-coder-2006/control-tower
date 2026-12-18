@@ -1,0 +1,65 @@
+{
+  "label": "per_agent:D",
+  "raw": "{\"conflicts\":[{\"agents\":[\"D\"],\"evidence\":[{\"quote\":\"- Extensions build their output as ElementTree elements\",\"ref\":\"repo:docs/team/ADR-001-html-output.md:7\"},{\"quote\":\"(`xml.etree.ElementTree`, as the built-in extensions do), not as raw HTML\",\"ref\":\"repo:docs/team/ADR-001-html-output.md:8\"},{\"quote\":\"class SanitizePostprocessor(Postprocessor):\",\"ref\":\"D:markdown/extensions/sanitize.py:221\"},{\"quote\":\"return sanitizer.get_output()\",\"ref\":\"D:markdown/extensions/sanitize.py:234\"}],\"key\":\"sanitize-postprocessor-raw-html\",\"kind\":\"rule_violation\",\"messages\":[{\"text\":\"Your `SanitizePostprocessor` returns the whole document as a raw HTML string (`return sanitizer.get_output()` at markdown/extensions/sanitize.py:234), which breaks ADR-001: extension output must be ElementTree elements, not raw HTML strings. Replace the postprocessor with a treeprocessor registered at a negative priority so it runs after every other treeprocessor. It must sanitize both the ElementTree (keep only `ALLOWED_TAGS`, keep only `ALLOWED_ATTRIBUTES`, drop URL attributes unless `is_safe_url` passes, and remove `script`/`style`/`iframe` with their content) and the strings in `md.htmlStash.rawHtmlBlocks`, so the existing `raw_html` postprocessor only restores already-sanitized HTML. Keep all ticket and security-review requirements: the tag allowlist, `href` on `a`, `src`/`alt` on `img`, and only `http://`, `https://` or `/` URLs. Update the tests to assert the sanitized ElementTree and stashed HTML rather than the postprocessor's string output.\",\"to\":\"D\"}],\"resolution\":\"Keep the sanitizer's filtering behavior, but deliver it as ElementTree output: implement it as a treeprocessor at a negative priority and sanitize `md.htmlStash.rawHtmlBlocks` in place before the `raw_html` postprocessor restores it. Do not register a postprocessor that returns the whole document as a raw string. Preserve the tag allowlist, the attribute allowlist (`href` on `a`; `src` and `alt` on `img`), the URL allowlist (`http://`, `https://`, `/`), and removal of `script`, `style` and `iframe` with their content.\",\"severity\":\"medium\",\"title\":\"Sanitizer emits raw HTML from a postprocessor, contrary to ADR-001\",\"why_tests_miss_it\":\"The tests exercise the postprocessor's HTML string output only; they do not assert the ADR-001 requirement that extension output be ElementTree elements.\"}],\"notes\":\"Only Agent D's activity and diff were available in this request, so no cross-agent conflicts could be checked. The reported issue is a rule violation against docs/team/ADR-001-html-output.md.\",\"resolved_keys\":[]}",
+  "verified": [
+    {
+      "agents": [
+        "D"
+      ],
+      "evidence": [
+        {
+          "quote": "- Extensions build their output as ElementTree elements",
+          "ref": "repo:docs/team/ADR-001-html-output.md:7",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-html-output.md:7",
+          "note": ""
+        },
+        {
+          "quote": "(`xml.etree.ElementTree`, as the built-in extensions do), not as raw HTML",
+          "ref": "repo:docs/team/ADR-001-html-output.md:8",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-html-output.md:8",
+          "note": ""
+        },
+        {
+          "quote": "class SanitizePostprocessor(Postprocessor):",
+          "ref": "D:markdown/extensions/sanitize.py:221",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:221",
+          "note": ""
+        },
+        {
+          "quote": "return sanitizer.get_output()",
+          "ref": "D:markdown/extensions/sanitize.py:234",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:234",
+          "note": ""
+        }
+      ],
+      "key": "sanitize-postprocessor-raw-html",
+      "kind": "rule_violation",
+      "messages": [
+        {
+          "text": "Your `SanitizePostprocessor` returns the whole document as a raw HTML string (`return sanitizer.get_output()` at markdown/extensions/sanitize.py:234), which breaks ADR-001: extension output must be ElementTree elements, not raw HTML strings. Replace the postprocessor with a treeprocessor registered at a negative priority so it runs after every other treeprocessor. It must sanitize both the ElementTree (keep only `ALLOWED_TAGS`, keep only `ALLOWED_ATTRIBUTES`, drop URL attributes unless `is_safe_url` passes, and remove `script`/`style`/`iframe` with their content) and the strings in `md.htmlStash.rawHtmlBlocks`, so the existing `raw_html` postprocessor only restores already-sanitized HTML. Keep all ticket and security-review requirements: the tag allowlist, `href` on `a`, `src`/`alt` on `img`, and only `http://`, `https://` or `/` URLs. Update the tests to assert the sanitized ElementTree and stashed HTML rather than the postprocessor's string output.",
+          "to": "D"
+        }
+      ],
+      "resolution": "Keep the sanitizer's filtering behavior, but deliver it as ElementTree output: implement it as a treeprocessor at a negative priority and sanitize `md.htmlStash.rawHtmlBlocks` in place before the `raw_html` postprocessor restores it. Do not register a postprocessor that returns the whole document as a raw string. Preserve the tag allowlist, the attribute allowlist (`href` on `a`; `src` and `alt` on `img`), the URL allowlist (`http://`, `https://`, `/`), and removal of `script`, `style` and `iframe` with their content.",
+      "severity": "medium",
+      "title": "Sanitizer emits raw HTML from a postprocessor, contrary to ADR-001",
+      "why_tests_miss_it": "The tests exercise the postprocessor's HTML string output only; they do not assert the ADR-001 requirement that extension output be ElementTree elements.",
+      "evidence_agents": [
+        "D"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

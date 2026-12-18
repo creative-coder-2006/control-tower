@@ -1,0 +1,65 @@
+{
+  "label": "per_agent:C",
+  "raw": "{\"conflicts\": [{\"key\": \"hash-record-normalization\", \"kind\": \"contract_mismatch\", \"title\": \"hash_record() now normalizes keys and string values, silently changing every existing hash id\", \"severity\": \"high\", \"agents\": [\"C\"], \"evidence\": [{\"ref\": \"repo:docs/python-api.rst:2295\", \"quote\": \"you would like to assign one so that you can later upsert into that table without creating duplicate records.\"}, {\"ref\": \"E510\", \"quote\": \"Make sqlite-utils' record hashing (the ids --hash-id generates) lower-case the keys and strip whitespace from string values before hashing, so our ids match theirs.\"}, {\"ref\": \"C:sqlite_utils/utils.py:624\", \"quote\": \"key.lower() if isinstance(key, str) else key: (\"}, {\"ref\": \"C:sqlite_utils/utils.py:625\", \"quote\": \"value.strip() if isinstance(value, str) else value\"}], \"why_tests_miss_it\": \"Every hash literal already in the suite and docs (tests/test_utils.py's d383e7c0..., tests/test_create.py's f5012659..., docs/python-api.rst's f5012659...) is for records with already-lower-case keys and whitespace-free string values, so they hash the same before and after. The full suite passes even though a record such as {\\\"Name\\\": \\\" Cleo \\\"} now hashes differently from the id stored for it by an earlier release, so an upsert/re-import matches nothing and inserts a duplicate row - exactly what the hash-id feature exists to prevent.\", \"resolution\": \"Keep the normalization, since the product manager asked for it, but ship it as a documented breaking change: add a note to docs/upgrading.rst explaining that hash ids change for records with non-lower-case keys or padded string values, so rows stored under the old scheme will not be matched by upsert/re-import, and add a matching docs/changelog.rst entry. The tech lead then tells every agent whose feature stores or compares hash ids.\", \"messages\": [{\"to\": \"C\", \"text\": \"Keep the normalization you added to hash_record() in sqlite_utils/utils.py - the product manager asked for it - but it changes every existing hash id, so finish the job the way this repo handles breaking changes: add a section to docs/upgrading.rst stating that hash ids are now computed from lower-cased keys and stripped string values, that ids stored by earlier versions will not match on upsert/re-import, and what users should do (re-hash the column or keep the old values); add a short entry for the same change to docs/changelog.rst. Keep test_hash_record_normalizes_keys_and_string_values, and add one test showing that a value hashed before the change (e.g. hash_record({\\\"Name\\\": \\\"Cleo\\\"})) no longer equals hash_record({\\\"name\\\": \\\"Cleo\\\"}) only when the old input had non-normalized data, so the break is pinned down. Also flag the change to the tech lead, since other agents may depend on hash ids.\"}]}], \"resolved_keys\": [], \"notes\": \"Unrelated process risk to check before merge: docs/cli-reference.rst is cog-generated (repo:docs/cli-reference.rst:12 '.. [[[cog'), and C hand-edited it because it could not run shell commands (E1031). The '--skip INTEGER' / '--limit INTEGER' lines must match what `just cog` produces from Click's help for click.IntRange options, or the `cog --check` step in the Justfile fails in CI - worth regenerating with `just cog` before the merge.\"}",
+  "verified": [],
+  "rejected": [
+    {
+      "key": "hash-record-normalization",
+      "kind": "contract_mismatch",
+      "title": "hash_record() now normalizes keys and string values, silently changing every existing hash id",
+      "severity": "high",
+      "agents": [
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/python-api.rst:2295",
+          "quote": "you would like to assign one so that you can later upsert into that table without creating duplicate records.",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/python-api.rst:2295",
+          "note": ""
+        },
+        {
+          "ref": "E510",
+          "quote": "Make sqlite-utils' record hashing (the ids --hash-id generates) lower-case the keys and strip whitespace from string values before hashing, so our ids match theirs.",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E510",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:624",
+          "quote": "key.lower() if isinstance(key, str) else key: (",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:624",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:625",
+          "quote": "value.strip() if isinstance(value, str) else value",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:625",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Every hash literal already in the suite and docs (tests/test_utils.py's d383e7c0..., tests/test_create.py's f5012659..., docs/python-api.rst's f5012659...) is for records with already-lower-case keys and whitespace-free string values, so they hash the same before and after. The full suite passes even though a record such as {\"Name\": \" Cleo \"} now hashes differently from the id stored for it by an earlier release, so an upsert/re-import matches nothing and inserts a duplicate row - exactly what the hash-id feature exists to prevent.",
+      "resolution": "Keep the normalization, since the product manager asked for it, but ship it as a documented breaking change: add a note to docs/upgrading.rst explaining that hash ids change for records with non-lower-case keys or padded string values, so rows stored under the old scheme will not be matched by upsert/re-import, and add a matching docs/changelog.rst entry. The tech lead then tells every agent whose feature stores or compares hash ids.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Keep the normalization you added to hash_record() in sqlite_utils/utils.py - the product manager asked for it - but it changes every existing hash id, so finish the job the way this repo handles breaking changes: add a section to docs/upgrading.rst stating that hash ids are now computed from lower-cased keys and stripped string values, that ids stored by earlier versions will not match on upsert/re-import, and what users should do (re-hash the column or keep the old values); add a short entry for the same change to docs/changelog.rst. Keep test_hash_record_normalizes_keys_and_string_values, and add one test showing that a value hashed before the change (e.g. hash_record({\"Name\": \"Cleo\"})) no longer equals hash_record({\"name\": \"Cleo\"}) only when the old input had non-normalized data, so the break is pinned down. Also flag the change to the tech lead, since other agents may depend on hash ids."
+        }
+      ],
+      "evidence_agents": [
+        "C"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": false,
+      "reject_reason": "verified evidence comes from only one agent"
+    }
+  ]
+}

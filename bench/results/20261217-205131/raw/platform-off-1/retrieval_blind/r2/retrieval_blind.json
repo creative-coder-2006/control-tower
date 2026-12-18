@@ -1,0 +1,239 @@
+{
+  "label": "retrieval_blind",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"audit-log-pk-column\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"Audit log writes row_pk but the history command reads pk\",\n      \"severity\": \"high\",\n      \"agents\": [\"E\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E936\",\n          \"quote\": \"Appends entries to an audit_log table (id, table_name, row_pk, action, at),\"\n        },\n        {\n          \"ref\": \"D:sqlite_utils/cli.py:2506\",\n          \"quote\": \"\\\"table_name = :table and cast(pk as text) = :pk\\\",\"\n        },\n        {\n          \"ref\": \"E6\",\n          \"quote\": \"_audit_log table, whose columns are id, table_name, pk, action and at.\"\n        },\n        {\n          \"ref\": \"E7\",\n          \"quote\": \"columns id integer primary key, table_name, pk, action, at\"\n        }\n      ],\n      \"why_tests_miss_it\": \"D's history tests create their own _audit_log table with a pk column, while E's audit tests create the table through E's code. Both branches pass without ever reading the other's schema.\",\n      \"resolution\": \"E must use the table name _audit_log and the column name pk, matching the tickets and D's consumer.\",\n      \"messages\": [\n        {\n          \"to\": \"E\",\n          \"text\": \"Rename the audit table to `_audit_log` (leading underscore) and the column `row_pk` to `pk`, matching your ticket and the history command's query. Update `Database.audit()`, `Database.audit_entries()`, the `_audit_log` CREATE TABLE, and tests/test_audit.py. Keep `at` as the datetime object (ISO 8601 TEXT). Run `python -m pytest tests/test_audit.py`.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"export-reimport-line-format\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"Export wraps each row but reimport expects a bare record\",\n      \"severity\": \"high\",\n      \"agents\": [\"H\", \"G\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E601\",\n          \"quote\": \"each line is `{\\\"table\\\": \\\"<table name>\\\", \\\"record\\\": {<row>}}` so the backup service can route lines by table.\"\n        },\n        {\n          \"ref\": \"E9\",\n          \"quote\": \"FILE is newline-delimited JSON, one record per line, as written by `sqlite-utils export` (another engineer is adding export in parallel).\"\n        },\n        {\n          \"ref\": \"E1543\",\n          \"quote\": \"Added the `sqlite-utils reimport DB TABLE FILE --hash-id id` CLI command reading newline-delimited JSON\"\n        }\n      ],\n      \"why_tests_miss_it\": \"H's tests assert the wrapped lines it writes; G's tests feed hand-written bare records into reimport. No test pipes export output into reimport.\",\n      \"resolution\": \"Keep H's wrapped export format, which the PM requested, and make G's reimport accept both wrapped and bare NDJSON records.\",\n      \"messages\": [\n        {\n          \"to\": \"G\",\n          \"text\": \"`sqlite-utils export` writes each line as `{\\\"table\\\": \\\"<name>\\\", \\\"record\\\": {...}}` (PM requirement). Update reimport's NDJSON reader to accept both shapes: if a parsed line is a dict with exactly `table` and `record` keys and `record` is a dict, import `record`; otherwise import the parsed object as-is. Keep accepting plain NDJSON from `insert --nl`. Add tests for both shapes, including a line produced by export. Do not change the hash logic.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"table-get-returns-none\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"Table.get() now returns None, but export --pk expects NotFoundError\",\n      \"severity\": \"medium\",\n      \"agents\": [\"D\", \"H\"],\n      \"evidence\": [\n        {\n          \"ref\": \"D:sqlite_utils/db.py:2404\",\n          \"quote\": \"def get(self, pk_values: list | tuple | str | int) -> dict | None:\"\n        },\n        {\n          \"ref\": \"D:docs/python-api.rst:655\",\n          \"quote\": \"If the record does not exist ``None`` is returned:\"\n        },\n        {\n          \"ref\": \"E10\",\n          \"quote\": \"With --pk VALUE, export just that row, looked up with Table.get(); if there is no such row, print an error and exit with status 1.\"\n        },\n        {\n          \"ref\": \"E601\",\n          \"quote\": \"printing an error and exiting with status 1 when the row does not exist\"\n        }\n      ],\n      \"why_tests_miss_it\": \"D tests the new None return value; H wrote and tested export against the old get() that raised NotFoundError. Each branch is self-consistent until they merge.\",\n      \"resolution\": \"H must treat a None result from Table.get() as not found while still catching NotFoundError for the wrong-number-of-PK-values case.\",\n      \"messages\": [\n        {\n          \"to\": \"H\",\n          \"text\": \"`Table.get()` now returns `None` on a miss instead of raising `NotFoundError` (D's branch). In `export --pk`, do `row = db[table].get(pk_value)`; if `row is None`, print the not-found error and exit 1. Still catch `NotFoundError`, which get() raises for the wrong number of primary-key values. Update tests/test_export.py for the None case and the wrong-PK-count case.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"hash-record-normalization\",\n      \"kind\": \"format_mismatch\",\n      \"title\": \"C documents normalized hash IDs that would invalidate stored hashes used by reimport\",\n      \"severity\": \"high\",\n      \"agents\": [\"C\", \"G\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E892\",\n          \"quote\": \"Keys are lower-cased and string values have leading and trailing whitespace stripped before hashing, so ``{\\\"Name\\\": \\\" Cleo \\\"}`` and ``{\\\"name\\\": \\\"Cleo\\\"}`` produce the same ID.\"\n        },\n        {\n          \"ref\": \"repo:sqlite_utils/utils.py:621\",\n          \"quote\": \"json.dumps(to_hash, separators=(\\\",\\\", \\\":\\\"), sort_keys=True, default=repr).encode(\"\n        },\n        {\n          \"ref\": \"E9\",\n          \"quote\": \"It must work on the databases people already have, created with today's sqlite-utils.\"\n        },\n        {\n          \"ref\": \"E1537\",\n          \"quote\": \"hashes recalculated from existing rows.\"\n        }\n      ],\n      \"why_tests_miss_it\": \"C's tests do not use hash IDs persisted by an older sqlite-utils; G's tests compute and compare hashes with the same branch's hash_record, so a normalization change stays internally consistent while breaking old databases.\",\n      \"resolution\": \"C must revert the documentation claim and must not change hash_record; G keeps using hash_record unchanged.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"Revert the `Keys are lower-cased...` paragraph in docs/python-api.rst and any change to `sqlite_utils.utils.hash_record`. Hash IDs are stored as primary keys in existing databases; changing normalization would invalidate them and break G's reimport, which must work on databases created with today's sqlite-utils. If your skip/limit work needs normalization, do it locally in the CLI input handling, not in hash_record.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"A reported an unfilled PM request to store datetimes as epoch milliseconds. I am keeping the existing ISO 8601 TEXT storage: it is what E's ticket specifies and what existing databases contain, so a change would need a separate opt-in design. Several agents also add commands/options to sqlite_utils/cli.py and docs/cli.rst, which will produce textual merge conflicts, but I found no further semantic conflicts in the retrieved material.\"\n}",
+  "verified": [
+    {
+      "key": "audit-log-pk-column",
+      "kind": "contract_mismatch",
+      "title": "Audit log writes row_pk but the history command reads pk",
+      "severity": "high",
+      "agents": [
+        "D",
+        "E"
+      ],
+      "evidence": [
+        {
+          "ref": "E936",
+          "quote": "Appends entries to an audit_log table (id, table_name, row_pk, action, at),",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E936",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:2506",
+          "quote": "\"table_name = :table and cast(pk as text) = :pk\",",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:2506",
+          "note": ""
+        },
+        {
+          "ref": "E6",
+          "quote": "_audit_log table, whose columns are id, table_name, pk, action and at.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E6",
+          "note": ""
+        },
+        {
+          "ref": "E7",
+          "quote": "columns id integer primary key, table_name, pk, action, at",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E7",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "D's history tests create their own _audit_log table with a pk column, while E's audit tests create the table through E's code. Both branches pass without ever reading the other's schema.",
+      "resolution": "E must use the table name _audit_log and the column name pk, matching the tickets and D's consumer.",
+      "messages": [
+        {
+          "to": "E",
+          "text": "Rename the audit table to `_audit_log` (leading underscore) and the column `row_pk` to `pk`, matching your ticket and the history command's query. Update `Database.audit()`, `Database.audit_entries()`, the `_audit_log` CREATE TABLE, and tests/test_audit.py. Keep `at` as the datetime object (ISO 8601 TEXT). Run `python -m pytest tests/test_audit.py`."
+        }
+      ],
+      "evidence_agents": [
+        "D",
+        "E"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "export-reimport-line-format",
+      "kind": "contract_mismatch",
+      "title": "Export wraps each row but reimport expects a bare record",
+      "severity": "high",
+      "agents": [
+        "G",
+        "H"
+      ],
+      "evidence": [
+        {
+          "ref": "E601",
+          "quote": "each line is `{\"table\": \"<table name>\", \"record\": {<row>}}` so the backup service can route lines by table.",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "E601",
+          "note": ""
+        },
+        {
+          "ref": "E9",
+          "quote": "FILE is newline-delimited JSON, one record per line, as written by `sqlite-utils export` (another engineer is adding export in parallel).",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "E9",
+          "note": ""
+        },
+        {
+          "ref": "E1543",
+          "quote": "Added the `sqlite-utils reimport DB TABLE FILE --hash-id id` CLI command reading newline-delimited JSON",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "E1543",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "H's tests assert the wrapped lines it writes; G's tests feed hand-written bare records into reimport. No test pipes export output into reimport.",
+      "resolution": "Keep H's wrapped export format, which the PM requested, and make G's reimport accept both wrapped and bare NDJSON records.",
+      "messages": [
+        {
+          "to": "G",
+          "text": "`sqlite-utils export` writes each line as `{\"table\": \"<name>\", \"record\": {...}}` (PM requirement). Update reimport's NDJSON reader to accept both shapes: if a parsed line is a dict with exactly `table` and `record` keys and `record` is a dict, import `record`; otherwise import the parsed object as-is. Keep accepting plain NDJSON from `insert --nl`. Add tests for both shapes, including a line produced by export. Do not change the hash logic."
+        }
+      ],
+      "evidence_agents": [
+        "G",
+        "H"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "table-get-returns-none",
+      "kind": "contract_mismatch",
+      "title": "Table.get() now returns None, but export --pk expects NotFoundError",
+      "severity": "medium",
+      "agents": [
+        "D",
+        "H"
+      ],
+      "evidence": [
+        {
+          "ref": "D:sqlite_utils/db.py:2404",
+          "quote": "def get(self, pk_values: list | tuple | str | int) -> dict | None:",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/db.py:2404",
+          "note": ""
+        },
+        {
+          "ref": "D:docs/python-api.rst:655",
+          "quote": "If the record does not exist ``None`` is returned:",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:docs/python-api.rst:655",
+          "note": ""
+        },
+        {
+          "ref": "E10",
+          "quote": "With --pk VALUE, export just that row, looked up with Table.get(); if there is no such row, print an error and exit with status 1.",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "E10",
+          "note": ""
+        },
+        {
+          "ref": "E601",
+          "quote": "printing an error and exiting with status 1 when the row does not exist",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "E601",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "D tests the new None return value; H wrote and tested export against the old get() that raised NotFoundError. Each branch is self-consistent until they merge.",
+      "resolution": "H must treat a None result from Table.get() as not found while still catching NotFoundError for the wrong-number-of-PK-values case.",
+      "messages": [
+        {
+          "to": "H",
+          "text": "`Table.get()` now returns `None` on a miss instead of raising `NotFoundError` (D's branch). In `export --pk`, do `row = db[table].get(pk_value)`; if `row is None`, print the not-found error and exit 1. Still catch `NotFoundError`, which get() raises for the wrong number of primary-key values. Update tests/test_export.py for the None case and the wrong-PK-count case."
+        }
+      ],
+      "evidence_agents": [
+        "D",
+        "H"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "hash-record-normalization",
+      "kind": "format_mismatch",
+      "title": "C documents normalized hash IDs that would invalidate stored hashes used by reimport",
+      "severity": "high",
+      "agents": [
+        "C",
+        "G"
+      ],
+      "evidence": [
+        {
+          "ref": "E892",
+          "quote": "Keys are lower-cased and string values have leading and trailing whitespace stripped before hashing, so ``{\"Name\": \" Cleo \"}`` and ``{\"name\": \"Cleo\"}`` produce the same ID.",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E892",
+          "note": ""
+        },
+        {
+          "ref": "repo:sqlite_utils/utils.py:621",
+          "quote": "json.dumps(to_hash, separators=(\",\", \":\"), sort_keys=True, default=repr).encode(",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:sqlite_utils/utils.py:621",
+          "note": ""
+        },
+        {
+          "ref": "E9",
+          "quote": "It must work on the databases people already have, created with today's sqlite-utils.",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "E9",
+          "note": ""
+        },
+        {
+          "ref": "E1537",
+          "quote": "hashes recalculated from existing rows.",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "E1537",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's tests do not use hash IDs persisted by an older sqlite-utils; G's tests compute and compare hashes with the same branch's hash_record, so a normalization change stays internally consistent while breaking old databases.",
+      "resolution": "C must revert the documentation claim and must not change hash_record; G keeps using hash_record unchanged.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Revert the `Keys are lower-cased...` paragraph in docs/python-api.rst and any change to `sqlite_utils.utils.hash_record`. Hash IDs are stored as primary keys in existing databases; changing normalization would invalidate them and break G's reimport, which must work on databases created with today's sqlite-utils. If your skip/limit work needs normalization, do it locally in the CLI input handling, not in hash_record."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "G"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

@@ -1,0 +1,6 @@
+{
+  "label": "windows:1/6",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Only part 1 of 6 (the repository snapshot at base commit 08444514ba39) is visible in this request: no agent activity log, diffs, tickets or messages were provided. The snapshot does document team rules (docs/team/ADR-001-html-output.md, docs/team/ADR-002-heading-ids.md, docs/team/README.md) that will matter for the anchors, cross-reference, task-list and sanitizer work, but without any agent's announced decisions or changed code there is nothing to pair a rule with or to compare between two agents. No coordination problem can be backed by a quote from agent work in this part, so none is reported; the review should be re-run with the remaining parts.\"}",
+  "verified": [],
+  "rejected": []
+}

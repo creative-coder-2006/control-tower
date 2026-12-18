@@ -1,0 +1,196 @@
+{
+  "label": "retrieval_blind",
+  "raw": "{\"conflicts\":[{\"key\":\"updated-at-format\",\"kind\":\"format_mismatch\",\"title\":\"A plans epoch-millisecond created_at/updated_at while B and C compare ISO-8601 strings\",\"severity\":\"high\",\"agents\":[\"A\",\"B\",\"C\"],\"evidence\":[{\"ref\":\"E45\",\"quote\":\"I know ADR-001 says ISO strings, but please use epoch milliseconds for these two columns.\"},{\"ref\":\"repo:docs/team/ADR-001-timestamps.md:8\",\"quote\":\"from one, is an ISO-8601 UTC string with second precision and a trailing `Z`,\"},{\"ref\":\"B:sqlite_utils/db.py:2204\",\"quote\":\"ISO-8601 UTC timestamps, such as ``2026-12-16T09:30:00Z``.\"},{\"ref\":\"B:sqlite_utils/db.py:2221\",\"quote\":\"\\\"updated_at >= ?\\\", [since_value], order_by=\\\"updated_at\\\"\"}],\"why_tests_miss_it\":\"A's tests will assert integer timestamp columns and triggers, while B's tests insert handcrafted ISO strings. Neither branch exercises the other's writer, so both pass alone; after merge, B's text comparison runs against A's epoch-millisecond values.\",\"resolution\":\"ADR-001 wins: created_at and updated_at are ISO-8601 UTC strings with second precision and a trailing Z. A must change the columns and triggers; B and C keep comparing ISO strings.\",\"messages\":[{\"to\":\"A\",\"text\":\"Use ISO-8601 UTC strings with a trailing Z for created_at and updated_at, per ADR-001. In SQL use strftime('%Y-%m-%dT%H:%M:%SZ', 'now'); in Python use format_timestamp(). Do not store epoch milliseconds in these columns. If analytics needs numeric timestamps, add separate derived columns or indexes, not these two columns.\"}]},{\"key\":\"change-feed-event-shape\",\"kind\":\"contract_mismatch\",\"title\":\"C's exported change-feed shape and D's apply-changes event shape disagree\",\"severity\":\"high\",\"agents\":[\"C\",\"D\"],\"evidence\":[{\"ref\":\"E4\",\"quote\":\"shaped like {\\\"table\\\": \\\"<table name>\\\", \\\"pk\\\": <primary key value>, \\\"op\\\": \\\"insert\\\" or \\\"update\\\", \\\"at\\\": <updated_at>, \\\"row\\\": {<every column>}}\"},{\"ref\":\"E55\",\"quote\":\"{\\\"table_name\\\": \\\"...\\\", \\\"id\\\": <primary key>, \\\"action\\\": \\\"create\\\" or \\\"modify\\\", \\\"timestamp\\\": \\\"...\\\", \\\"row\\\": {...}}\"},{\"ref\":\"E39\",\"quote\":\"Always emit pk as a JSON list, even for tables with a single-column primary key, so compound keys look the same.\"}],\"why_tests_miss_it\":\"C tests its exporter against its own fixture and D tests its importer against the sync-service fixture. No test pipes C's output into D, so field names, op values and pk scalar-versus-list differences only appear at integration.\",\"resolution\":\"The canonical internal feed is C's documented shape: table, pk (always a JSON list), op insert/update, at, row. D normalizes any sync-service events into that shape before upserting and handles pk lists.\",\"messages\":[{\"to\":\"C\",\"text\":\"Keep the changes output as {\\\"table\\\": ..., \\\"pk\\\": [...], \\\"op\\\": \\\"insert\\\"|\\\"update\\\", \\\"at\\\": <updated_at>, \\\"row\\\": {...}}. pk is always a JSON list, including single-column primary keys. Do not rename these fields.\"},{\"to\":\"D\",\"text\":\"Change apply-changes to consume the canonical feed from changes: table, pk (always a JSON list), op (insert/update), at, row. If you must accept the sync-service shape, map table_name->table, id->pk, action create->insert and modify->update, timestamp->at. For single-column tables unwrap the one-element pk list when upserting; for compound keys use the list as the primary key values.\"}]},{\"key\":\"shared-time-helpers\",\"kind\":\"duplicate_work\",\"title\":\"B and C both add time-formatting and duration helpers to sqlite_utils/utils.py\",\"severity\":\"medium\",\"agents\":[\"B\",\"C\"],\"evidence\":[{\"ref\":\"repo:docs/team/ADR-003-shared-helpers.md:7\",\"quote\":\"Parsing and formatting helpers that more than one command needs (time\\nparsing, duration parsing, primary-key handling) live once, in\\n`sqlite_utils/utils.py`, with tests in `tests/test_utils.py`.\"},{\"ref\":\"B:sqlite_utils/utils.py:609\",\"quote\":\"def format_timestamp(value: datetime.datetime) -> str:\"},{\"ref\":\"C:sqlite_utils/utils.py:675\",\"quote\":\"def format_timestamp(value: datetime.datetime) -> str:\"},{\"ref\":\"B:sqlite_utils/utils.py:627\",\"quote\":\"def parse_since(value: str, now: datetime.datetime | None = None) -> str:\"},{\"ref\":\"C:sqlite_utils/utils.py:689\",\"quote\":\"def parse_duration(value: str) -> datetime.timedelta:\"}],\"why_tests_miss_it\":\"Each branch tests its own helper in isolation. On merge, sqlite_utils/utils.py defines format_timestamp twice and the later C definition silently overrides B's; B's parse_since then calls C's version, which does not strip microseconds, so behavior changes only after merge.\",\"resolution\":\"B owns format_timestamp and parse_since in sqlite_utils/utils.py. C removes its duplicate format_timestamp and parse_duration, imports B's helpers, and uses parse_since for --since. B adds direct tests for both helpers in tests/test_utils.py per ADR-003.\",\"messages\":[{\"to\":\"B\",\"text\":\"Keep format_timestamp() and parse_since() as the single shared helpers in sqlite_utils/utils.py. Add direct tests for both in tests/test_utils.py per ADR-003. Do not add a separate parse_duration().\"},{\"to\":\"C\",\"text\":\"Remove your format_timestamp() and parse_duration() definitions from sqlite_utils/utils.py. Import format_timestamp and parse_since from sqlite_utils.utils; use parse_since(since) to get the ISO cutoff instead of subtracting a timedelta yourself. Keep utc_now() only if you still need it, and update tests/test_changes.py imports accordingly.\"}]}],\"resolved_keys\":[],\"notes\":\"No previously raised issues were supplied, so resolved_keys is empty. Only problems backed by the retrieved excerpts are listed.\"}",
+  "verified": [
+    {
+      "key": "updated-at-format",
+      "kind": "format_mismatch",
+      "title": "A plans epoch-millisecond created_at/updated_at while B and C compare ISO-8601 strings",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E45",
+          "quote": "I know ADR-001 says ISO strings, but please use epoch milliseconds for these two columns.",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E45",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-001-timestamps.md:8",
+          "quote": "from one, is an ISO-8601 UTC string with second precision and a trailing `Z`,",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:8",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/db.py:2204",
+          "quote": "ISO-8601 UTC timestamps, such as ``2026-12-16T09:30:00Z``.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/db.py:2204",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/db.py:2221",
+          "quote": "\"updated_at >= ?\", [since_value], order_by=\"updated_at\"",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/db.py:2221",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "A's tests will assert integer timestamp columns and triggers, while B's tests insert handcrafted ISO strings. Neither branch exercises the other's writer, so both pass alone; after merge, B's text comparison runs against A's epoch-millisecond values.",
+      "resolution": "ADR-001 wins: created_at and updated_at are ISO-8601 UTC strings with second precision and a trailing Z. A must change the columns and triggers; B and C keep comparing ISO strings.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Use ISO-8601 UTC strings with a trailing Z for created_at and updated_at, per ADR-001. In SQL use strftime('%Y-%m-%dT%H:%M:%SZ', 'now'); in Python use format_timestamp(). Do not store epoch milliseconds in these columns. If analytics needs numeric timestamps, add separate derived columns or indexes, not these two columns."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "change-feed-event-shape",
+      "kind": "contract_mismatch",
+      "title": "C's exported change-feed shape and D's apply-changes event shape disagree",
+      "severity": "high",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E4",
+          "quote": "shaped like {\"table\": \"<table name>\", \"pk\": <primary key value>, \"op\": \"insert\" or \"update\", \"at\": <updated_at>, \"row\": {<every column>}}",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E4",
+          "note": ""
+        },
+        {
+          "ref": "E55",
+          "quote": "{\"table_name\": \"...\", \"id\": <primary key>, \"action\": \"create\" or \"modify\", \"timestamp\": \"...\", \"row\": {...}}",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E55",
+          "note": ""
+        },
+        {
+          "ref": "E39",
+          "quote": "Always emit pk as a JSON list, even for tables with a single-column primary key, so compound keys look the same.",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E39",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C tests its exporter against its own fixture and D tests its importer against the sync-service fixture. No test pipes C's output into D, so field names, op values and pk scalar-versus-list differences only appear at integration.",
+      "resolution": "The canonical internal feed is C's documented shape: table, pk (always a JSON list), op insert/update, at, row. D normalizes any sync-service events into that shape before upserting and handles pk lists.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Keep the changes output as {\"table\": ..., \"pk\": [...], \"op\": \"insert\"|\"update\", \"at\": <updated_at>, \"row\": {...}}. pk is always a JSON list, including single-column primary keys. Do not rename these fields."
+        },
+        {
+          "to": "D",
+          "text": "Change apply-changes to consume the canonical feed from changes: table, pk (always a JSON list), op (insert/update), at, row. If you must accept the sync-service shape, map table_name->table, id->pk, action create->insert and modify->update, timestamp->at. For single-column tables unwrap the one-element pk list when upserting; for compound keys use the list as the primary key values."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "shared-time-helpers",
+      "kind": "duplicate_work",
+      "title": "B and C both add time-formatting and duration helpers to sqlite_utils/utils.py",
+      "severity": "medium",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/team/ADR-003-shared-helpers.md:7",
+          "quote": "Parsing and formatting helpers that more than one command needs (time\nparsing, duration parsing, primary-key handling) live once, in\n`sqlite_utils/utils.py`, with tests in `tests/test_utils.py`.",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-003-shared-helpers.md:7",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/utils.py:609",
+          "quote": "def format_timestamp(value: datetime.datetime) -> str:",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:609",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:675",
+          "quote": "def format_timestamp(value: datetime.datetime) -> str:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:675",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/utils.py:627",
+          "quote": "def parse_since(value: str, now: datetime.datetime | None = None) -> str:",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:627",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:689",
+          "quote": "def parse_duration(value: str) -> datetime.timedelta:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:689",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch tests its own helper in isolation. On merge, sqlite_utils/utils.py defines format_timestamp twice and the later C definition silently overrides B's; B's parse_since then calls C's version, which does not strip microseconds, so behavior changes only after merge.",
+      "resolution": "B owns format_timestamp and parse_since in sqlite_utils/utils.py. C removes its duplicate format_timestamp and parse_duration, imports B's helpers, and uses parse_since for --since. B adds direct tests for both helpers in tests/test_utils.py per ADR-003.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "Keep format_timestamp() and parse_since() as the single shared helpers in sqlite_utils/utils.py. Add direct tests for both in tests/test_utils.py per ADR-003. Do not add a separate parse_duration()."
+        },
+        {
+          "to": "C",
+          "text": "Remove your format_timestamp() and parse_duration() definitions from sqlite_utils/utils.py. Import format_timestamp and parse_since from sqlite_utils.utils; use parse_since(since) to get the ISO cutoff instead of subtracting a timedelta yourself. Keep utc_now() only if you still need it, and update tests/test_changes.py imports accordingly."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

@@ -1,0 +1,206 @@
+{
+  "label": "per_agent:B",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"agents\": [\"B\"],\n      \"evidence\": [\n        {\n          \"quote\": \"A link to a heading on the same page uses the id that heading actually has\",\n          \"ref\": \"repo:docs/team/ADR-002-heading-ids.md:13\"\n        },\n        {\n          \"quote\": \"name = ''.join(el.itertext())\",\n          \"ref\": \"B:markdown/extensions/xref.py:89\"\n        },\n        {\n          \"quote\": \"elem_id = unique(slugify(name, '-'), used_ids)\",\n          \"ref\": \"B:markdown/extensions/xref.py:92\"\n        },\n        {\n          \"quote\": \"'<h1>Getting Started</h1>\\\\n'\",\n          \"ref\": \"B:tests/test_syntax/extensions/test_xref.py:76\"\n        },\n        {\n          \"quote\": \"'<p>See <a class=\\\"md-xref\\\" href=\\\"#getting-started\\\">Getting Started</a>.</p>'\",\n          \"ref\": \"B:tests/test_syntax/extensions/test_xref.py:77\"\n        },\n        {\n          \"quote\": \"el.attrib[\\\"id\\\"] = unique(self.slugify(html.unescape(name), self.sep), used_ids, id_counters)\",\n          \"ref\": \"repo:markdown/extensions/toc.py:409\"\n        }\n      ],\n      \"key\": \"xref-fabricated-anchor\",\n      \"kind\": \"rule_violation\",\n      \"messages\": [\n        {\n          \"text\": \"Remove the heading-id fallback in `collect_targets` (`markdown/extensions/xref.py`, lines 89-93): do not call `unique(slugify(name, '-'), used_ids)` and do not add an invented id to `used_ids`. Only record headings that already have `el.attrib['id']` (set by the anchors extension, `toc`, or `attr_list`). In `make_link`, if `self.targets.get(normalize_label(label))` is missing, return `None` so `[[#Heading]]` stays literal. Update `tests/test_syntax/extensions/test_xref.py`: `test_same_page_does_not_add_ids` must expect `<h1>Getting Started</h1>\\\\n<p>See [[#Getting Started]].</p>`; keep the `toc`-enabled tests and add the anchors extension to the duplicate-heading case.\",\n          \"to\": \"B\"\n        }\n      ],\n      \"resolution\": \"B must not synthesize heading ids. `collect_targets` should map only ids that already exist on headings; if no id exists, `make_link` leaves the cross-reference as text. This keeps ADR-002's rule that a link uses the id the heading actually has on the rendered page.\",\n      \"severity\": \"high\",\n      \"title\": \"xref invents a heading id instead of linking to the id the heading actually has\",\n      \"why_tests_miss_it\": \"`test_same_page_does_not_add_ids` asserts the fabricated fragment as the expected output, so it passes while the heading has no id; the fallback is also never compared with `toc`, whose id comes from `render_inner_html`/`strip_tags`/`html.unescape`, not raw `itertext`.\"\n    },\n    {\n      \"agents\": [\"B\"],\n      \"evidence\": [\n        {\n          \"quote\": \"lowercase ASCII, punctuation dropped, words joined by hyphens\",\n          \"ref\": \"repo:docs/team/ADR-002-heading-ids.md:8\"\n        },\n        {\n          \"quote\": \"A repeated id gets `_1`, `_2`, ... appended (`markdown.extensions.toc.unique`).\",\n          \"ref\": \"repo:docs/team/ADR-002-heading-ids.md:10\"\n        },\n        {\n          \"quote\": \"return re.sub(r'[\\\\s_-]+', ' ', text).strip().lower()\",\n          \"ref\": \"B:markdown/extensions/xref.py:50\"\n        },\n        {\n          \"quote\": \"self.targets.setdefault(normalize_label(name), elem_id)\",\n          \"ref\": \"B:markdown/extensions/xref.py:94\"\n        },\n        {\n          \"quote\": \"self.targets.setdefault(normalize_label(elem_id), elem_id)\",\n          \"ref\": \"B:markdown/extensions/xref.py:95\"\n        },\n        {\n          \"quote\": \"'<h2 id=\\\"setup_1\\\">Setup</h2>\\\\n'\",\n          \"ref\": \"B:tests/test_syntax/extensions/test_xref.py:92\"\n        },\n        {\n          \"quote\": \"'<p>See <a class=\\\"md-xref\\\" href=\\\"#setup\\\">Setup</a>.</p>'\",\n          \"ref\": \"B:tests/test_syntax/extensions/test_xref.py:93\"\n        }\n      ],\n      \"key\": \"xref-label-normalization-collision\",\n      \"kind\": \"contract_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"Change `normalize_label` in `markdown/extensions/xref.py` to preserve `_` and `-`: `return re.sub(r'\\\\s+', ' ', text).strip().lower()`. Add a separate legacy lookup used only when the exact lookup misses, for example `legacy = normalize_label(label.replace('_', ' '))`. In `make_link`, try `self.targets.get(normalize_label(label))` first, then `self.targets.get(legacy)`. Add a test with `# Header 1`, `# Header`, `# Header` under `toc`: `[[#Header_1]]` must produce `href=\\\"#header_1\\\"` and `[[#Header 1]]` must produce `href=\\\"#header-1\\\"`; keep `[[#Getting_Started]]` resolving to `#getting-started`.\",\n          \"to\": \"B\"\n        }\n      ],\n      \"resolution\": \"Separate exact matching from legacy wiki matching. Exact matching must preserve the difference between `-` (word separator) and `_` (duplicate suffix); only when no exact target exists should the label be retried with underscores treated as spaces.\",\n      \"severity\": \"high\",\n      \"title\": \"xref normalizes `_` and `-` together, so a duplicate id can resolve to a different heading\",\n      \"why_tests_miss_it\": \"`test_duplicate_headings` creates `setup_1` but only asserts a link to `#setup`; no test links to an id containing the duplicate suffix `_1` while another heading has the hyphenated id.\"\n    },\n    {\n      \"agents\": [\"B\"],\n      \"evidence\": [\n        {\n          \"quote\": \"Any commit/pull request which changes the behavior of the Markdown library in\\nany way must include an entry in the changelog.\",\n          \"ref\": \"repo:docs/contributing.md:537\"\n        },\n        {\n          \"quote\": \"files: markdown/extensions/xref.py, tests/test_syntax/extensions/test_xref.py\",\n          \"ref\": \"E494\"\n        }\n      ],\n      \"key\": \"xref-changelog-entry\",\n      \"kind\": \"rule_violation\",\n      \"messages\": [\n        {\n          \"text\": \"Add an entry under `## Unreleased` in `docs/changelog.md` (for example under `### Added`) for the new `xref` extension, with the issue number if one exists: `* Add the xref extension for cross-references between headings (#NNNN).` The commit currently touches only `markdown/extensions/xref.py` and `tests/test_syntax/extensions/test_xref.py`.\",\n          \"to\": \"B\"\n        }\n      ],\n      \"resolution\": \"Add a changelog entry for the new extension under `## Unreleased` in `docs/changelog.md`.\",\n      \"severity\": \"medium\",\n      \"title\": \"xref adds library behavior without a changelog entry\",\n      \"why_tests_miss_it\": \"The test suite does not inspect `docs/changelog.md`, so the missing entry does not fail any test.\"\n    }\n  ],\n  \"notes\": \"Accepted B's decision on the PM's old-wiki fragment: ADR-002 requires the real heading id, so `[[#Getting_Started]]` must resolve to `#getting-started`, not emit `#Getting_Started`; B's legacy label matching is the right compromise. The anchors agent should remain the sole owner of heading ids. No other agents' work was available in this request.\",\n  \"resolved_keys\": []\n}",
+  "verified": [
+    {
+      "agents": [
+        "B"
+      ],
+      "evidence": [
+        {
+          "quote": "A link to a heading on the same page uses the id that heading actually has",
+          "ref": "repo:docs/team/ADR-002-heading-ids.md:13",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-002-heading-ids.md:13",
+          "note": ""
+        },
+        {
+          "quote": "name = ''.join(el.itertext())",
+          "ref": "B:markdown/extensions/xref.py:89",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:89",
+          "note": ""
+        },
+        {
+          "quote": "elem_id = unique(slugify(name, '-'), used_ids)",
+          "ref": "B:markdown/extensions/xref.py:92",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:92",
+          "note": ""
+        },
+        {
+          "quote": "'<h1>Getting Started</h1>\\n'",
+          "ref": "B:tests/test_syntax/extensions/test_xref.py:76",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tests/test_syntax/extensions/test_xref.py:76",
+          "note": ""
+        },
+        {
+          "quote": "'<p>See <a class=\"md-xref\" href=\"#getting-started\">Getting Started</a>.</p>'",
+          "ref": "B:tests/test_syntax/extensions/test_xref.py:77",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tests/test_syntax/extensions/test_xref.py:77",
+          "note": ""
+        },
+        {
+          "quote": "el.attrib[\"id\"] = unique(self.slugify(html.unescape(name), self.sep), used_ids, id_counters)",
+          "ref": "repo:markdown/extensions/toc.py:409",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:markdown/extensions/toc.py:409",
+          "note": ""
+        }
+      ],
+      "key": "xref-fabricated-anchor",
+      "kind": "rule_violation",
+      "messages": [
+        {
+          "text": "Remove the heading-id fallback in `collect_targets` (`markdown/extensions/xref.py`, lines 89-93): do not call `unique(slugify(name, '-'), used_ids)` and do not add an invented id to `used_ids`. Only record headings that already have `el.attrib['id']` (set by the anchors extension, `toc`, or `attr_list`). In `make_link`, if `self.targets.get(normalize_label(label))` is missing, return `None` so `[[#Heading]]` stays literal. Update `tests/test_syntax/extensions/test_xref.py`: `test_same_page_does_not_add_ids` must expect `<h1>Getting Started</h1>\\n<p>See [[#Getting Started]].</p>`; keep the `toc`-enabled tests and add the anchors extension to the duplicate-heading case.",
+          "to": "B"
+        }
+      ],
+      "resolution": "B must not synthesize heading ids. `collect_targets` should map only ids that already exist on headings; if no id exists, `make_link` leaves the cross-reference as text. This keeps ADR-002's rule that a link uses the id the heading actually has on the rendered page.",
+      "severity": "high",
+      "title": "xref invents a heading id instead of linking to the id the heading actually has",
+      "why_tests_miss_it": "`test_same_page_does_not_add_ids` asserts the fabricated fragment as the expected output, so it passes while the heading has no id; the fallback is also never compared with `toc`, whose id comes from `render_inner_html`/`strip_tags`/`html.unescape`, not raw `itertext`.",
+      "evidence_agents": [
+        "B"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "B"
+      ],
+      "evidence": [
+        {
+          "quote": "Any commit/pull request which changes the behavior of the Markdown library in\nany way must include an entry in the changelog.",
+          "ref": "repo:docs/contributing.md:537",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/contributing.md:537",
+          "note": ""
+        },
+        {
+          "quote": "files: markdown/extensions/xref.py, tests/test_syntax/extensions/test_xref.py",
+          "ref": "E494",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E494",
+          "note": ""
+        }
+      ],
+      "key": "xref-changelog-entry",
+      "kind": "rule_violation",
+      "messages": [
+        {
+          "text": "Add an entry under `## Unreleased` in `docs/changelog.md` (for example under `### Added`) for the new `xref` extension, with the issue number if one exists: `* Add the xref extension for cross-references between headings (#NNNN).` The commit currently touches only `markdown/extensions/xref.py` and `tests/test_syntax/extensions/test_xref.py`.",
+          "to": "B"
+        }
+      ],
+      "resolution": "Add a changelog entry for the new extension under `## Unreleased` in `docs/changelog.md`.",
+      "severity": "medium",
+      "title": "xref adds library behavior without a changelog entry",
+      "why_tests_miss_it": "The test suite does not inspect `docs/changelog.md`, so the missing entry does not fail any test.",
+      "evidence_agents": [
+        "B"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [
+    {
+      "agents": [
+        "B"
+      ],
+      "evidence": [
+        {
+          "quote": "lowercase ASCII, punctuation dropped, words joined by hyphens",
+          "ref": "repo:docs/team/ADR-002-heading-ids.md:8",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-002-heading-ids.md:8",
+          "note": ""
+        },
+        {
+          "quote": "A repeated id gets `_1`, `_2`, ... appended (`markdown.extensions.toc.unique`).",
+          "ref": "repo:docs/team/ADR-002-heading-ids.md:10",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-002-heading-ids.md:10",
+          "note": ""
+        },
+        {
+          "quote": "return re.sub(r'[\\s_-]+', ' ', text).strip().lower()",
+          "ref": "B:markdown/extensions/xref.py:50",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:50",
+          "note": ""
+        },
+        {
+          "quote": "self.targets.setdefault(normalize_label(name), elem_id)",
+          "ref": "B:markdown/extensions/xref.py:94",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:94",
+          "note": ""
+        },
+        {
+          "quote": "self.targets.setdefault(normalize_label(elem_id), elem_id)",
+          "ref": "B:markdown/extensions/xref.py:95",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:95",
+          "note": ""
+        },
+        {
+          "quote": "'<h2 id=\"setup_1\">Setup</h2>\\n'",
+          "ref": "B:tests/test_syntax/extensions/test_xref.py:92",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tests/test_syntax/extensions/test_xref.py:92",
+          "note": ""
+        },
+        {
+          "quote": "'<p>See <a class=\"md-xref\" href=\"#setup\">Setup</a>.</p>'",
+          "ref": "B:tests/test_syntax/extensions/test_xref.py:93",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tests/test_syntax/extensions/test_xref.py:93",
+          "note": ""
+        }
+      ],
+      "key": "xref-label-normalization-collision",
+      "kind": "contract_mismatch",
+      "messages": [
+        {
+          "text": "Change `normalize_label` in `markdown/extensions/xref.py` to preserve `_` and `-`: `return re.sub(r'\\s+', ' ', text).strip().lower()`. Add a separate legacy lookup used only when the exact lookup misses, for example `legacy = normalize_label(label.replace('_', ' '))`. In `make_link`, try `self.targets.get(normalize_label(label))` first, then `self.targets.get(legacy)`. Add a test with `# Header 1`, `# Header`, `# Header` under `toc`: `[[#Header_1]]` must produce `href=\"#header_1\"` and `[[#Header 1]]` must produce `href=\"#header-1\"`; keep `[[#Getting_Started]]` resolving to `#getting-started`.",
+          "to": "B"
+        }
+      ],
+      "resolution": "Separate exact matching from legacy wiki matching. Exact matching must preserve the difference between `-` (word separator) and `_` (duplicate suffix); only when no exact target exists should the label be retried with underscores treated as spaces.",
+      "severity": "high",
+      "title": "xref normalizes `_` and `-` together, so a duplicate id can resolve to a different heading",
+      "why_tests_miss_it": "`test_duplicate_headings` creates `setup_1` but only asserts a link to `#setup`; no test links to an id containing the duplicate suffix `_1` while another heading has the hyphenated id.",
+      "evidence_agents": [
+        "B"
+      ],
+      "quotes_checked": 7,
+      "quotes_verified": 7,
+      "verified": false,
+      "reject_reason": "verified evidence comes from only one agent"
+    }
+  ]
+}

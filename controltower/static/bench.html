@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control Tower · split test</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="app">
+  <nav class="rail" aria-label="Pages">
+    <a href="/" title="Runs" data-icon="runs"></a>
+    <a href="/bench" class="on" title="Split test" data-icon="chart"></a>
+  </nav>
+
+  <aside class="sidebar" aria-label="Runs">
+    <div class="brand"><span class="mark" data-icon="tower"></span>Control Tower</div>
+    <label class="search"><span data-icon="search"></span><input id="q" placeholder="Search runs" aria-label="Search runs"></label>
+    <div id="runs"></div>
+    <div class="side-foot">Same recorded teams, same model, same checker. Only how much the reviewer sees at once changes.</div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <h1>Split test</h1>
+      <span class="sub" id="sub">Same teams, same model: only how much the reviewer sees at once changes</span>
+      <span class="spacer"></span>
+      <nav class="seg" id="sets" aria-label="Result sets"></nav>
+      <span class="chip" id="sealChip"></span>
+    </header>
+    <section class="content page">
+      <div class="bench">
+        <div>
+          <h2>Planted coordination conflicts found</h2>
+          <p class="lead" id="lead">Loading results.</p>
+        </div>
+        <article class="card">
+          <div class="head"><span class="avatar" style="--c: var(--text)" data-icon="chart"></span>
+            <div class="titles"><div class="title">Found, by how much the reviewer sees at once</div>
+            <div class="subtitle">A conflict counts only with verified quotes from every agent involved, matched against the sealed list</div></div></div>
+          <ul class="rows bars" id="bars"></ul>
+        </article>
+        <article class="card">
+          <div class="head"><span class="avatar" style="--c: var(--text)" data-icon="list"></span>
+            <div class="titles"><div class="title">Details</div><div class="subtitle">Per trial averages; every raw output is in bench/results</div></div></div>
+          <table class="t" id="table"></table>
+        </article>
+        <article class="card">
+          <div class="head"><span class="avatar" style="--c: var(--text)" data-icon="layers"></span>
+            <div class="titles"><div class="title">By conflict</div><div class="subtitle">Trials in which each planted conflict was found</div></div></div>
+          <table class="t" id="byConflict"></table>
+        </article>
+      </div>
+    </section>
+    <footer class="statusbar">
+      <span class="model"><span data-icon="bolt"></span>SubQ Savant 1.4</span>
+      <span id="sbUsage"></span>
+    </footer>
+  </main>
+</div>
+<script src="/static/shell.js"></script>
+<script src="/static/bench.js"></script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "label": "windows:1/8",
+  "raw": "{\"conflicts\": [], \"notes\": \"Only part 1 of 8 (the repository snapshot at base commit d8c7ad10af91) is present in this request. No activity log entries, team rules, agent diffs or previously raised issues are visible, so there is no cross-agent evidence to support a coordination problem. Nothing to report from this part; re-run with the remaining parts to review the team's work.\" , \"resolved_keys\": []}",
+  "verified": [],
+  "rejected": []
+}

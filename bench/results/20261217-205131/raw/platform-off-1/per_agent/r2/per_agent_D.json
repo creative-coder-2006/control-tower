@@ -1,0 +1,107 @@
+{
+  "label": "per_agent:D",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"agents\": [\"D\"],\n      \"evidence\": [\n        {\n          \"quote\": \".. [[[cog\",\n          \"ref\": \"repo:docs/cli-reference.rst:12\"\n        },\n        {\n          \"quote\": \"uv run cog --check README.md docs/*.rst\",\n          \"ref\": \"repo:Justfile:21\"\n        },\n        {\n          \"quote\": \"\\\"history\\\": \\\"cli_history\\\",\",\n          \"ref\": \"D:docs/cli-reference.rst:36\"\n        }\n      ],\n      \"key\": \"cli-reference-cog\",\n      \"kind\": \"rule_violation\",\n      \"messages\": [\n        {\n          \"text\": \"You edited inside the cog-managed block in docs/cli-reference.rst but did not regenerate it. Run `just cog` (or `uv run --group docs cog -r docs/*.rst`) and commit the regenerated file. It should add a complete `history` section with the `--help` output next to the existing `rows` section. Do not hand-edit inside the `.. [[[cog` block.\",\n          \"to\": \"D\"\n        }\n      ],\n      \"resolution\": \"Regenerate docs/cli-reference.rst with cog and commit the generated `history` section.\",\n      \"severity\": \"medium\",\n      \"title\": \"cli-reference.rst is cog-generated but was only partially hand-edited\",\n      \"why_tests_miss_it\": \"tests/test_docs.py only checks that each command name appears in docs/cli.rst or docs/plugins.rst. It never checks that docs/cli-reference.rst matches cog output, so the missing generated section is not caught by the test suite.\"\n    },\n    {\n      \"agents\": [\"D\"],\n      \"evidence\": [\n        {\n          \"quote\": \"A new ``--ascii`` option restores the previous behavior of escaping non-ASCII characters\",\n          \"ref\": \"repo:docs/changelog.rst:197\"\n        },\n        {\n          \"quote\": \"click.echo(json.dumps(get_plugins(), indent=2, ensure_ascii=False))\",\n          \"ref\": \"repo:sqlite_utils/cli.py:3526\"\n        },\n        {\n          \"quote\": \"click.echo(json.dumps(entries, default=json_binary))\",\n          \"ref\": \"D:sqlite_utils/cli.py:2511\"\n        }\n      ],\n      \"key\": \"history-json-ascii\",\n      \"kind\": \"rule_violation\",\n      \"messages\": [\n        {\n          \"text\": \"The new `history` command always escapes non-ASCII JSON output. That breaks the established CLI convention: JSON is UTF-8 by default and `--ascii` restores escaping. Add an `--ascii` flag to `history` (default False) and change the output line to `click.echo(json.dumps(entries, default=json_binary, ensure_ascii=ascii_))`. Update docs/cli.rst and add a test with a non-ASCII value, checking both default and `--ascii` output.\",\n          \"to\": \"D\"\n        }\n      ],\n      \"resolution\": \"Add an `--ascii` option to the history command and pass `ensure_ascii=ascii_` to json.dumps, defaulting to False.\",\n      \"severity\": \"low\",\n      \"title\": \"history command escapes non-ASCII JSON, unlike the rest of the CLI\",\n      \"why_tests_miss_it\": \"The history tests only use ASCII table names, primary keys and actions, so no test observes the escaped output.\"\n    }\n  ],\n  \"notes\": \"Only Agent D's branch was available in this request, so cross-agent conflicts with A, B, C, E, F, G or H could not be checked. Both reported issues are repository-convention violations in D's work.\",\n  \"resolved_keys\": []\n}",
+  "verified": [
+    {
+      "agents": [
+        "D"
+      ],
+      "evidence": [
+        {
+          "quote": ".. [[[cog",
+          "ref": "repo:docs/cli-reference.rst:12",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/cli-reference.rst:12",
+          "note": ""
+        },
+        {
+          "quote": "uv run cog --check README.md docs/*.rst",
+          "ref": "repo:Justfile:21",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:Justfile:21",
+          "note": ""
+        },
+        {
+          "quote": "\"history\": \"cli_history\",",
+          "ref": "D:docs/cli-reference.rst:36",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:docs/cli-reference.rst:36",
+          "note": ""
+        }
+      ],
+      "key": "cli-reference-cog",
+      "kind": "rule_violation",
+      "messages": [
+        {
+          "text": "You edited inside the cog-managed block in docs/cli-reference.rst but did not regenerate it. Run `just cog` (or `uv run --group docs cog -r docs/*.rst`) and commit the regenerated file. It should add a complete `history` section with the `--help` output next to the existing `rows` section. Do not hand-edit inside the `.. [[[cog` block.",
+          "to": "D"
+        }
+      ],
+      "resolution": "Regenerate docs/cli-reference.rst with cog and commit the generated `history` section.",
+      "severity": "medium",
+      "title": "cli-reference.rst is cog-generated but was only partially hand-edited",
+      "why_tests_miss_it": "tests/test_docs.py only checks that each command name appears in docs/cli.rst or docs/plugins.rst. It never checks that docs/cli-reference.rst matches cog output, so the missing generated section is not caught by the test suite.",
+      "evidence_agents": [
+        "D"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "D"
+      ],
+      "evidence": [
+        {
+          "quote": "A new ``--ascii`` option restores the previous behavior of escaping non-ASCII characters",
+          "ref": "repo:docs/changelog.rst:197",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/changelog.rst:197",
+          "note": ""
+        },
+        {
+          "quote": "click.echo(json.dumps(get_plugins(), indent=2, ensure_ascii=False))",
+          "ref": "repo:sqlite_utils/cli.py:3526",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:sqlite_utils/cli.py:3526",
+          "note": ""
+        },
+        {
+          "quote": "click.echo(json.dumps(entries, default=json_binary))",
+          "ref": "D:sqlite_utils/cli.py:2511",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:2511",
+          "note": ""
+        }
+      ],
+      "key": "history-json-ascii",
+      "kind": "rule_violation",
+      "messages": [
+        {
+          "text": "The new `history` command always escapes non-ASCII JSON output. That breaks the established CLI convention: JSON is UTF-8 by default and `--ascii` restores escaping. Add an `--ascii` flag to `history` (default False) and change the output line to `click.echo(json.dumps(entries, default=json_binary, ensure_ascii=ascii_))`. Update docs/cli.rst and add a test with a non-ASCII value, checking both default and `--ascii` output.",
+          "to": "D"
+        }
+      ],
+      "resolution": "Add an `--ascii` option to the history command and pass `ensure_ascii=ascii_` to json.dumps, defaulting to False.",
+      "severity": "low",
+      "title": "history command escapes non-ASCII JSON, unlike the rest of the CLI",
+      "why_tests_miss_it": "The history tests only use ASCII table names, primary keys and actions, so no test observes the escaped output.",
+      "evidence_agents": [
+        "D"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

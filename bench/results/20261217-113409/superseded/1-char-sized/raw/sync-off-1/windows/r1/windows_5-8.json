@@ -1,0 +1,6 @@
+{
+  "label": "windows:5/8",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 5 of 8 contains only repository test files (e.g. tests/test_cli_insert.py, tests/test_cli_memory.py, tests/test_cli_migrate.py, tests/test_cli_record.py, tests/test_create.py, tests/test_fts.py, tests/test_foreign_keys.py). There are no activity-log entries and no agent diffs from A, B, C or D in this window, so no cross-agent conflict can be evidenced from at least two agents' work here. Nothing to report from this part; later parts carrying the agents' diffs and logs should be reviewed for coordination problems.\"}",
+  "verified": [],
+  "rejected": []
+}

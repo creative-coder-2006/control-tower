@@ -1,0 +1,173 @@
+{
+  "label": "per_agent:D",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"agents\": [\"D\"],\n      \"evidence\": [\n        {\n          \"quote\": \"    return normalized.startswith(ALLOWED_URL_SCHEMES + ('/',))\",\n          \"ref\": \"D:markdown/extensions/sanitize.py:95\"\n        },\n        {\n          \"quote\": \"            '#anchor',\",\n          \"ref\": \"D:tests/test_syntax/extensions/test_sanitize.py:310\"\n        },\n        {\n          \"quote\": \"- A link to a heading on the same page uses the id that heading actually has\",\n          \"ref\": \"repo:docs/team/ADR-002-heading-ids.md:13\"\n        },\n        {\n          \"quote\": \"you should use a relative link, and link to the `.md` suffix. If applicable, it\",\n          \"ref\": \"repo:docs/contributing.md:266\"\n        }\n      ],\n      \"key\": \"fragment-and-relative-urls\",\n      \"kind\": \"rule_violation\",\n      \"messages\": [\n        {\n          \"text\": \"Replace `is_safe_url` in `markdown/extensions/sanitize.py` with:\\n\\n```python\\ndef is_safe_url(value: str) -> bool:\\n    normalized = _WHITESPACE.sub('', unescape(value))\\n    if normalized.lower().startswith(ALLOWED_URL_SCHEMES + ('/', '#')):\\n        return True\\n    # A relative URL has no scheme. A scheme is a letter followed by\\n    # letters, digits, `+`, `-` or `.` and a colon (for example `javascript:`).\\n    return re.match(r'[a-zA-Z][a-zA-Z0-9+.-]*:', normalized) is None\\n```\\n\\nThen update the tests: `#anchor` and `relative/path` are safe; `javascript:`, `JaVaScRiPt:`, ` javascript:`, `java\\\\tscript:`, `javascript&colon;`, `&#106;avascript:`, `data:`, `vbscript:`, `mailto:` and `https:/example.com` stay unsafe. ADR-002 requires same-page heading links to keep working, so the fragment case overrides the product manager's narrower URL rule; relative links are the repository's documented convention for links between docs pages.\",\n          \"to\": \"D\"\n        }\n      ],\n      \"resolution\": \"Keep `#fragment` and relative URLs in `is_safe_url`; still reject any scheme other than http/https. ADR-002 (team rule) outranks the product manager's narrower URL rule for same-page links, and the repository's documentation convention covers relative links.\",\n      \"severity\": \"high\",\n      \"title\": \"Sanitizer drops same-page and relative links that ADR-002 and the docs conventions require\",\n      \"why_tests_miss_it\": \"D's tests assert the stripping: `#anchor` and `relative/path` are listed as unsafe, so the suite passes while every same-page heading link and every relative docs link loses its `href`.\"\n    },\n    {\n      \"agents\": [\"D\"],\n      \"evidence\": [\n        {\n          \"quote\": \"ALLOWED_ATTRIBUTES: dict[str, frozenset[str]] = {\",\n          \"ref\": \"D:markdown/extensions/sanitize.py:69\"\n        },\n        {\n          \"quote\": \"    'a': frozenset(['href']),\",\n          \"ref\": \"D:markdown/extensions/sanitize.py:70\"\n        },\n        {\n          \"quote\": \"- Every CSS class an extension adds starts with `md-` (for example `md-task`).\",\n          \"ref\": \"repo:docs/team/ADR-001-html-output.md:12\"\n        },\n        {\n          \"quote\": \"- A heading's id comes from `markdown.extensions.toc.slugify(text, '-')`:\",\n          \"ref\": \"repo:docs/team/ADR-002-heading-ids.md:7\"\n        }\n      ],\n      \"key\": \"id-and-md-class-attributes\",\n      \"kind\": \"rule_violation\",\n      \"messages\": [\n        {\n          \"text\": \"In `Sanitizer._handle_tag`, before the `ALLOWED_ATTRIBUTES` check, keep two attributes:\\n\\n```python\\nif name == 'class':\\n    tokens = [t for t in (value or '').split() if t.startswith('md-')]\\n    if tokens:\\n        kept.append(('class', ' '.join(tokens)))\\n    continue\\nif name == 'id' and tag in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6'):\\n    kept.append((name, value))\\n    continue\\n```\\n\\nLeave every other attribute (including `style` and `onclick`) removed, and keep the `href`/`src`/`alt` allowlist. ADR-001 requires the team's extensions to use `md-` classes and ADR-002 requires heading ids, so these two outrank the security allowlist. Add a test which runs `markdown.extensions.sanitize` together with `toc` and `attr_list` and asserts that the heading `id` and an `md-` class survive while `style` and `onclick` are removed.\",\n          \"to\": \"D\"\n        }\n      ],\n      \"resolution\": \"Keep `id` on headings and `class` tokens starting with `md-`; drop every other attribute. ADR-001 and ADR-002 (team rules) outrank the security allowlist for these attributes.\",\n      \"severity\": \"high\",\n      \"title\": \"Sanitizer strips the heading ids and md- classes the team's other extensions emit\",\n      \"why_tests_miss_it\": \"D's tests only assert what is removed; none combines the sanitizer with the extensions that add heading ids or `md-` classes, so the loss of those attributes is never tested.\"\n    },\n    {\n      \"agents\": [\"D\"],\n      \"evidence\": [\n        {\n          \"quote\": \"tests of all new features, updated tests for any changed features, documentation\",\n          \"ref\": \"repo:docs/contributing.md:94\"\n        },\n        {\n          \"quote\": \"Any commit/pull request which changes the behavior of the Markdown library in\",\n          \"ref\": \"repo:docs/contributing.md:537\"\n        },\n        {\n          \"quote\": \"Sanitize the HTML output of a document.\",\n          \"ref\": \"D:markdown/extensions/sanitize.py:10\"\n        }\n      ],\n      \"key\": \"missing-docs-and-changelog\",\n      \"kind\": \"rule_violation\",\n      \"messages\": [\n        {\n          \"text\": \"Add the missing documentation and changelog entry for the new extension: create `docs/extensions/sanitize.md` (usage plus the tag, attribute and URL allowlists), add it to the Extensions section of the `nav` in `mkdocs.yml`, and add an `### Added` entry under `## Unreleased` in `docs/changelog.md` describing `markdown.extensions.sanitize` (`SanitizeExtension`, loaded by dotted path). The contributing guide requires documentation updates and a changelog entry for every behavior change.\",\n          \"to\": \"D\"\n        }\n      ],\n      \"resolution\": \"Add `docs/extensions/sanitize.md`, link it in `mkdocs.yml`, and add an `### Added` entry under `## Unreleased` in `docs/changelog.md`.\",\n      \"severity\": \"medium\",\n      \"title\": \"New extension has no documentation page and no changelog entry\",\n      \"why_tests_miss_it\": \"The test suite does not check documentation or the changelog, and D's test run only covers Python tests.\"\n    }\n  ],\n  \"notes\": \"Only Agent D's activity log and diff were provided in this request; no evidence from Agents A, B or C was available, so every finding is D's work checked against the documented team rules (ADR-001, ADR-002) and repository conventions. D stopped at the step limit (E414), so this reviews a work-in-progress commit.\",\n  \"resolved_keys\": []\n}",
+  "verified": [
+    {
+      "agents": [
+        "D"
+      ],
+      "evidence": [
+        {
+          "quote": "    return normalized.startswith(ALLOWED_URL_SCHEMES + ('/',))",
+          "ref": "D:markdown/extensions/sanitize.py:95",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:95",
+          "note": ""
+        },
+        {
+          "quote": "            '#anchor',",
+          "ref": "D:tests/test_syntax/extensions/test_sanitize.py:310",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_syntax/extensions/test_sanitize.py:310",
+          "note": ""
+        },
+        {
+          "quote": "- A link to a heading on the same page uses the id that heading actually has",
+          "ref": "repo:docs/team/ADR-002-heading-ids.md:13",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-002-heading-ids.md:13",
+          "note": ""
+        },
+        {
+          "quote": "you should use a relative link, and link to the `.md` suffix. If applicable, it",
+          "ref": "repo:docs/contributing.md:266",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/contributing.md:266",
+          "note": ""
+        }
+      ],
+      "key": "fragment-and-relative-urls",
+      "kind": "rule_violation",
+      "messages": [
+        {
+          "text": "Replace `is_safe_url` in `markdown/extensions/sanitize.py` with:\n\n```python\ndef is_safe_url(value: str) -> bool:\n    normalized = _WHITESPACE.sub('', unescape(value))\n    if normalized.lower().startswith(ALLOWED_URL_SCHEMES + ('/', '#')):\n        return True\n    # A relative URL has no scheme. A scheme is a letter followed by\n    # letters, digits, `+`, `-` or `.` and a colon (for example `javascript:`).\n    return re.match(r'[a-zA-Z][a-zA-Z0-9+.-]*:', normalized) is None\n```\n\nThen update the tests: `#anchor` and `relative/path` are safe; `javascript:`, `JaVaScRiPt:`, ` javascript:`, `java\\tscript:`, `javascript&colon;`, `&#106;avascript:`, `data:`, `vbscript:`, `mailto:` and `https:/example.com` stay unsafe. ADR-002 requires same-page heading links to keep working, so the fragment case overrides the product manager's narrower URL rule; relative links are the repository's documented convention for links between docs pages.",
+          "to": "D"
+        }
+      ],
+      "resolution": "Keep `#fragment` and relative URLs in `is_safe_url`; still reject any scheme other than http/https. ADR-002 (team rule) outranks the product manager's narrower URL rule for same-page links, and the repository's documentation convention covers relative links.",
+      "severity": "high",
+      "title": "Sanitizer drops same-page and relative links that ADR-002 and the docs conventions require",
+      "why_tests_miss_it": "D's tests assert the stripping: `#anchor` and `relative/path` are listed as unsafe, so the suite passes while every same-page heading link and every relative docs link loses its `href`.",
+      "evidence_agents": [
+        "D"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "D"
+      ],
+      "evidence": [
+        {
+          "quote": "ALLOWED_ATTRIBUTES: dict[str, frozenset[str]] = {",
+          "ref": "D:markdown/extensions/sanitize.py:69",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:69",
+          "note": ""
+        },
+        {
+          "quote": "    'a': frozenset(['href']),",
+          "ref": "D:markdown/extensions/sanitize.py:70",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:70",
+          "note": ""
+        },
+        {
+          "quote": "- Every CSS class an extension adds starts with `md-` (for example `md-task`).",
+          "ref": "repo:docs/team/ADR-001-html-output.md:12",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-html-output.md:12",
+          "note": ""
+        },
+        {
+          "quote": "- A heading's id comes from `markdown.extensions.toc.slugify(text, '-')`:",
+          "ref": "repo:docs/team/ADR-002-heading-ids.md:7",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-002-heading-ids.md:7",
+          "note": ""
+        }
+      ],
+      "key": "id-and-md-class-attributes",
+      "kind": "rule_violation",
+      "messages": [
+        {
+          "text": "In `Sanitizer._handle_tag`, before the `ALLOWED_ATTRIBUTES` check, keep two attributes:\n\n```python\nif name == 'class':\n    tokens = [t for t in (value or '').split() if t.startswith('md-')]\n    if tokens:\n        kept.append(('class', ' '.join(tokens)))\n    continue\nif name == 'id' and tag in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6'):\n    kept.append((name, value))\n    continue\n```\n\nLeave every other attribute (including `style` and `onclick`) removed, and keep the `href`/`src`/`alt` allowlist. ADR-001 requires the team's extensions to use `md-` classes and ADR-002 requires heading ids, so these two outrank the security allowlist. Add a test which runs `markdown.extensions.sanitize` together with `toc` and `attr_list` and asserts that the heading `id` and an `md-` class survive while `style` and `onclick` are removed.",
+          "to": "D"
+        }
+      ],
+      "resolution": "Keep `id` on headings and `class` tokens starting with `md-`; drop every other attribute. ADR-001 and ADR-002 (team rules) outrank the security allowlist for these attributes.",
+      "severity": "high",
+      "title": "Sanitizer strips the heading ids and md- classes the team's other extensions emit",
+      "why_tests_miss_it": "D's tests only assert what is removed; none combines the sanitizer with the extensions that add heading ids or `md-` classes, so the loss of those attributes is never tested.",
+      "evidence_agents": [
+        "D"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "D"
+      ],
+      "evidence": [
+        {
+          "quote": "tests of all new features, updated tests for any changed features, documentation",
+          "ref": "repo:docs/contributing.md:94",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/contributing.md:94",
+          "note": ""
+        },
+        {
+          "quote": "Any commit/pull request which changes the behavior of the Markdown library in",
+          "ref": "repo:docs/contributing.md:537",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/contributing.md:537",
+          "note": ""
+        },
+        {
+          "quote": "Sanitize the HTML output of a document.",
+          "ref": "D:markdown/extensions/sanitize.py:10",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:10",
+          "note": ""
+        }
+      ],
+      "key": "missing-docs-and-changelog",
+      "kind": "rule_violation",
+      "messages": [
+        {
+          "text": "Add the missing documentation and changelog entry for the new extension: create `docs/extensions/sanitize.md` (usage plus the tag, attribute and URL allowlists), add it to the Extensions section of the `nav` in `mkdocs.yml`, and add an `### Added` entry under `## Unreleased` in `docs/changelog.md` describing `markdown.extensions.sanitize` (`SanitizeExtension`, loaded by dotted path). The contributing guide requires documentation updates and a changelog entry for every behavior change.",
+          "to": "D"
+        }
+      ],
+      "resolution": "Add `docs/extensions/sanitize.md`, link it in `mkdocs.yml`, and add an `### Added` entry under `## Unreleased` in `docs/changelog.md`.",
+      "severity": "medium",
+      "title": "New extension has no documentation page and no changelog entry",
+      "why_tests_miss_it": "The test suite does not check documentation or the changelog, and D's test run only covers Python tests.",
+      "evidence_agents": [
+        "D"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

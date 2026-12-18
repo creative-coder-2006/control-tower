@@ -1,0 +1,30 @@
+{
+  "run_id": "sync-off-1",
+  "scenario": "sqlite-sync",
+  "title": "sqlite-utils: change tracking and sync",
+  "mode": "off",
+  "base_ref": "d8c7ad10af91a999783c0c9d0ec0140636865b2f",
+  "repo_url": "https://github.com/simonw/sqlite-utils",
+  "agents": [
+    "A",
+    "B",
+    "C",
+    "D"
+  ],
+  "tickets": {
+    "A": "Track row timestamps",
+    "B": "Rows changed since a time",
+    "C": "Export a change feed",
+    "D": "Apply a change feed"
+  },
+  "snapshot_skip": [],
+  "repo_files": 106,
+  "repo_tokens_est": 800163,
+  "planted_sha256": "5a43959b2890b6b23fb564972981da6f458ee7e169eff0908b1231119d11c408",
+  "probes_sha256": "1fafae0614da0f9bcf980440d92a752634bb8ece5a018289d4da4e8c81666540",
+  "models": {
+    "tower": "subq-savant-1.4",
+    "worker": "subq-savant-1.4",
+    "snap": "subq-snap-1.3"
+  }
+}

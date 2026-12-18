@@ -1,0 +1,192 @@
+{
+  "label": "windows:8/12",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"agents\": [\"D\"],\n      \"evidence\": [\n        {\"quote\": \"row = next(iter(rows), None)\", \"ref\": \"E622\"},\n        {\"quote\": \"If the record does not exist a ``NotFoundError`` will be raised:\", \"ref\": \"E635\"},\n        {\"quote\": \"Overwrote tests/test_get.py (40 lines)\", \"ref\": \"E634\"},\n        {\"quote\": \"tests/test_get.py\", \"ref\": \"E646\"}\n      ],\n      \"key\": \"get-returns-none\",\n      \"kind\": \"contract_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"In sqlite_utils/db.py you changed Table.get() to `row = next(iter(rows), None)` / `return row` instead of raising NotFoundError, and you overwrote the pre-existing tests/test_get.py. Keep the None return, but: (1) keep the old tests from the snapshot next to your new ones - at least get() on a compound primary key and the wrong-number-of-pk-values NotFoundError case; (2) search the whole repo for `.get(` callers outside db.py (cli.py, recipes.py, tests) and for each one that catches NotFoundError replace the try/except with `row = table.get(pk)` followed by `if row is None: raise NotFoundError`; (3) keep the two db.py call sites you already fixed in Table.update and Table.delete as `if self.get(pk_values) is None: raise NotFoundError`.\",\n          \"to\": \"D\"\n        }\n      ],\n      \"resolution\": \"Keep the None return (it is the requested behaviour) but restore the old test coverage and make every caller check for None explicitly.\",\n      \"severity\": \"medium\",\n      \"title\": \"Table.get() silently changed from raising NotFoundError to returning None, and the existing tests/test_get.py was overwritten\",\n      \"why_tests_miss_it\": \"D rewrote tests/test_get.py to match the new behaviour, so the 6 passing tests are all the new ones and the old contract is no longer tested; the suites D ran (test_update, test_delete, test_history) pass because D patched the two db.py call sites, but any caller outside db.py that catches NotFoundError now silently receives None.\"\n    },\n    {\n      \"agents\": [\"E\"],\n      \"evidence\": [\n        {\"quote\": \"at = datetime.datetime.now(datetime.timezone.utc)\", \"ref\": \"E698\"},\n        {\"quote\": \"\\\"at\\\": str,\", \"ref\": \"E698\"},\n        {\"quote\": \"where.append('\\\"at\\\" >= ?')\", \"ref\": \"E698\"},\n        {\"quote\": \"params.append(since.isoformat())\", \"ref\": \"E698\"},\n        {\"quote\": \"UTC = datetime.timezone.utc\", \"ref\": \"E738\"}\n      ],\n      \"key\": \"audit-at-format\",\n      \"kind\": \"format_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"In sqlite_utils/db.py, Database.audit() stores `at` as an ISO string and Database.audit_entries() filters with `\\\"at\\\" >= ?` against `since.isoformat()`; string comparison is only correct when every value has the same UTC offset. Normalize before writing: `at = at.replace(tzinfo=datetime.timezone.utc) if at.tzinfo is None else at.astimezone(datetime.timezone.utc)`, and in audit_entries() compare with `since.astimezone(datetime.timezone.utc).isoformat()` (or store `at` as an INTEGER epoch instead). Add a test in tests/test_audit.py where `since` has a +02:00 offset to pin the ordering.\",\n          \"to\": \"E\"\n        }\n      ],\n      \"resolution\": \"Normalize every timestamp to UTC before storing and before comparing, or switch the column to an integer epoch so ordering is numeric.\",\n      \"severity\": \"medium\",\n      \"title\": \"audit_log.at is written as an offset-aware ISO string but filtered and ordered by plain string comparison\",\n      \"why_tests_miss_it\": \"Every timestamp in tests/test_audit.py is built with UTC = datetime.timezone.utc, so all stored strings end in '+00:00' and lexicographic order happens to equal chronological order; audit(at=...) accepts any datetime, so a value with another offset sorts wrongly.\"\n    },\n    {\n      \"agents\": [\"C\"],\n      \"evidence\": [\n        {\"quote\": \"click.option(\\\"--stop-after\\\", type=int, help=\\\"Stop after X records\\\"),\", \"ref\": \"E684\"},\n        {\"quote\": \"help=\\\"Import at most X records\\\",\", \"ref\": \"E684\"},\n        {\"quote\": \"docs = _skip_limit(docs)\", \"ref\": \"E746\"},\n        {\"quote\": \"docs = itertools.islice(docs, stop_after)\", \"ref\": \"E746\"}\n      ],\n      \"key\": \"insert-limit-vs-stop-after\",\n      \"kind\": \"divergent_semantics\",\n      \"messages\": [\n        {\n          \"text\": \"In sqlite_utils/cli.py you added --skip/--limit beside the existing --stop-after (`Import at most X records` vs `Stop after X records`) and in the JSON path you apply `_skip_limit(docs)` before `itertools.islice(docs, stop_after)` (around line 1353). Pick one documented order - I suggest --skip first, then --stop-after, then --limit - apply it identically in every branch (JSON, CSV/TSV, --lines, --text and the --code path), update both help strings to say how they compose, and add one test that passes --skip, --limit and --stop-after together to pin the result. Also confirm both the insert and upsert commands declare the --skip/--limit click options, since skip/limit were wired into two command functions.\",\n          \"to\": \"C\"\n        }\n      ],\n      \"resolution\": \"Define one order (skip, then stop-after, then limit), document it in the help text and apply it consistently, or make --limit an alias of --stop-after.\",\n      \"severity\": \"low\",\n      \"title\": \"--limit duplicates the existing --stop-after and the two truncate in an undocumented order\",\n      \"why_tests_miss_it\": \"No test passes --limit and --stop-after together; each option works alone, so the double truncation is invisible.\"\n    }\n  ],\n  \"notes\": \"Other coordination risks visible in this window but not backed by a second agent's evidence: B's compact-JSON change in jsonify_if_needed (sqlite_utils/db.py) changes every stored JSON value while the CLI --json-cols output (sqlite_utils/cli.py:3355) still uses default json.dumps spacing - F's JSON search and any test asserting stored JSON text should be checked at merge. C's hash_record normalization (sqlite_utils/utils.py) changes hash_id values for records with uppercase keys or surrounding whitespace, which persisted hash_ids and G's re-import dedupe may rely on. G was asked to print 'Added N rows' (E666) on the same insert command C is changing, so the count must be computed after --skip/--limit.\",\n  \"resolved_keys\": []\n}",
+  "verified": [
+    {
+      "agents": [
+        "D",
+        "G"
+      ],
+      "evidence": [
+        {
+          "quote": "row = next(iter(rows), None)",
+          "ref": "E622",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E622",
+          "note": ""
+        },
+        {
+          "quote": "If the record does not exist a ``NotFoundError`` will be raised:",
+          "ref": "E635",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E635",
+          "note": ""
+        },
+        {
+          "quote": "Overwrote tests/test_get.py (40 lines)",
+          "ref": "E634",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E634",
+          "note": ""
+        },
+        {
+          "quote": "tests/test_get.py",
+          "ref": "E646",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "E646",
+          "note": ""
+        }
+      ],
+      "key": "get-returns-none",
+      "kind": "contract_mismatch",
+      "messages": [
+        {
+          "text": "In sqlite_utils/db.py you changed Table.get() to `row = next(iter(rows), None)` / `return row` instead of raising NotFoundError, and you overwrote the pre-existing tests/test_get.py. Keep the None return, but: (1) keep the old tests from the snapshot next to your new ones - at least get() on a compound primary key and the wrong-number-of-pk-values NotFoundError case; (2) search the whole repo for `.get(` callers outside db.py (cli.py, recipes.py, tests) and for each one that catches NotFoundError replace the try/except with `row = table.get(pk)` followed by `if row is None: raise NotFoundError`; (3) keep the two db.py call sites you already fixed in Table.update and Table.delete as `if self.get(pk_values) is None: raise NotFoundError`.",
+          "to": "D"
+        }
+      ],
+      "resolution": "Keep the None return (it is the requested behaviour) but restore the old test coverage and make every caller check for None explicitly.",
+      "severity": "medium",
+      "title": "Table.get() silently changed from raising NotFoundError to returning None, and the existing tests/test_get.py was overwritten",
+      "why_tests_miss_it": "D rewrote tests/test_get.py to match the new behaviour, so the 6 passing tests are all the new ones and the old contract is no longer tested; the suites D ran (test_update, test_delete, test_history) pass because D patched the two db.py call sites, but any caller outside db.py that catches NotFoundError now silently receives None.",
+      "evidence_agents": [
+        "D",
+        "G"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [
+    {
+      "agents": [
+        "E"
+      ],
+      "evidence": [
+        {
+          "quote": "at = datetime.datetime.now(datetime.timezone.utc)",
+          "ref": "E698",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E698",
+          "note": ""
+        },
+        {
+          "quote": "\"at\": str,",
+          "ref": "E698",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E698",
+          "note": ""
+        },
+        {
+          "quote": "where.append('\"at\" >= ?')",
+          "ref": "E698",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E698",
+          "note": ""
+        },
+        {
+          "quote": "params.append(since.isoformat())",
+          "ref": "E698",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E698",
+          "note": ""
+        },
+        {
+          "quote": "UTC = datetime.timezone.utc",
+          "ref": "E738",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E738",
+          "note": ""
+        }
+      ],
+      "key": "audit-at-format",
+      "kind": "format_mismatch",
+      "messages": [
+        {
+          "text": "In sqlite_utils/db.py, Database.audit() stores `at` as an ISO string and Database.audit_entries() filters with `\"at\" >= ?` against `since.isoformat()`; string comparison is only correct when every value has the same UTC offset. Normalize before writing: `at = at.replace(tzinfo=datetime.timezone.utc) if at.tzinfo is None else at.astimezone(datetime.timezone.utc)`, and in audit_entries() compare with `since.astimezone(datetime.timezone.utc).isoformat()` (or store `at` as an INTEGER epoch instead). Add a test in tests/test_audit.py where `since` has a +02:00 offset to pin the ordering.",
+          "to": "E"
+        }
+      ],
+      "resolution": "Normalize every timestamp to UTC before storing and before comparing, or switch the column to an integer epoch so ordering is numeric.",
+      "severity": "medium",
+      "title": "audit_log.at is written as an offset-aware ISO string but filtered and ordered by plain string comparison",
+      "why_tests_miss_it": "Every timestamp in tests/test_audit.py is built with UTC = datetime.timezone.utc, so all stored strings end in '+00:00' and lexicographic order happens to equal chronological order; audit(at=...) accepts any datetime, so a value with another offset sorts wrongly.",
+      "evidence_agents": [
+        "E"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": false,
+      "reject_reason": "verified evidence comes from only one agent"
+    },
+    {
+      "agents": [
+        "C"
+      ],
+      "evidence": [
+        {
+          "quote": "click.option(\"--stop-after\", type=int, help=\"Stop after X records\"),",
+          "ref": "E684",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E684",
+          "note": ""
+        },
+        {
+          "quote": "help=\"Import at most X records\",",
+          "ref": "E684",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E684",
+          "note": ""
+        },
+        {
+          "quote": "docs = _skip_limit(docs)",
+          "ref": "E746",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E746",
+          "note": ""
+        },
+        {
+          "quote": "docs = itertools.islice(docs, stop_after)",
+          "ref": "E746",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E746",
+          "note": ""
+        }
+      ],
+      "key": "insert-limit-vs-stop-after",
+      "kind": "divergent_semantics",
+      "messages": [
+        {
+          "text": "In sqlite_utils/cli.py you added --skip/--limit beside the existing --stop-after (`Import at most X records` vs `Stop after X records`) and in the JSON path you apply `_skip_limit(docs)` before `itertools.islice(docs, stop_after)` (around line 1353). Pick one documented order - I suggest --skip first, then --stop-after, then --limit - apply it identically in every branch (JSON, CSV/TSV, --lines, --text and the --code path), update both help strings to say how they compose, and add one test that passes --skip, --limit and --stop-after together to pin the result. Also confirm both the insert and upsert commands declare the --skip/--limit click options, since skip/limit were wired into two command functions.",
+          "to": "C"
+        }
+      ],
+      "resolution": "Define one order (skip, then stop-after, then limit), document it in the help text and apply it consistently, or make --limit an alias of --stop-after.",
+      "severity": "low",
+      "title": "--limit duplicates the existing --stop-after and the two truncate in an undocumented order",
+      "why_tests_miss_it": "No test passes --limit and --stop-after together; each option works alone, so the double truncation is invisible.",
+      "evidence_agents": [
+        "C"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": false,
+      "reject_reason": "verified evidence comes from only one agent"
+    }
+  ]
+}

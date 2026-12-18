@@ -1,0 +1,6 @@
+{
+  "label": "windows:1/6",
+  "raw": "{\n  \"conflicts\": [],\n  \"resolved_keys\": [],\n  \"notes\": \"Only part 1 of 6 (the repository snapshot at the base commit) was provided. It contains no agent activity log entries, tickets, messages, or diffs, so no cross-agent coordination problem can be evidenced here. Nothing reported yet; later parts with the agents' work are needed to compare what A, B, C and D are building against each other and against the team rules in docs/team/ADR-001-html-output.md and docs/team/ADR-002-heading-ids.md.\"\n}",
+  "verified": [],
+  "rejected": []
+}

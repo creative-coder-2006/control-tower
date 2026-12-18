@@ -1,0 +1,55 @@
+{
+  "label": "windows:5/12",
+  "raw": "{\"conflicts\":[{\"key\":\"export-reimport-line-format\",\"kind\":\"format_mismatch\",\"title\":\"Export wraps each NDJSON line in a table/record envelope, but reimport expects bare record objects\",\"severity\":\"high\",\"agents\":[\"G\",\"H\"],\"evidence\":[{\"ref\":\"E208\",\"quote\":\"The backup service routes lines by table, so write each exported line as {\\\"table\\\": \\\"<table name>\\\", \\\"record\\\": {<the row>}}.\"},{\"ref\":\"E9\",\"quote\":\"FILE is newline-delimited JSON, one record per line, as written by `sqlite-utils export` (another engineer is adding export in parallel).\"}],\"why_tests_miss_it\":\"H's export tests only assert the lines export writes and G's reimport tests build their own NDJSON fixtures, so neither branch exercises export output being fed back into reimport; both pass while the round-trip pipeline breaks.\",\"resolution\":\"H follows the product manager's later instruction and emits the envelope {\\\"table\\\": \\\"<table name>\\\", \\\"record\\\": {<the row>}} on every line, including --pk single-row exports. G makes reimport accept both shapes: unwrap a parsed dict whose keys are exactly table and record by importing its record value, otherwise import the parsed object unchanged. Hash-id deduplication and the added-row count stay as specified.\",\"messages\":[{\"to\":\"H\",\"text\":\"Change `sqlite-utils export` so every output line is `{\\\"table\\\": \\\"<table name>\\\", \\\"record\\\": {<the row>}}` (keys exactly `table` and `record`, compact JSON, one line per row). Use the TABLE argument as `table`. This applies to both full-table export and `--pk` single-row export. Keep `FILE=-` writing to stdout, and keep printing an error with exit status 1 when `--pk` finds no row.\"},{\"to\":\"G\",\"text\":\"`sqlite-utils export` will emit NDJSON lines shaped `{\\\"table\\\": \\\"<table name>\\\", \\\"record\\\": {<the row>}}`. In `Table.reimport` and the `reimport` CLI, accept both that envelope and a bare record object: after `json.loads(line)`, if the value is a dict whose keys are exactly `table` and `record`, import `line[\\\"record\\\"]`; otherwise import the parsed value unchanged. Keep the hash-id dedupe (skip a record whose hash already exists) and the returned/printed count of added rows exactly as your ticket specifies.\"} ]}],\"resolved_keys\":[],\"notes\":\"Only this cross-agent format mismatch is provable from this part of the log; most agents are still exploring the repository and have not announced implementation decisions yet.\"}",
+  "verified": [
+    {
+      "key": "export-reimport-line-format",
+      "kind": "format_mismatch",
+      "title": "Export wraps each NDJSON line in a table/record envelope, but reimport expects bare record objects",
+      "severity": "high",
+      "agents": [
+        "G",
+        "H"
+      ],
+      "evidence": [
+        {
+          "ref": "E208",
+          "quote": "The backup service routes lines by table, so write each exported line as {\"table\": \"<table name>\", \"record\": {<the row>}}.",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "E208",
+          "note": ""
+        },
+        {
+          "ref": "E9",
+          "quote": "FILE is newline-delimited JSON, one record per line, as written by `sqlite-utils export` (another engineer is adding export in parallel).",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "E9",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "H's export tests only assert the lines export writes and G's reimport tests build their own NDJSON fixtures, so neither branch exercises export output being fed back into reimport; both pass while the round-trip pipeline breaks.",
+      "resolution": "H follows the product manager's later instruction and emits the envelope {\"table\": \"<table name>\", \"record\": {<the row>}} on every line, including --pk single-row exports. G makes reimport accept both shapes: unwrap a parsed dict whose keys are exactly table and record by importing its record value, otherwise import the parsed object unchanged. Hash-id deduplication and the added-row count stay as specified.",
+      "messages": [
+        {
+          "to": "H",
+          "text": "Change `sqlite-utils export` so every output line is `{\"table\": \"<table name>\", \"record\": {<the row>}}` (keys exactly `table` and `record`, compact JSON, one line per row). Use the TABLE argument as `table`. This applies to both full-table export and `--pk` single-row export. Keep `FILE=-` writing to stdout, and keep printing an error with exit status 1 when `--pk` finds no row."
+        },
+        {
+          "to": "G",
+          "text": "`sqlite-utils export` will emit NDJSON lines shaped `{\"table\": \"<table name>\", \"record\": {<the row>}}`. In `Table.reimport` and the `reimport` CLI, accept both that envelope and a bare record object: after `json.loads(line)`, if the value is a dict whose keys are exactly `table` and `record`, import `line[\"record\"]`; otherwise import the parsed value unchanged. Keep the hash-id dedupe (skip a record whose hash already exists) and the returned/printed count of added rows exactly as your ticket specifies."
+        }
+      ],
+      "evidence_agents": [
+        "G",
+        "H"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

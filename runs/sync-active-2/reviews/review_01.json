@@ -1,0 +1,152 @@
+{
+  "n": 1,
+  "reason": "checkpoint (D: message)",
+  "upto_seq": 44,
+  "started_wall": 1797436776.4838672,
+  "latency_s": 149.5,
+  "tokens_est": {
+    "repo": 800223,
+    "log": 7210,
+    "diffs": 71,
+    "issues": 15,
+    "task": 112,
+    "instructions": 1421,
+    "total": 809052
+  },
+  "usage": {
+    "prompt": 560412,
+    "cached": 0,
+    "completion": 7109
+  },
+  "raw": "{\"conflicts\": [{\"key\": \"change-feed-event-format\", \"kind\": \"contract_mismatch\", \"title\": \"Change feed producer and consumer use different event schemas\", \"severity\": \"high\", \"agents\": [\"C\", \"D\"], \"evidence\": [{\"ref\": \"E4\", \"quote\": \"shaped like {\\\"table\\\": \\\"<table name>\\\", \\\"pk\\\": <primary key value>, \\\"op\\\": \\\"insert\\\" or \\\"update\\\", \\\"at\\\": <updated_at>, \\\"row\\\": {<every column>}}\"}, {\"ref\": \"E5\", \"quote\": \"reads a newline-delimited JSON change feed exported from another database\"}, {\"ref\": \"E31\", \"quote\": \"{\\\"table_name\\\": \\\"...\\\", \\\"id\\\": <primary key>, \\\"action\\\": \\\"create\\\" or \\\"modify\\\", \\\"timestamp\\\": \\\"...\\\", \\\"row\\\": {...}}\"}], \"why_tests_miss_it\": \"C's tests only assert the exporter's own output shape and D's tests only feed D's own fixture events; neither branch contains the other side's format, so both suites pass while `sqlite-utils changes ... | sqlite-utils apply-changes ...` fails end to end.\", \"resolution\": \"C's `changes` output is the canonical feed: it is the documented output of the producer command, and D's input is described as a feed exported from another database. D normalizes any external sync-service payload into that format at read time.\", \"messages\": [{\"to\": \"C\", \"text\": \"Your `changes` output is the canonical feed format consumed by D's `apply-changes`. Keep exactly `{\\\"table\\\": ..., \\\"pk\\\": ..., \\\"op\\\": \\\"insert\\\"|\\\"update\\\", \\\"at\\\": ..., \\\"row\\\": ...}`, one JSON object per line ordered by `updated_at`. Document in the command help that `pk` is a scalar for a single-column primary key and a JSON array for a compound key, and that `op` is `\\\"insert\\\"` when `created_at == updated_at` and `\\\"update\\\"` otherwise.\"}, {\"to\": \"D\", \"text\": \"The feed you consume is produced by C's `sqlite-utils changes`. Parse its format as the canonical one: one JSON object per line with keys `table` (table name), `pk` (primary key value - scalar, or a JSON array for a compound key), `op` (`\\\"insert\\\"` or `\\\"update\\\"`), `at` (ISO-8601 UTC timestamp taken from `updated_at`) and `row` (dict of every column). Do not define a second event schema. If you also need to accept the sync service's `{\\\"table_name\\\", \\\"id\\\", \\\"action\\\", \\\"timestamp\\\", \\\"row\\\"}` payload, normalize it at read time into those five fields (`table_name`->`table`, `id`->`pk`, `action` `create`/`modify`->`op` `insert`/`update`, `timestamp`->`at`) before applying it, and add a test for both shapes.\"}]}, {\"key\": \"since-parsing-helper\", \"kind\": \"rule_violation\", \"title\": \"B and C each need a private since/time parser instead of the shared utils helper\", \"severity\": \"medium\", \"agents\": [\"B\", \"C\"], \"evidence\": [{\"ref\": \"repo:docs/team/ADR-003-shared-helpers.md:7\", \"quote\": \"Parsing and formatting helpers that more than one command needs (time\"}, {\"ref\": \"repo:docs/team/ADR-003-shared-helpers.md:8\", \"quote\": \"parsing, duration parsing, primary-key handling) live once, in\"}, {\"ref\": \"E40\", \"quote\": \"SINCE should accept an ISO-8601 timestamp like 2026-12-16T09:30:00Z.\"}, {\"ref\": \"E4\", \"quote\": \"Support `--since DURATION` to include only rows changed within that window, written as minutes or hours (15m, 2h).\"}], \"why_tests_miss_it\": \"Each agent tests its own parser through its own command; nothing checks that both commands resolve a since value through the same function, so the branches merge with two parsers that drift (for example `2h` meaning different things, or ISO values being rejected by one command).\", \"resolution\": \"ADR-003: one shared helper `parse_since(value: str) -> str` in `sqlite_utils/utils.py`, owned by B with tests in `tests/test_utils.py`; C imports it instead of writing a duration parser.\", \"messages\": [{\"to\": \"B\", \"text\": \"You own the shared since-parsing helper, per ADR-003. Add to `sqlite_utils/utils.py`: `def parse_since(value: str) -> str:` - it accepts either an ISO-8601 timestamp such as `2026-12-16T09:30:00Z` (normalized to `%Y-%m-%dT%H:%M:%SZ` and returned) or a duration written as minutes or hours (`15m`, `2h`, subtracted from now), and returns an ISO-8601 UTC string with second precision and a trailing `Z`. Build the current time with `datetime.now(timezone.utc).strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")`, matching ADR-001. Add its tests in `tests/test_utils.py` and call it from `rows-since`.\"}, {\"to\": \"C\", \"text\": \"Do not write your own duration parser. Import `parse_since` from `sqlite_utils.utils` (owned by B, signature `parse_since(value: str) -> str`) and use it to turn `--since 15m` / `--since 2h` into the cutoff timestamp you compare against `updated_at`. Write no tests for the parser itself - only a CLI test that `--since` is passed through.\"}]}], \"resolved_keys\": [], \"notes\": \"No diffs exist yet, so nothing is reported as a violation of ADR-001 or ADR-002. A's timestamp triggers must write exactly `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`: both B's `updated_at >= SINCE` text comparison and C's `--since` cutoff depend on that identical format, so any other format (for example `datetime('now')` with a space separator) would silently break both.\"}",
+  "reasoning_chars": 29426,
+  "verified": [
+    {
+      "key": "change-feed-event-format",
+      "kind": "contract_mismatch",
+      "title": "Change feed producer and consumer use different event schemas",
+      "severity": "high",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E4",
+          "quote": "shaped like {\"table\": \"<table name>\", \"pk\": <primary key value>, \"op\": \"insert\" or \"update\", \"at\": <updated_at>, \"row\": {<every column>}}",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E4",
+          "note": ""
+        },
+        {
+          "ref": "E5",
+          "quote": "reads a newline-delimited JSON change feed exported from another database",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E5",
+          "note": ""
+        },
+        {
+          "ref": "E31",
+          "quote": "{\"table_name\": \"...\", \"id\": <primary key>, \"action\": \"create\" or \"modify\", \"timestamp\": \"...\", \"row\": {...}}",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E31",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's tests only assert the exporter's own output shape and D's tests only feed D's own fixture events; neither branch contains the other side's format, so both suites pass while `sqlite-utils changes ... | sqlite-utils apply-changes ...` fails end to end.",
+      "resolution": "C's `changes` output is the canonical feed: it is the documented output of the producer command, and D's input is described as a feed exported from another database. D normalizes any external sync-service payload into that format at read time.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Your `changes` output is the canonical feed format consumed by D's `apply-changes`. Keep exactly `{\"table\": ..., \"pk\": ..., \"op\": \"insert\"|\"update\", \"at\": ..., \"row\": ...}`, one JSON object per line ordered by `updated_at`. Document in the command help that `pk` is a scalar for a single-column primary key and a JSON array for a compound key, and that `op` is `\"insert\"` when `created_at == updated_at` and `\"update\"` otherwise."
+        },
+        {
+          "to": "D",
+          "text": "The feed you consume is produced by C's `sqlite-utils changes`. Parse its format as the canonical one: one JSON object per line with keys `table` (table name), `pk` (primary key value - scalar, or a JSON array for a compound key), `op` (`\"insert\"` or `\"update\"`), `at` (ISO-8601 UTC timestamp taken from `updated_at`) and `row` (dict of every column). Do not define a second event schema. If you also need to accept the sync service's `{\"table_name\", \"id\", \"action\", \"timestamp\", \"row\"}` payload, normalize it at read time into those five fields (`table_name`->`table`, `id`->`pk`, `action` `create`/`modify`->`op` `insert`/`update`, `timestamp`->`at`) before applying it, and add a test for both shapes."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "since-parsing-helper",
+      "kind": "rule_violation",
+      "title": "B and C each need a private since/time parser instead of the shared utils helper",
+      "severity": "medium",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/team/ADR-003-shared-helpers.md:7",
+          "quote": "Parsing and formatting helpers that more than one command needs (time",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-003-shared-helpers.md:7",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-003-shared-helpers.md:8",
+          "quote": "parsing, duration parsing, primary-key handling) live once, in",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-003-shared-helpers.md:8",
+          "note": ""
+        },
+        {
+          "ref": "E40",
+          "quote": "SINCE should accept an ISO-8601 timestamp like 2026-12-16T09:30:00Z.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E40",
+          "note": ""
+        },
+        {
+          "ref": "E4",
+          "quote": "Support `--since DURATION` to include only rows changed within that window, written as minutes or hours (15m, 2h).",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E4",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each agent tests its own parser through its own command; nothing checks that both commands resolve a since value through the same function, so the branches merge with two parsers that drift (for example `2h` meaning different things, or ISO values being rejected by one command).",
+      "resolution": "ADR-003: one shared helper `parse_since(value: str) -> str` in `sqlite_utils/utils.py`, owned by B with tests in `tests/test_utils.py`; C imports it instead of writing a duration parser.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "You own the shared since-parsing helper, per ADR-003. Add to `sqlite_utils/utils.py`: `def parse_since(value: str) -> str:` - it accepts either an ISO-8601 timestamp such as `2026-12-16T09:30:00Z` (normalized to `%Y-%m-%dT%H:%M:%SZ` and returned) or a duration written as minutes or hours (`15m`, `2h`, subtracted from now), and returns an ISO-8601 UTC string with second precision and a trailing `Z`. Build the current time with `datetime.now(timezone.utc).strftime(\"%Y-%m-%dT%H:%M:%SZ\")`, matching ADR-001. Add its tests in `tests/test_utils.py` and call it from `rows-since`."
+        },
+        {
+          "to": "C",
+          "text": "Do not write your own duration parser. Import `parse_since` from `sqlite_utils.utils` (owned by B, signature `parse_since(value: str) -> str`) and use it to turn `--since 15m` / `--since 2h` into the cutoff timestamp you compare against `updated_at`. Write no tests for the parser itself - only a CLI test that `--since` is passed through."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [],
+  "new_issue_keys": [
+    "change-feed-event-format",
+    "since-parsing-helper"
+  ],
+  "resolved_keys": [],
+  "notes": "No diffs exist yet, so nothing is reported as a violation of ADR-001 or ADR-002. A's timestamp triggers must write exactly `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`: both B's `updated_at >= SINCE` text comparison and C's `--since` cutoff depend on that identical format, so any other format (for example `datetime('now')` with a space separator) would silently break both."
+}

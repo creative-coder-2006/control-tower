@@ -1,0 +1,6 @@
+{
+  "label": "windows:4/8",
+  "raw": "{\"conflicts\": [], \"notes\": \"Part 4 of 8 contains only the repository snapshot (sqlite_utils/db.py, hookspecs.py, migrations.py, plugins.py, recipes.py, recording.py, utils.py and the tests/ files) - there are no agent activity-log entries, messages, tool calls or agent diffs in this window, so no coordination problem between agents can be evidenced from this part. Nothing reported; other parts must be checked for cross-agent conflicts.\" , \"resolved_keys\": []}",
+  "verified": [],
+  "rejected": []
+}

@@ -1,0 +1,6 @@
+{
+  "label": "windows:2/8",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"This window (part 2 of 8) contains only repository snapshot files - docs/*.rst, docs/conf.py, docs/team/ADR-001..003 and README, mypy.ini, pyproject.toml, sqlite_utils/__init__.py, __main__.py and the first ~2197 lines of sqlite_utils/cli.py. There is no activity-log entry, ticket, message or agent diff in this part, so no cross-agent coordination problem can be evidenced (a cross-agent problem needs quotable evidence from at least two agents, and a rule violation needs both the rule and the offending work). The team rules are visible here for later windows: ADR-001 requires ISO-8601 UTC timestamps with second precision and a trailing Z (repo:docs/team/ADR-001-timestamps.md:8-12), ADR-002 requires data-only on stdout with progress/warnings via click.echo(..., err=True) (repo:docs/team/ADR-002-cli-output.md:7-9), and ADR-003 requires shared parsing/formatting helpers to live once in sqlite_utils/utils.py with tests in tests/test_utils.py (repo:docs/team/ADR-003-shared-helpers.md:7-10). Nothing in this window contradicts them.\"}",
+  "verified": [],
+  "rejected": []
+}

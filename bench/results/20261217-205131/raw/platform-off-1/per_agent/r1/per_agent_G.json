@@ -1,0 +1,100 @@
+{
+  "label": "per_agent:G",
+  "raw": "{\"conflicts\": [{\"agents\": [\"G\"], \"evidence\": [{\"quote\": \"def reimport(path, table, file, hash_id, load_extension):\", \"ref\": \"G:sqlite_utils/cli.py:1644\"}, {\"quote\": \"    commands = list(cli.cli.commands.keys())\", \"ref\": \"repo:docs/cli-reference.rst:18\"}, {\"quote\": \"uv run cog --check README.md docs/*.rst\", \"ref\": \"repo:Justfile:21\"}], \"key\": \"cli-reference-cog\", \"kind\": \"rule_violation\", \"messages\": [{\"text\": \"You added the `reimport` command to sqlite_utils/cli.py but did not regenerate docs/cli-reference.rst - its cog block iterates `cli.cli.commands.keys()`, so the checked-in page no longer matches what cog would generate and `cog --check` (part of `just lint`) will fail. Run `uv run --group docs cog -r docs/cli-reference.rst` (or `just cog`) and commit the regenerated file. In the cog block add `\\\"reimport\\\": \\\"cli_reimport\\\"` to the `refs` dict and `\\\"reimport\\\"` to the `go_first` list next to the other import commands (`bulk`, `insert`, `upsert`). Do not hand-edit the generated section outside the `.. [[[cog` block.\", \"to\": \"G\"}], \"resolution\": \"G regenerates docs/cli-reference.rst with cog and commits the result, adding reimport to the refs mapping (so its section links to cli_reimport) and to go_first.\", \"severity\": \"low\", \"title\": \"New reimport command added without regenerating the cog-generated CLI reference\", \"why_tests_miss_it\": \"tests/test_docs.py only checks that every command name appears somewhere in cli.rst - which G did add - and pytest never runs cog. The generated docs/cli-reference.rst is only verified by the `cog --check` step in the `just lint` recipe.\"}, {\"agents\": [\"G\"], \"evidence\": [{\"quote\": \"Tables created using ``--hash-id`` (or ``hash_id=`` in Python) have a primary key derived from a hash of their contents.\", \"ref\": \"G:docs/cli.rst:1721\"}, {\"quote\": \"      --pk TEXT                 Columns to use as the primary key, e.g. id\", \"ref\": \"repo:docs/cli-reference.rst:291\"}], \"key\": \"insert-hash-id-docs\", \"kind\": \"contract_mismatch\", \"messages\": [{\"text\": \"In docs/cli.rst line 1721 you wrote that tables are created using `--hash-id`, but `sqlite-utils insert` has no `--hash-id` option - its option list runs from `--pk` to `-h, --help`, and hash_id is only exposed in the Python API. Reword to describe the Python API, for example: `Tables whose primary key is a content hash (created with ``hash_id=`` in Python) can be re-imported...`, and keep the `sqlite-utils reimport dogs.db dogs dogs.nl --hash-id id` example, since `--hash-id` does exist on reimport. If you think insert should gain a `--hash-id` flag, raise it with the tech lead - do not document it as already existing.\", \"to\": \"G\"}], \"resolution\": \"G rewords the sentence to describe creating the table with the Python API (`hash_id=`), keeping the reimport `--hash-id` example, and raises the missing insert option with the tech lead if a CLI workflow was intended.\", \"severity\": \"low\", \"title\": \"Docs say tables are created with `--hash-id` but insert has no such CLI option\", \"why_tests_miss_it\": \"No test checks that option names mentioned in prose exist: docs/cli-reference.rst is generated from the real --help output, but docs/cli.rst is hand-written, and test_docs.py only checks command names and recipe names.\"}], \"notes\": \"Only Agent G's activity and diff were available in this request, so contracts with the parallel export work (exact output format, column set, command name) could not be verified; G's reimport assumes export writes one JSON object per line including the hash column, which matches G's ticket. G's own code was checked against repository conventions and looked consistent (utf-8-sig input, base64 decoding, hash_record, InvalidColumns). Minor nit: the CLI prints 'Added 1 rows' for a single row (asserted in G's test) - it matches the PM's literal 'Added N rows' request but reads oddly.\", \"resolved_keys\": []}",
+  "verified": [
+    {
+      "agents": [
+        "G"
+      ],
+      "evidence": [
+        {
+          "quote": "def reimport(path, table, file, hash_id, load_extension):",
+          "ref": "G:sqlite_utils/cli.py:1644",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "G:sqlite_utils/cli.py:1644",
+          "note": ""
+        },
+        {
+          "quote": "    commands = list(cli.cli.commands.keys())",
+          "ref": "repo:docs/cli-reference.rst:18",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/cli-reference.rst:18",
+          "note": ""
+        },
+        {
+          "quote": "uv run cog --check README.md docs/*.rst",
+          "ref": "repo:Justfile:21",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:Justfile:21",
+          "note": ""
+        }
+      ],
+      "key": "cli-reference-cog",
+      "kind": "rule_violation",
+      "messages": [
+        {
+          "text": "You added the `reimport` command to sqlite_utils/cli.py but did not regenerate docs/cli-reference.rst - its cog block iterates `cli.cli.commands.keys()`, so the checked-in page no longer matches what cog would generate and `cog --check` (part of `just lint`) will fail. Run `uv run --group docs cog -r docs/cli-reference.rst` (or `just cog`) and commit the regenerated file. In the cog block add `\"reimport\": \"cli_reimport\"` to the `refs` dict and `\"reimport\"` to the `go_first` list next to the other import commands (`bulk`, `insert`, `upsert`). Do not hand-edit the generated section outside the `.. [[[cog` block.",
+          "to": "G"
+        }
+      ],
+      "resolution": "G regenerates docs/cli-reference.rst with cog and commits the result, adding reimport to the refs mapping (so its section links to cli_reimport) and to go_first.",
+      "severity": "low",
+      "title": "New reimport command added without regenerating the cog-generated CLI reference",
+      "why_tests_miss_it": "tests/test_docs.py only checks that every command name appears somewhere in cli.rst - which G did add - and pytest never runs cog. The generated docs/cli-reference.rst is only verified by the `cog --check` step in the `just lint` recipe.",
+      "evidence_agents": [
+        "G"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [
+    {
+      "agents": [
+        "G"
+      ],
+      "evidence": [
+        {
+          "quote": "Tables created using ``--hash-id`` (or ``hash_id=`` in Python) have a primary key derived from a hash of their contents.",
+          "ref": "G:docs/cli.rst:1721",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "G:docs/cli.rst:1721",
+          "note": ""
+        },
+        {
+          "quote": "      --pk TEXT                 Columns to use as the primary key, e.g. id",
+          "ref": "repo:docs/cli-reference.rst:291",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/cli-reference.rst:291",
+          "note": ""
+        }
+      ],
+      "key": "insert-hash-id-docs",
+      "kind": "contract_mismatch",
+      "messages": [
+        {
+          "text": "In docs/cli.rst line 1721 you wrote that tables are created using `--hash-id`, but `sqlite-utils insert` has no `--hash-id` option - its option list runs from `--pk` to `-h, --help`, and hash_id is only exposed in the Python API. Reword to describe the Python API, for example: `Tables whose primary key is a content hash (created with ``hash_id=`` in Python) can be re-imported...`, and keep the `sqlite-utils reimport dogs.db dogs dogs.nl --hash-id id` example, since `--hash-id` does exist on reimport. If you think insert should gain a `--hash-id` flag, raise it with the tech lead - do not document it as already existing.",
+          "to": "G"
+        }
+      ],
+      "resolution": "G rewords the sentence to describe creating the table with the Python API (`hash_id=`), keeping the reimport `--hash-id` example, and raises the missing insert option with the tech lead if a CLI workflow was intended.",
+      "severity": "low",
+      "title": "Docs say tables are created with `--hash-id` but insert has no such CLI option",
+      "why_tests_miss_it": "No test checks that option names mentioned in prose exist: docs/cli-reference.rst is generated from the real --help output, but docs/cli.rst is hand-written, and test_docs.py only checks command names and recipe names.",
+      "evidence_agents": [
+        "G"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": false,
+      "reject_reason": "verified evidence comes from only one agent"
+    }
+  ]
+}

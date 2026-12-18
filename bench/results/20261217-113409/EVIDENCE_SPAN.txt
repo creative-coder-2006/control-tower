@@ -1,0 +1,10 @@
+sync-off-1: repository 559,155 tokens, activity log 314,177, diffs 29,114
+sync-off-2: repository 559,305 tokens, activity log 320,230, diffs 27,960
+sync-off-3: repository 560,600 tokens, activity log 363,364, diffs 73,161
+
+full: 36 findings matched a planted conflict; 36 quote 2+ sources; smallest stretch holding a quote from every source: median 16,241 tokens, max 709,675 (citing a team rule from the repository: 13)
+    team-rule quotes by file: {'docs/team/ADR-001-timestamps.md': 7, 'docs/team/ADR-002-cli-output.md': 3, 'docs/team/ADR-003-shared-helpers.md': 3, 'docs/team/README.md': 1}
+    by planted conflict (median span): c1 590,777, c2 4,642, c3 10,901, c5 11,995
+search_agent: 15 findings matched a planted conflict; 15 quote 2+ sources; smallest stretch holding a quote from every source: median 5,802 tokens, max 413,797 (citing a team rule from the repository: 1)
+    team-rule quotes by file: {'docs/team/ADR-001-timestamps.md': 1}
+    by planted conflict (median span): c1 22,812, c2 7,686, c3 1,592

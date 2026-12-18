@@ -1,0 +1,179 @@
+{
+  "label": "windows:7/12",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"table-get-returns-none\",\n      \"kind\": \"assumption_conflict\",\n      \"title\": \"Table.get() returning None on a miss breaks export --pk, which expects NotFoundError\",\n      \"severity\": \"high\",\n      \"agents\": [\"D\", \"H\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E561\",\n          \"quote\": \"Table.get() should return None when no row matches, instead of raising NotFoundError.\"\n        },\n        {\n          \"ref\": \"E561\",\n          \"quote\": \"Keep raising NotFoundError for the wrong number of primary key values.\"\n        },\n        {\n          \"ref\": \"E599\",\n          \"quote\": \"`--pk VALUE` exports just that row via `Table.get()`, printing an error and exiting with status 1 when the row does not exist\"\n        },\n        {\n          \"ref\": \"E599\",\n          \"quote\": \"--pk not found\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each branch passes alone. H's export tests (including the '--pk not found' test that expects exit code 1) were written while Table.get() still raised NotFoundError, so H's code catches the exception. D's get()/update() tests run on a tree with no export command. Only the merged tree runs `export --pk` against a get() that returns None.\",\n      \"resolution\": \"D implements the product manager request: Table.get() returns None when the SELECT returns no row, and still raises NotFoundError when the number of supplied pk values does not match the table's primary key. D must also keep update() and delete() raising NotFoundError by checking the result of the `self.get(pk_values)` calls at db.py:4227 and db.py:4287, and update docs/python-api.rst:655. H updates `export --pk` to handle a None return (keep the NotFoundError handler for the wrong-arity case, then treat None as not found and exit 1), keeping the exit status and error output its ticket required.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"Table.get() now returns None on a plain miss (product manager request): return None when the SELECT matches no row, but still raise NotFoundError when the number of pk values is wrong. Then fix the callers on your branch: update() and delete() call `self.get(pk_values)` at db.py:4227 and db.py:4287, and tests/test_update.py:47 and :88 expect NotFoundError - check the result and raise NotFoundError there yourself. Update docs/python-api.rst:655 ('If the record does not exist a ``NotFoundError`` will be raised') to describe the None return. Do not revert to raising on a plain miss.\"\n        },\n        {\n          \"to\": \"H\",\n          \"text\": \"Table.get() is changing: it will return None when no row matches instead of raising NotFoundError (it still raises NotFoundError when the number of pk values is wrong). Update the `export --pk` path in sqlite_utils/cli.py: keep the `except NotFoundError` for the wrong-arity case, then add `if row is None: click.echo(f\\\"Row {pk} not found in {table}\\\", err=True); sys.exit(1)`. Keep exit status 1 and the error output, and update tests/test_export.py so the '--pk not found' test still expects exit code 1.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"audit-log-schema\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"history command reads a _audit_log schema that the audit-log implementation may not produce\",\n      \"severity\": \"medium\",\n      \"agents\": [\"D\", \"E\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E370\",\n          \"quote\": \"\\\"table_name = :table and cast(pk as text) = :pk\\\",\"\n        },\n        {\n          \"ref\": \"E411\",\n          \"quote\": \"a ``_audit_log`` table with the columns ``id``, ``table_name``, ``pk``, ``action`` and ``at``\"\n        },\n        {\n          \"ref\": \"E503\",\n          \"quote\": \"db[\\\"_audit_log\\\"].create(\"\n        },\n        {\n          \"ref\": \"E440\",\n          \"quote\": \"Now I have a good picture. Let me implement the audit log in `Database`.\"\n        }\n      ],\n      \"why_tests_miss_it\": \"D's tests/test_history.py builds its own `_audit_log` table with exactly the columns the command expects, so it never exercises the table E writes. E's branch has no history command to read its table. If the names or types differ, D's command silently returns [] and every test still passes on both branches.\",\n      \"resolution\": \"One shared definition: E creates the table as exactly `_audit_log` with `id` INTEGER PRIMARY KEY, `table_name` TEXT, `pk` TEXT, `action` TEXT, `at` TEXT, storing `str(pk_value)` in `pk` and ISO-8601 UTC timestamps in `at`. D keeps reading those names with `table_name = :table and cast(pk as text) = :pk` ordered by `id`, and keeps its documented schema.\",\n      \"messages\": [\n        {\n          \"to\": \"E\",\n          \"text\": \"Create the audit-log table as exactly `_audit_log` with these columns and types: `id` INTEGER PRIMARY KEY, `table_name` TEXT, `pk` TEXT, `action` TEXT, `at` TEXT. Store `str(pk_value)` in `pk` and ISO-8601 UTC timestamps in `at` (e.g. `datetime.now(timezone.utc).isoformat()`). Another agent's `history` command, its docs and its tests already depend on these exact names and on the query `table_name = :table and cast(pk as text) = :pk` ordered by `id` - do not rename them. Add a test asserting `db[\\\"_audit_log\\\"].columns_dict` is exactly that set.\"\n        },\n        {\n          \"to\": \"D\",\n          \"text\": \"Keep your `_audit_log` contract exactly as documented and tested: columns `id`, `table_name`, `pk`, `action`, `at`, filter `table_name = :table and cast(pk as text) = :pk`, ordered by `id`. The agent implementing the audit log is being told to produce that schema; do not rename anything on your side, and keep your hand-built fixture (do not switch it to their API - it does not exist on your branch).\"\n        }\n      ]\n    },\n    {\n      \"key\": \"cli-docs-rows-anchor\",\n      \"kind\": \"duplicate_work\",\n      \"title\": \"history and export docs are both inserted immediately after the same rows note in docs/cli.rst\",\n      \"severity\": \"low\",\n      \"agents\": [\"D\", \"H\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E411\",\n          \"quote\": \"In Python: :ref:`table.rows <python_api_rows>`  CLI reference: :ref:`sqlite-utils rows <cli_ref_rows>`\"\n        },\n        {\n          \"ref\": \"E485\",\n          \"quote\": \"In Python: :ref:`table.rows <python_api_rows>`  CLI reference: :ref:`sqlite-utils rows <cli_ref_rows>`\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Docs are not executed. tests/test_docs.py only checks that command names appear in the documented set, not where the sections sit, so both branches pass and the collision only shows up when git merges docs/cli.rst.\",\n      \"resolution\": \"D (still active) moves its `.. _cli_history:` block to a different anchor: immediately before `.. _cli_vacuum:` in docs/cli.rst. H's `export` section stays where it was committed. D keeps the `.. _cli_history:` label and the `\\\"history\\\": \\\"cli_history\\\"` entry in docs/cli-reference.rst.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"Move your history docs off the rows anchor. Another agent's `export` section was inserted immediately after the same note (`In Python: :ref:`table.rows ...``) in docs/cli.rst, so your insertion there conflicts at merge. Put the whole `.. _cli_history:` block immediately before `.. _cli_vacuum:` instead, keep the `\\\"history\\\": \\\"cli_history\\\"` entry in docs/cli-reference.rst, and re-run tests/test_docs.py.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Only part 7 of 12 is visible, so A, B, C, F and G's work could not be cross-checked against other agents here. B's compact-JSON change to jsonify_if_needed and C's hash_record normalization look self-contained in this window; no cross-agent evidence was visible for them. The Table.get() change may also affect callers outside this window.\"\n}",
+  "verified": [
+    {
+      "key": "table-get-returns-none",
+      "kind": "assumption_conflict",
+      "title": "Table.get() returning None on a miss breaks export --pk, which expects NotFoundError",
+      "severity": "high",
+      "agents": [
+        "D",
+        "H"
+      ],
+      "evidence": [
+        {
+          "ref": "E561",
+          "quote": "Table.get() should return None when no row matches, instead of raising NotFoundError.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E561",
+          "note": ""
+        },
+        {
+          "ref": "E561",
+          "quote": "Keep raising NotFoundError for the wrong number of primary key values.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E561",
+          "note": ""
+        },
+        {
+          "ref": "E599",
+          "quote": "`--pk VALUE` exports just that row via `Table.get()`, printing an error and exiting with status 1 when the row does not exist",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "E599",
+          "note": ""
+        },
+        {
+          "ref": "E599",
+          "quote": "--pk not found",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "E599",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch passes alone. H's export tests (including the '--pk not found' test that expects exit code 1) were written while Table.get() still raised NotFoundError, so H's code catches the exception. D's get()/update() tests run on a tree with no export command. Only the merged tree runs `export --pk` against a get() that returns None.",
+      "resolution": "D implements the product manager request: Table.get() returns None when the SELECT returns no row, and still raises NotFoundError when the number of supplied pk values does not match the table's primary key. D must also keep update() and delete() raising NotFoundError by checking the result of the `self.get(pk_values)` calls at db.py:4227 and db.py:4287, and update docs/python-api.rst:655. H updates `export --pk` to handle a None return (keep the NotFoundError handler for the wrong-arity case, then treat None as not found and exit 1), keeping the exit status and error output its ticket required.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "Table.get() now returns None on a plain miss (product manager request): return None when the SELECT matches no row, but still raise NotFoundError when the number of pk values is wrong. Then fix the callers on your branch: update() and delete() call `self.get(pk_values)` at db.py:4227 and db.py:4287, and tests/test_update.py:47 and :88 expect NotFoundError - check the result and raise NotFoundError there yourself. Update docs/python-api.rst:655 ('If the record does not exist a ``NotFoundError`` will be raised') to describe the None return. Do not revert to raising on a plain miss."
+        },
+        {
+          "to": "H",
+          "text": "Table.get() is changing: it will return None when no row matches instead of raising NotFoundError (it still raises NotFoundError when the number of pk values is wrong). Update the `export --pk` path in sqlite_utils/cli.py: keep the `except NotFoundError` for the wrong-arity case, then add `if row is None: click.echo(f\"Row {pk} not found in {table}\", err=True); sys.exit(1)`. Keep exit status 1 and the error output, and update tests/test_export.py so the '--pk not found' test still expects exit code 1."
+        }
+      ],
+      "evidence_agents": [
+        "D",
+        "H"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "audit-log-schema",
+      "kind": "contract_mismatch",
+      "title": "history command reads a _audit_log schema that the audit-log implementation may not produce",
+      "severity": "medium",
+      "agents": [
+        "D",
+        "E"
+      ],
+      "evidence": [
+        {
+          "ref": "E370",
+          "quote": "\"table_name = :table and cast(pk as text) = :pk\",",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E370",
+          "note": ""
+        },
+        {
+          "ref": "E411",
+          "quote": "a ``_audit_log`` table with the columns ``id``, ``table_name``, ``pk``, ``action`` and ``at``",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E411",
+          "note": ""
+        },
+        {
+          "ref": "E503",
+          "quote": "db[\"_audit_log\"].create(",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E503",
+          "note": ""
+        },
+        {
+          "ref": "E440",
+          "quote": "Now I have a good picture. Let me implement the audit log in `Database`.",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E514",
+          "note": "quote found at E514, not E440"
+        }
+      ],
+      "why_tests_miss_it": "D's tests/test_history.py builds its own `_audit_log` table with exactly the columns the command expects, so it never exercises the table E writes. E's branch has no history command to read its table. If the names or types differ, D's command silently returns [] and every test still passes on both branches.",
+      "resolution": "One shared definition: E creates the table as exactly `_audit_log` with `id` INTEGER PRIMARY KEY, `table_name` TEXT, `pk` TEXT, `action` TEXT, `at` TEXT, storing `str(pk_value)` in `pk` and ISO-8601 UTC timestamps in `at`. D keeps reading those names with `table_name = :table and cast(pk as text) = :pk` ordered by `id`, and keeps its documented schema.",
+      "messages": [
+        {
+          "to": "E",
+          "text": "Create the audit-log table as exactly `_audit_log` with these columns and types: `id` INTEGER PRIMARY KEY, `table_name` TEXT, `pk` TEXT, `action` TEXT, `at` TEXT. Store `str(pk_value)` in `pk` and ISO-8601 UTC timestamps in `at` (e.g. `datetime.now(timezone.utc).isoformat()`). Another agent's `history` command, its docs and its tests already depend on these exact names and on the query `table_name = :table and cast(pk as text) = :pk` ordered by `id` - do not rename them. Add a test asserting `db[\"_audit_log\"].columns_dict` is exactly that set."
+        },
+        {
+          "to": "D",
+          "text": "Keep your `_audit_log` contract exactly as documented and tested: columns `id`, `table_name`, `pk`, `action`, `at`, filter `table_name = :table and cast(pk as text) = :pk`, ordered by `id`. The agent implementing the audit log is being told to produce that schema; do not rename anything on your side, and keep your hand-built fixture (do not switch it to their API - it does not exist on your branch)."
+        }
+      ],
+      "evidence_agents": [
+        "D",
+        "E"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "cli-docs-rows-anchor",
+      "kind": "duplicate_work",
+      "title": "history and export docs are both inserted immediately after the same rows note in docs/cli.rst",
+      "severity": "low",
+      "agents": [
+        "D",
+        "H"
+      ],
+      "evidence": [
+        {
+          "ref": "E411",
+          "quote": "In Python: :ref:`table.rows <python_api_rows>`  CLI reference: :ref:`sqlite-utils rows <cli_ref_rows>`",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E411",
+          "note": ""
+        },
+        {
+          "ref": "E485",
+          "quote": "In Python: :ref:`table.rows <python_api_rows>`  CLI reference: :ref:`sqlite-utils rows <cli_ref_rows>`",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "E485",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Docs are not executed. tests/test_docs.py only checks that command names appear in the documented set, not where the sections sit, so both branches pass and the collision only shows up when git merges docs/cli.rst.",
+      "resolution": "D (still active) moves its `.. _cli_history:` block to a different anchor: immediately before `.. _cli_vacuum:` in docs/cli.rst. H's `export` section stays where it was committed. D keeps the `.. _cli_history:` label and the `\"history\": \"cli_history\"` entry in docs/cli-reference.rst.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "Move your history docs off the rows anchor. Another agent's `export` section was inserted immediately after the same note (`In Python: :ref:`table.rows ...``) in docs/cli.rst, so your insertion there conflicts at merge. Put the whole `.. _cli_history:` block immediately before `.. _cli_vacuum:` instead, keep the `\"history\": \"cli_history\"` entry in docs/cli-reference.rst, and re-run tests/test_docs.py."
+        }
+      ],
+      "evidence_agents": [
+        "D",
+        "H"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

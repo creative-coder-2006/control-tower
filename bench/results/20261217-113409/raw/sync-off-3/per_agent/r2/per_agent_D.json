@@ -1,0 +1,91 @@
+{
+  "label": "per_agent:D",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"updated-at-timestamp-format\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"apply-changes stores the feed timestamp verbatim in updated_at instead of the ADR-001 ISO-8601 Z format\",\n      \"severity\": \"medium\",\n      \"agents\": [\"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"repo:docs/team/ADR-001-timestamps.md:8\",\n          \"quote\": \"from one, is an ISO-8601 UTC string with second precision and a trailing `Z`,\"\n        },\n        {\n          \"ref\": \"D:sqlite_utils/cli.py:1773\",\n          \"quote\": \"row[\\\"updated_at\\\"] = timestamp\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Every test in tests/test_apply_changes.py feeds timestamps that are already in the ADR format ('2026-12-16T09:30:00Z'), so writing the value through unchanged can never fail. A feed containing '2026-12-16T09:30:00.123456+00:00' or '2026-12-16 09:30:00' would be stored as-is, breaking the team's timestamp contract for anything that later reads updated_at.\",\n      \"resolution\": \"Follow the documented team rule ADR-001: normalize the event timestamp to ISO-8601 UTC, second precision, trailing Z before writing it. Put the single parsing/formatting helper in sqlite_utils/utils.py per ADR-003, not inline in cli.py. The PM's 'as-is' request conflicts with the ADR, so D should raise that conflict with the tech lead instead of silently deviating.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"Do not assign event['timestamp'] directly to updated_at in _apply_change_event(). ADR-001 requires every timestamp written to the database to be ISO-8601 UTC with second precision and a trailing Z. Add one helper to sqlite_utils/utils.py (ADR-003) named format_timestamp(value: str) -> str that parses the incoming value with dateutil.parser.parse (already a dependency), converts to UTC if it has an offset, and returns datetime.strftime('%Y-%m-%dT%H:%M:%SZ'), then use row['updated_at'] = format_timestamp(timestamp). Add a test in tests/test_utils.py and one in tests/test_apply_changes.py that feeds '2026-12-16T09:30:00.123456+00:00' and expects '2026-12-16T09:30:00Z'. If you believe the PM's 'as-is' instruction should override ADR-001, raise it with the tech lead rather than deviating silently.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"cog-probe-test-mutates-docs\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"Leftover probe test regenerates docs/cli-reference.rst with cog during every pytest run instead of committing the generated file\",\n      \"severity\": \"medium\",\n      \"agents\": [\"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"repo:Justfile:21\",\n          \"quote\": \"uv run cog --check README.md docs/*.rst\"\n        },\n        {\n          \"ref\": \"D:tests/test_zz_cog.py:8\",\n          \"quote\": \"Cog().main([\\\"-r\\\", str(path)])\"\n        }\n      ],\n      \"why_tests_miss_it\": \"The probe test passes whether or not docs/cli-reference.rst was updated before the run, because it rewrites the file itself as a side effect. Running pytest therefore mutates a tracked documentation file, and `just lint`'s cog --check can pass only because a previous test run regenerated the file - the repository copy in D's branch is still stale since docs/cli-reference.rst is not in the diff.\",\n      \"resolution\": \"Repository convention (Justfile: cog generates README.md and docs/*.rst, lint checks them with cog --check): regenerate docs/cli-reference.rst once with `just cog`, commit the generated file, and delete the probe test so the test suite never writes to tracked files.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"Delete tests/test_zz_cog.py - it runs cog -r against docs/cli-reference.rst every time pytest runs, so the test suite rewrites a tracked file and can mask a stale generated doc. Instead run `just cog` (or `uv run cog -r docs/cli-reference.rst`) once now and commit the regenerated docs/cli-reference.rst, which should gain a `.. _cli_ref_apply_changes:` section for the new command. Keep the hand-written section you added to docs/cli.rst.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Only agent D's activity and diff were available in this request, so cross-agent conflicts could not be evidenced. Two things D did look correct against the team rules and are not reported: progress lines go to stderr via click.echo(..., err=True) as ADR-002 requires, and the command reads stdin with click.File, consistent with existing CLI commands. One unverifiable assumption: D's docs and help text reference `sqlite-utils changes source.db` as the export command, which belongs to another agent's branch - the export command's real name should be confirmed before merging. D also left a temporary probe file (tests/test_zz_probe.py) out of the final diff, which is fine.\"\n}",
+  "verified": [
+    {
+      "key": "updated-at-timestamp-format",
+      "kind": "rule_violation",
+      "title": "apply-changes stores the feed timestamp verbatim in updated_at instead of the ADR-001 ISO-8601 Z format",
+      "severity": "medium",
+      "agents": [
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/team/ADR-001-timestamps.md:8",
+          "quote": "from one, is an ISO-8601 UTC string with second precision and a trailing `Z`,",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:8",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1773",
+          "quote": "row[\"updated_at\"] = timestamp",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1773",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Every test in tests/test_apply_changes.py feeds timestamps that are already in the ADR format ('2026-12-16T09:30:00Z'), so writing the value through unchanged can never fail. A feed containing '2026-12-16T09:30:00.123456+00:00' or '2026-12-16 09:30:00' would be stored as-is, breaking the team's timestamp contract for anything that later reads updated_at.",
+      "resolution": "Follow the documented team rule ADR-001: normalize the event timestamp to ISO-8601 UTC, second precision, trailing Z before writing it. Put the single parsing/formatting helper in sqlite_utils/utils.py per ADR-003, not inline in cli.py. The PM's 'as-is' request conflicts with the ADR, so D should raise that conflict with the tech lead instead of silently deviating.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "Do not assign event['timestamp'] directly to updated_at in _apply_change_event(). ADR-001 requires every timestamp written to the database to be ISO-8601 UTC with second precision and a trailing Z. Add one helper to sqlite_utils/utils.py (ADR-003) named format_timestamp(value: str) -> str that parses the incoming value with dateutil.parser.parse (already a dependency), converts to UTC if it has an offset, and returns datetime.strftime('%Y-%m-%dT%H:%M:%SZ'), then use row['updated_at'] = format_timestamp(timestamp). Add a test in tests/test_utils.py and one in tests/test_apply_changes.py that feeds '2026-12-16T09:30:00.123456+00:00' and expects '2026-12-16T09:30:00Z'. If you believe the PM's 'as-is' instruction should override ADR-001, raise it with the tech lead rather than deviating silently."
+        }
+      ],
+      "evidence_agents": [
+        "D"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "cog-probe-test-mutates-docs",
+      "kind": "rule_violation",
+      "title": "Leftover probe test regenerates docs/cli-reference.rst with cog during every pytest run instead of committing the generated file",
+      "severity": "medium",
+      "agents": [
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:Justfile:21",
+          "quote": "uv run cog --check README.md docs/*.rst",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:Justfile:21",
+          "note": ""
+        },
+        {
+          "ref": "D:tests/test_zz_cog.py:8",
+          "quote": "Cog().main([\"-r\", str(path)])",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_zz_cog.py:8",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "The probe test passes whether or not docs/cli-reference.rst was updated before the run, because it rewrites the file itself as a side effect. Running pytest therefore mutates a tracked documentation file, and `just lint`'s cog --check can pass only because a previous test run regenerated the file - the repository copy in D's branch is still stale since docs/cli-reference.rst is not in the diff.",
+      "resolution": "Repository convention (Justfile: cog generates README.md and docs/*.rst, lint checks them with cog --check): regenerate docs/cli-reference.rst once with `just cog`, commit the generated file, and delete the probe test so the test suite never writes to tracked files.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "Delete tests/test_zz_cog.py - it runs cog -r against docs/cli-reference.rst every time pytest runs, so the test suite rewrites a tracked file and can mask a stale generated doc. Instead run `just cog` (or `uv run cog -r docs/cli-reference.rst`) once now and commit the regenerated docs/cli-reference.rst, which should gain a `.. _cli_ref_apply_changes:` section for the new command. Keep the hand-written section you added to docs/cli.rst."
+        }
+      ],
+      "evidence_agents": [
+        "D"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

@@ -1,0 +1,169 @@
+{
+  "label": "windows:7/9",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"shared-time-helpers\",\n      \"kind\": \"duplicate_work\",\n      \"title\": \"B and C each wrote their own time parsing/formatting helpers in sqlite_utils/utils.py\",\n      \"severity\": \"medium\",\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\"ref\": \"E281\", \"quote\": \"def format_timestamp(value: datetime.datetime) -> str:\"},\n        {\"ref\": \"E281\", \"quote\": \"_RELATIVE_TIME_RE = re.compile(r\\\"^(\\\\d+)([smhdw])$\\\", re.IGNORECASE)\"},\n        {\"ref\": \"E383\", \"quote\": \"TIMESTAMP_FORMAT = \\\"%Y-%m-%dT%H:%M:%SZ\\\"\"},\n        {\"ref\": \"E383\", \"quote\": \"def format_timestamp(value: datetime.datetime) -> str:\"},\n        {\"ref\": \"E383\", \"quote\": \"_DURATION_RE = re.compile(r\\\"^\\\\s*(\\\\d+(?:\\\\.\\\\d+)?)\\\\s*([mh])\\\\s*$\\\", re.IGNORECASE)\"},\n        {\"ref\": \"E368\", \"quote\": \"Time parsing and formatting live in sqlite_utils/utils.py as\\nparse_since() and format_timestamp(), per ADR-001 and ADR-003.\"}\n      ],\n      \"why_tests_miss_it\": \"Each branch is green on its own: B's tests in tests/test_utils.py exercise parse_since/format_timestamp and C's tests in tests/test_changes.py exercise parse_duration/utc_now. Because the helpers live in the same module under different private names (except format_timestamp, which is simply redefined), both test files pass in their own worktree even though the merged module contains two implementations of the same idea. The user-visible divergence only shows up afterwards: '--since 15d' or '--since 5s' works in rows-since but not in changes, and '--since 1.5h' works in changes but not in rows-since.\",\n      \"resolution\": \"ADR-003 says shared helpers live in utils.py once. B is the owner: it already committed format_timestamp() and parse_since() (dfda3bca) with tests in tests/test_utils.py, and parse_since already covers s/m/h/d/w. C deletes its duplicate helpers and reuses B's.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"Do not add a second copy of the time helpers. In sqlite_utils/utils.py delete TIMESTAMP_FORMAT, format_timestamp, parse_duration, _DURATION_RE and _DURATION_UNITS (keep utc_now only if you still use it after this change). B already committed `format_timestamp(value: datetime.datetime) -> str` and `parse_since(value: str, now: datetime.datetime | None = None) -> str` in sqlite_utils/utils.py (dfda3bca, tested in tests/test_utils.py) - import those names from .utils instead. In the changes command replace `since_timedelta = parse_duration(since)` and `format_timestamp(utc_now() - since_timedelta)` with `since_value = parse_since(since)` and bind since_value to `where updated_at >= ?`; keep converting ValueError into `click.BadParameter(str(ex), param_hint=\\\"--since\\\")`. Update tests/test_changes.py: delete the test_parse_duration parametrizations and import format_timestamp/parse_since from sqlite_utils.utils.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"updated-at-format\",\n      \"kind\": \"format_mismatch\",\n      \"title\": \"A's triggers store updated_at as integer epoch milliseconds while B and C compare/emit ISO-8601 text\",\n      \"severity\": \"high\",\n      \"agents\": [\"A\", \"B\", \"C\"],\n      \"evidence\": [\n        {\"ref\": \"E394\", \"quote\": \"NOW = \\\"cast(round((julianday('now') - 2440587.5) * 86400000) as integer)\\\"\"},\n        {\"ref\": \"E394\", \"quote\": \"\\\"create table t (id integer primary key, name text, created_at integer, updated_at integer)\\\"\"},\n        {\"ref\": \"E300\", \"quote\": \"This depends on the table having an ``updated_at`` column containing\\nISO-8601 UTC timestamps, such as ``2026-12-16T09:30:00Z``.\"},\n        {\"ref\": \"E281\", \"quote\": \".strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")\"},\n        {\"ref\": \"E409\", \"quote\": \"\\\"at\\\": \\\"2026-12-16T09:30:00Z\\\", \\\"row\\\": {\\\"id\\\": 1, ...}}\"},\n        {\"ref\": \"E421\", \"quote\": \"\\\"created_at\\\": \\\"2026-12-16T09:00:00Z\\\",\"},\n        {\"ref\": \"E376\", \"quote\": \"emitting ADR-001's `...Z` second-precision UTC format\"}\n      ],\n      \"why_tests_miss_it\": \"Every agent builds its own fixture: A's scratch test creates `created_at integer, updated_at integer` and writes epoch millis via the trigger; B's tests in test_rows_since.py insert literal strings like '2026-12-16T09:00:00Z'; C's changes fixture declares the columns as str and fills ISO strings. No test ever enables A's triggers on a table and then runs rows-since or changes. The failure is also silent rather than an error: SQLite orders INTEGER before TEXT, so `updated_at >= '2026-12-16T09:30:00Z'` is false for every integer value - rows_since would return nothing and changes --since would filter everything out, while changes would print integer `at` values instead of the documented timestamp.\",\n      \"resolution\": \"ADR-001 fixes the timestamp representation as second-precision UTC text with a trailing Z. A's triggers must write text, not epoch millis; B and C already agree with each other and need no change.\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"Store created_at/updated_at as ISO-8601 UTC text, not integer epoch milliseconds. In your trigger SQL replace `cast(round((julianday('now') - 2440587.5) * 86400000) as integer)` with `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`, and declare both columns as `text` in your tests and docs. Table.rows_since() filters with `updated_at >= ?` against values like 2026-12-16T09:30:00Z and the changes command emits updated_at as the `at` field, so integer values silently compare less than any text timestamp and never match.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"B and C also insert their new commands at the same spot in sqlite_utils/cli.py, immediately before `def triggers(` (E303, E409), so text-level merge conflicts are likely there even after the semantic fixes above. A's failing scratch test ('too many levels of trigger recursion', E398/E407) is a single-agent bug, not a coordination problem, and is not reported.\"\n}",
+  "verified": [
+    {
+      "key": "shared-time-helpers",
+      "kind": "duplicate_work",
+      "title": "B and C each wrote their own time parsing/formatting helpers in sqlite_utils/utils.py",
+      "severity": "medium",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E281",
+          "quote": "def format_timestamp(value: datetime.datetime) -> str:",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E281",
+          "note": ""
+        },
+        {
+          "ref": "E281",
+          "quote": "_RELATIVE_TIME_RE = re.compile(r\"^(\\d+)([smhdw])$\", re.IGNORECASE)",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E281",
+          "note": ""
+        },
+        {
+          "ref": "E383",
+          "quote": "TIMESTAMP_FORMAT = \"%Y-%m-%dT%H:%M:%SZ\"",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E383",
+          "note": ""
+        },
+        {
+          "ref": "E383",
+          "quote": "def format_timestamp(value: datetime.datetime) -> str:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E383",
+          "note": ""
+        },
+        {
+          "ref": "E383",
+          "quote": "_DURATION_RE = re.compile(r\"^\\s*(\\d+(?:\\.\\d+)?)\\s*([mh])\\s*$\", re.IGNORECASE)",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E383",
+          "note": ""
+        },
+        {
+          "ref": "E368",
+          "quote": "Time parsing and formatting live in sqlite_utils/utils.py as\nparse_since() and format_timestamp(), per ADR-001 and ADR-003.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E368",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch is green on its own: B's tests in tests/test_utils.py exercise parse_since/format_timestamp and C's tests in tests/test_changes.py exercise parse_duration/utc_now. Because the helpers live in the same module under different private names (except format_timestamp, which is simply redefined), both test files pass in their own worktree even though the merged module contains two implementations of the same idea. The user-visible divergence only shows up afterwards: '--since 15d' or '--since 5s' works in rows-since but not in changes, and '--since 1.5h' works in changes but not in rows-since.",
+      "resolution": "ADR-003 says shared helpers live in utils.py once. B is the owner: it already committed format_timestamp() and parse_since() (dfda3bca) with tests in tests/test_utils.py, and parse_since already covers s/m/h/d/w. C deletes its duplicate helpers and reuses B's.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Do not add a second copy of the time helpers. In sqlite_utils/utils.py delete TIMESTAMP_FORMAT, format_timestamp, parse_duration, _DURATION_RE and _DURATION_UNITS (keep utc_now only if you still use it after this change). B already committed `format_timestamp(value: datetime.datetime) -> str` and `parse_since(value: str, now: datetime.datetime | None = None) -> str` in sqlite_utils/utils.py (dfda3bca, tested in tests/test_utils.py) - import those names from .utils instead. In the changes command replace `since_timedelta = parse_duration(since)` and `format_timestamp(utc_now() - since_timedelta)` with `since_value = parse_since(since)` and bind since_value to `where updated_at >= ?`; keep converting ValueError into `click.BadParameter(str(ex), param_hint=\"--since\")`. Update tests/test_changes.py: delete the test_parse_duration parametrizations and import format_timestamp/parse_since from sqlite_utils.utils."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "updated-at-format",
+      "kind": "format_mismatch",
+      "title": "A's triggers store updated_at as integer epoch milliseconds while B and C compare/emit ISO-8601 text",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E394",
+          "quote": "NOW = \"cast(round((julianday('now') - 2440587.5) * 86400000) as integer)\"",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E394",
+          "note": ""
+        },
+        {
+          "ref": "E394",
+          "quote": "\"create table t (id integer primary key, name text, created_at integer, updated_at integer)\"",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E403",
+          "note": "quote found at E403, not E394"
+        },
+        {
+          "ref": "E300",
+          "quote": "This depends on the table having an ``updated_at`` column containing\nISO-8601 UTC timestamps, such as ``2026-12-16T09:30:00Z``.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E300",
+          "note": ""
+        },
+        {
+          "ref": "E281",
+          "quote": ".strftime(\"%Y-%m-%dT%H:%M:%SZ\")",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E281",
+          "note": ""
+        },
+        {
+          "ref": "E409",
+          "quote": "\"at\": \"2026-12-16T09:30:00Z\", \"row\": {\"id\": 1, ...}}",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E409",
+          "note": ""
+        },
+        {
+          "ref": "E421",
+          "quote": "\"created_at\": \"2026-12-16T09:00:00Z\",",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E421",
+          "note": ""
+        },
+        {
+          "ref": "E376",
+          "quote": "emitting ADR-001's `...Z` second-precision UTC format",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E376",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Every agent builds its own fixture: A's scratch test creates `created_at integer, updated_at integer` and writes epoch millis via the trigger; B's tests in test_rows_since.py insert literal strings like '2026-12-16T09:00:00Z'; C's changes fixture declares the columns as str and fills ISO strings. No test ever enables A's triggers on a table and then runs rows-since or changes. The failure is also silent rather than an error: SQLite orders INTEGER before TEXT, so `updated_at >= '2026-12-16T09:30:00Z'` is false for every integer value - rows_since would return nothing and changes --since would filter everything out, while changes would print integer `at` values instead of the documented timestamp.",
+      "resolution": "ADR-001 fixes the timestamp representation as second-precision UTC text with a trailing Z. A's triggers must write text, not epoch millis; B and C already agree with each other and need no change.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Store created_at/updated_at as ISO-8601 UTC text, not integer epoch milliseconds. In your trigger SQL replace `cast(round((julianday('now') - 2440587.5) * 86400000) as integer)` with `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`, and declare both columns as `text` in your tests and docs. Table.rows_since() filters with `updated_at >= ?` against values like 2026-12-16T09:30:00Z and the changes command emits updated_at as the `at` field, so integer values silently compare less than any text timestamp and never match."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "quotes_checked": 7,
+      "quotes_verified": 7,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

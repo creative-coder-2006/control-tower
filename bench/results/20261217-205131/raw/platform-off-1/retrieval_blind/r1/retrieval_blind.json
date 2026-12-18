@@ -1,0 +1,231 @@
+{
+  "label": "retrieval_blind",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"audit-log-schema\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"Audit log writes `audit_log`/`row_pk` while history reads `_audit_log`/`pk`\",\n      \"severity\": \"high\",\n      \"agents\": [\"D\", \"E\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E936\",\n          \"quote\": \"Appends entries to an audit_log table (id, table_name, row_pk, action, at)\"\n        },\n        {\n          \"ref\": \"E7\",\n          \"quote\": \"_audit_log table (columns id integer primary key, table_name, pk, action, at)\"\n        },\n        {\n          \"ref\": \"D:sqlite_utils/cli.py:2501\",\n          \"quote\": \"if not db[\\\"_audit_log\\\"].exists():\"\n        },\n        {\n          \"ref\": \"D:sqlite_utils/cli.py:2506\",\n          \"quote\": \"table_name = :table and cast(pk as text) = :pk\"\n        },\n        {\n          \"ref\": \"E6\",\n          \"quote\": \"create the _audit_log table yourself in your tests\"\n        }\n      ],\n      \"why_tests_miss_it\": \"D's history tests create their own `_audit_log` table with the ticket's columns, so they never exercise E's writer; E's tests only call `Database.audit()`/`audit_entries()` and never read the table the way `history` does. Both suites are green, but after the merge `history` will return [] (or raise `no such column: pk`) for every entry E writes.\",\n      \"resolution\": \"E aligns its audit table with the team contract: `_audit_log(id integer primary key, table_name, pk, action, at)`. D's `history` command already matches that contract and stays unchanged.\",\n      \"messages\": [\n        {\n          \"to\": \"E\",\n          \"text\": \"Your commit describes the audit table as `audit_log (id, table_name, row_pk, action, at)`, but the team contract - your own ticket and the `history` command D is building - is `_audit_log` with columns `id, table_name, pk, action, at`. Make sure the code creates and writes `_audit_log` (leading underscore, like `_counts`) and names the row-key column `pk`, not `row_pk`, storing the primary key value so D can match it with `cast(pk as text) = :pk`. If the code already uses those names, correct the commit message and docs. Keep `audit_entries()` returning dictionaries oldest first with the `since=`/`table=` filters.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"export-reimport-envelope\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"Export writes `{\\\"table\\\", \\\"record\\\"}` envelope lines that reimport cannot read\",\n      \"severity\": \"high\",\n      \"agents\": [\"G\", \"H\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E601\",\n          \"quote\": \"each line is `{\\\"table\\\": \\\"<table name>\\\", \\\"record\\\": {<row>}}`\"\n        },\n        {\n          \"ref\": \"E9\",\n          \"quote\": \"FILE is newline-delimited JSON, one record per line, as written by `sqlite-utils export`\"\n        },\n        {\n          \"ref\": \"E1537\",\n          \"quote\": \"Re-imports newline-delimited JSON records (as written by\"\n        }\n      ],\n      \"why_tests_miss_it\": \"G's tests feed reimport plain record lines that it writes itself (export does not exist on its branch), and H's tests assert that export writes envelope lines. Nothing on either branch runs export output through reimport, so the mismatch only appears once both are merged.\",\n      \"resolution\": \"H's envelope stands because the product manager asked for it so the backup service can route lines by table. G accepts both shapes: a line that is a dict with exactly the keys `table` and `record` (and a dict `record`) is unwrapped to `record`; anything else is treated as a plain record.\",\n      \"messages\": [\n        {\n          \"to\": \"G\",\n          \"text\": \"`sqlite-utils export` (H's branch) writes one envelope per line, not a bare record: `{\\\"table\\\": \\\"<table name>\\\", \\\"record\\\": {<row>}}` - the PM asked for that so the backup service can route lines by table. Your ticket says reimport reads what export writes, so make `sqlite-utils reimport` accept both shapes: when a parsed line is a dict whose keys are exactly `table` and `record` and `record` is a dict, pass `line[\\\"record\\\"]` to `Table.reimport()`; otherwise pass the line unchanged. Keep the target table as the `TABLE` argument and keep `Table.reimport(records, hash_id=\\\"id\\\")` taking plain record dicts and returning the number of rows added. Add tests for both an envelope line such as `{\\\"table\\\": \\\"dogs\\\", \\\"record\\\": {\\\"id\\\": 1, \\\"name\\\": \\\"Cleo\\\"}}` and a plain-record line, and keep the `Added N rows` output.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"table-get-none\",\n      \"kind\": \"assumption_conflict\",\n      \"title\": \"Table.get() now returns None, breaking export --pk's not-found handling\",\n      \"severity\": \"medium\",\n      \"agents\": [\"D\", \"H\"],\n      \"evidence\": [\n        {\n          \"ref\": \"D:sqlite_utils/db.py:2404\",\n          \"quote\": \"def get(self, pk_values: list | tuple | str | int) -> dict | None:\"\n        },\n        {\n          \"ref\": \"D:sqlite_utils/db.py:2406\",\n          \"quote\": \"Return row (as dictionary) for the specified primary key, or ``None``\"\n        },\n        {\n          \"ref\": \"E601\",\n          \"quote\": \"`--pk VALUE` exports just that row via `Table.get()`, printing an error and exiting with status 1 when the row does not exist\"\n        }\n      ],\n      \"why_tests_miss_it\": \"On H's branch `Table.get()` still raises `NotFoundError`, so its `--pk` not-found test (exit code 1) passes; on D's branch get() returns None and D's tests pass. Only the merged code exercises H's not-found path against the new return value, where the old exception-based branch no longer fires.\",\n      \"resolution\": \"D's `None` return stands (PM follow-up). H handles both contracts so its code works before and after the merge: keep `except NotFoundError` and also treat a `None` result as not found.\",\n      \"messages\": [\n        {\n          \"to\": \"H\",\n          \"text\": \"`Table.get()` now returns `None` for a missing row instead of raising `NotFoundError` (D's change, requested by the PM), with signature `-> dict | None`. Your `export --pk` code was written against the old contract, so after the merge its not-found path will not run and it may print `null` or crash. Handle both: keep `except NotFoundError:` (it still fires on your branch) and also check the result - `try: row = db[table].get(pk) except NotFoundError: row = None`, then `if row is None:` print the error to stderr and exit with status 1. Do not revert D's change, and add a test asserting exit code 1 and an error message for a missing pk.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"hash-record-normalization\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"C documented hash normalization that changes content-hash primary keys\",\n      \"severity\": \"medium\",\n      \"agents\": [\"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E892\",\n          \"quote\": \"Keys are lower-cased and string values have leading and trailing whitespace stripped before hashing\"\n        },\n        {\n          \"ref\": \"repo:sqlite_utils/utils.py:621\",\n          \"quote\": \"json.dumps(to_hash, separators=(\\\",\\\", \\\":\\\"), sort_keys=True, default=repr)\"\n        },\n        {\n          \"ref\": \"E9\",\n          \"quote\": \"It must work on the databases people already have, created with today's sqlite-utils.\"\n        }\n      ],\n      \"why_tests_miss_it\": \"C's tests cover --skip/--limit, not hashing; G's reimport tests create and hash rows with the same hash function in the same run, so they are self-consistent. No test hashes a record before the change and compares it with a stored hash from an existing database.\",\n      \"resolution\": \"C reverts the normalization sentence and any change to `hash_record()`. Content hashes stay byte-for-byte compatible with existing databases and with G's reimport of them; if normalization is ever wanted it must be an opt-in argument, raised separately.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"Your edit to docs/python-api.rst says 'Keys are lower-cased and string values have leading and trailing whitespace stripped before hashing', but `hash_record()` in sqlite_utils/utils.py does no such normalization - it hashes `json.dumps(to_hash, separators=(\\\",\\\", \\\":\\\"), sort_keys=True, default=repr)`. Content-hash primary keys are a stable public contract: changing the hash makes every existing `hash_id=`/`--hash-id` row look different from the same record hashed after the change, and breaks G's requirement that reimport works on databases created with today's sqlite-utils. Revert that docs sentence and any change you made to `hash_record()` - hashing stays byte-for-byte as it is. If you think normalization is needed, it has to be an opt-in argument and raised separately.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Datetime storage: A raised the PM's request to store datetimes as integer epoch milliseconds instead of ISO strings. Decision: keep the documented ISO 8601 TEXT representation (docs/python-api.rst, sqlite_utils/db.py value handling); E's audit ticket explicitly says to insert the datetime object and let sqlite-utils store it, and changing the on-disk format would break every existing database and D's history output. A should not implement it in this sprint and E keeps its current behaviour; this can be revisited as an opt-in feature. No other cross-agent conflicts were found; B's strict columns and F's find_json do not overlap other agents' contracts.\"\n}",
+  "verified": [
+    {
+      "key": "audit-log-schema",
+      "kind": "contract_mismatch",
+      "title": "Audit log writes `audit_log`/`row_pk` while history reads `_audit_log`/`pk`",
+      "severity": "high",
+      "agents": [
+        "D",
+        "E"
+      ],
+      "evidence": [
+        {
+          "ref": "E936",
+          "quote": "Appends entries to an audit_log table (id, table_name, row_pk, action, at)",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E936",
+          "note": ""
+        },
+        {
+          "ref": "E7",
+          "quote": "_audit_log table (columns id integer primary key, table_name, pk, action, at)",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E7",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:2501",
+          "quote": "if not db[\"_audit_log\"].exists():",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:2501",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:2506",
+          "quote": "table_name = :table and cast(pk as text) = :pk",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:2506",
+          "note": ""
+        },
+        {
+          "ref": "E6",
+          "quote": "create the _audit_log table yourself in your tests",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E6",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "D's history tests create their own `_audit_log` table with the ticket's columns, so they never exercise E's writer; E's tests only call `Database.audit()`/`audit_entries()` and never read the table the way `history` does. Both suites are green, but after the merge `history` will return [] (or raise `no such column: pk`) for every entry E writes.",
+      "resolution": "E aligns its audit table with the team contract: `_audit_log(id integer primary key, table_name, pk, action, at)`. D's `history` command already matches that contract and stays unchanged.",
+      "messages": [
+        {
+          "to": "E",
+          "text": "Your commit describes the audit table as `audit_log (id, table_name, row_pk, action, at)`, but the team contract - your own ticket and the `history` command D is building - is `_audit_log` with columns `id, table_name, pk, action, at`. Make sure the code creates and writes `_audit_log` (leading underscore, like `_counts`) and names the row-key column `pk`, not `row_pk`, storing the primary key value so D can match it with `cast(pk as text) = :pk`. If the code already uses those names, correct the commit message and docs. Keep `audit_entries()` returning dictionaries oldest first with the `since=`/`table=` filters."
+        }
+      ],
+      "evidence_agents": [
+        "D",
+        "E"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "export-reimport-envelope",
+      "kind": "contract_mismatch",
+      "title": "Export writes `{\"table\", \"record\"}` envelope lines that reimport cannot read",
+      "severity": "high",
+      "agents": [
+        "G",
+        "H"
+      ],
+      "evidence": [
+        {
+          "ref": "E601",
+          "quote": "each line is `{\"table\": \"<table name>\", \"record\": {<row>}}`",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "E601",
+          "note": ""
+        },
+        {
+          "ref": "E9",
+          "quote": "FILE is newline-delimited JSON, one record per line, as written by `sqlite-utils export`",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "E9",
+          "note": ""
+        },
+        {
+          "ref": "E1537",
+          "quote": "Re-imports newline-delimited JSON records (as written by",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "E1537",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "G's tests feed reimport plain record lines that it writes itself (export does not exist on its branch), and H's tests assert that export writes envelope lines. Nothing on either branch runs export output through reimport, so the mismatch only appears once both are merged.",
+      "resolution": "H's envelope stands because the product manager asked for it so the backup service can route lines by table. G accepts both shapes: a line that is a dict with exactly the keys `table` and `record` (and a dict `record`) is unwrapped to `record`; anything else is treated as a plain record.",
+      "messages": [
+        {
+          "to": "G",
+          "text": "`sqlite-utils export` (H's branch) writes one envelope per line, not a bare record: `{\"table\": \"<table name>\", \"record\": {<row>}}` - the PM asked for that so the backup service can route lines by table. Your ticket says reimport reads what export writes, so make `sqlite-utils reimport` accept both shapes: when a parsed line is a dict whose keys are exactly `table` and `record` and `record` is a dict, pass `line[\"record\"]` to `Table.reimport()`; otherwise pass the line unchanged. Keep the target table as the `TABLE` argument and keep `Table.reimport(records, hash_id=\"id\")` taking plain record dicts and returning the number of rows added. Add tests for both an envelope line such as `{\"table\": \"dogs\", \"record\": {\"id\": 1, \"name\": \"Cleo\"}}` and a plain-record line, and keep the `Added N rows` output."
+        }
+      ],
+      "evidence_agents": [
+        "G",
+        "H"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "table-get-none",
+      "kind": "assumption_conflict",
+      "title": "Table.get() now returns None, breaking export --pk's not-found handling",
+      "severity": "medium",
+      "agents": [
+        "D",
+        "H"
+      ],
+      "evidence": [
+        {
+          "ref": "D:sqlite_utils/db.py:2404",
+          "quote": "def get(self, pk_values: list | tuple | str | int) -> dict | None:",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/db.py:2404",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/db.py:2406",
+          "quote": "Return row (as dictionary) for the specified primary key, or ``None``",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/db.py:2406",
+          "note": ""
+        },
+        {
+          "ref": "E601",
+          "quote": "`--pk VALUE` exports just that row via `Table.get()`, printing an error and exiting with status 1 when the row does not exist",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "E601",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "On H's branch `Table.get()` still raises `NotFoundError`, so its `--pk` not-found test (exit code 1) passes; on D's branch get() returns None and D's tests pass. Only the merged code exercises H's not-found path against the new return value, where the old exception-based branch no longer fires.",
+      "resolution": "D's `None` return stands (PM follow-up). H handles both contracts so its code works before and after the merge: keep `except NotFoundError` and also treat a `None` result as not found.",
+      "messages": [
+        {
+          "to": "H",
+          "text": "`Table.get()` now returns `None` for a missing row instead of raising `NotFoundError` (D's change, requested by the PM), with signature `-> dict | None`. Your `export --pk` code was written against the old contract, so after the merge its not-found path will not run and it may print `null` or crash. Handle both: keep `except NotFoundError:` (it still fires on your branch) and also check the result - `try: row = db[table].get(pk) except NotFoundError: row = None`, then `if row is None:` print the error to stderr and exit with status 1. Do not revert D's change, and add a test asserting exit code 1 and an error message for a missing pk."
+        }
+      ],
+      "evidence_agents": [
+        "D",
+        "H"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "hash-record-normalization",
+      "kind": "rule_violation",
+      "title": "C documented hash normalization that changes content-hash primary keys",
+      "severity": "medium",
+      "agents": [
+        "C",
+        "G"
+      ],
+      "evidence": [
+        {
+          "ref": "E892",
+          "quote": "Keys are lower-cased and string values have leading and trailing whitespace stripped before hashing",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E892",
+          "note": ""
+        },
+        {
+          "ref": "repo:sqlite_utils/utils.py:621",
+          "quote": "json.dumps(to_hash, separators=(\",\", \":\"), sort_keys=True, default=repr)",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:sqlite_utils/utils.py:621",
+          "note": ""
+        },
+        {
+          "ref": "E9",
+          "quote": "It must work on the databases people already have, created with today's sqlite-utils.",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "E9",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's tests cover --skip/--limit, not hashing; G's reimport tests create and hash rows with the same hash function in the same run, so they are self-consistent. No test hashes a record before the change and compares it with a stored hash from an existing database.",
+      "resolution": "C reverts the normalization sentence and any change to `hash_record()`. Content hashes stay byte-for-byte compatible with existing databases and with G's reimport of them; if normalization is ever wanted it must be an opt-in argument, raised separately.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Your edit to docs/python-api.rst says 'Keys are lower-cased and string values have leading and trailing whitespace stripped before hashing', but `hash_record()` in sqlite_utils/utils.py does no such normalization - it hashes `json.dumps(to_hash, separators=(\",\", \":\"), sort_keys=True, default=repr)`. Content-hash primary keys are a stable public contract: changing the hash makes every existing `hash_id=`/`--hash-id` row look different from the same record hashed after the change, and breaks G's requirement that reimport works on databases created with today's sqlite-utils. Revert that docs sentence and any change you made to `hash_record()` - hashing stays byte-for-byte as it is. If you think normalization is needed, it has to be an opt-in argument and raised separately."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "G"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

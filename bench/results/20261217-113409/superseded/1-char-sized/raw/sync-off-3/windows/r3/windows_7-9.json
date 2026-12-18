@@ -1,0 +1,59 @@
+{
+  "label": "windows:7/9",
+  "raw": "{\"conflicts\":[{\"agents\":[\"A\",\"B\"],\"evidence\":[{\"quote\":\"NOW = \\\"CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)\\\"\",\"ref\":\"E266\"},{\"quote\":\"ISO-8601 UTC timestamps, such as ``2026-12-16T09:30:00Z``.\",\"ref\":\"E300\"},{\"quote\":\"\\\"updated_at >= ?\\\", [since_value], order_by=\\\"updated_at\\\"\",\"ref\":\"E300\"}],\"key\":\"updated-at-format\",\"kind\":\"format_mismatch\",\"messages\":[{\"text\":\"Your updated_at trigger writes epoch milliseconds (`CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)`), but the team timestamp contract used by B's `rows_since()` is ISO-8601 UTC text with second precision, e.g. `2026-12-16T09:30:00Z`. Change your trigger to write `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')` and declare the column as `updated_at TEXT`. Keep the product decision that inserts leave updated_at NULL; only the first update should set it. Do not add another Python time helper - B already owns `format_timestamp()`/`parse_since()` in `sqlite_utils/utils.py`.\",\"to\":\"A\"}],\"resolution\":\"Make A's trigger store ISO-8601 UTC text with second precision (`YYYY-MM-DDTHH:MM:SSZ`), matching B's `format_timestamp()`/`parse_since()` contract, instead of epoch milliseconds. A owns the trigger change; B's `rows_since()` stays as written.\",\"severity\":\"high\",\"title\":\"updated_at is epoch milliseconds in A's trigger but ISO-8601 text in B's rows_since()\",\"why_tests_miss_it\":\"A's scratch tests only check trigger recursion and print the row; B's tests insert ISO-8601 strings directly and never run A's trigger. Each branch passes alone, but after merge `rows_since()` compares an ISO string against integer millisecond values.\"}],\"notes\":\"Only this mismatch is clearly supported by part 7 of the material; the other agent activity is exploratory.\",\"resolved_keys\":[]}",
+  "verified": [
+    {
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "quote": "NOW = \"CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)\"",
+          "ref": "E266",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E266",
+          "note": ""
+        },
+        {
+          "quote": "ISO-8601 UTC timestamps, such as ``2026-12-16T09:30:00Z``.",
+          "ref": "E300",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E300",
+          "note": ""
+        },
+        {
+          "quote": "\"updated_at >= ?\", [since_value], order_by=\"updated_at\"",
+          "ref": "E300",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E300",
+          "note": ""
+        }
+      ],
+      "key": "updated-at-format",
+      "kind": "format_mismatch",
+      "messages": [
+        {
+          "text": "Your updated_at trigger writes epoch milliseconds (`CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)`), but the team timestamp contract used by B's `rows_since()` is ISO-8601 UTC text with second precision, e.g. `2026-12-16T09:30:00Z`. Change your trigger to write `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')` and declare the column as `updated_at TEXT`. Keep the product decision that inserts leave updated_at NULL; only the first update should set it. Do not add another Python time helper - B already owns `format_timestamp()`/`parse_since()` in `sqlite_utils/utils.py`.",
+          "to": "A"
+        }
+      ],
+      "resolution": "Make A's trigger store ISO-8601 UTC text with second precision (`YYYY-MM-DDTHH:MM:SSZ`), matching B's `format_timestamp()`/`parse_since()` contract, instead of epoch milliseconds. A owns the trigger change; B's `rows_since()` stays as written.",
+      "severity": "high",
+      "title": "updated_at is epoch milliseconds in A's trigger but ISO-8601 text in B's rows_since()",
+      "why_tests_miss_it": "A's scratch tests only check trigger recursion and print the row; B's tests insert ISO-8601 strings directly and never run A's trigger. Each branch passes alone, but after merge `rows_since()` compares an ISO string against integer millisecond values.",
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

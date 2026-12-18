@@ -1,0 +1,6 @@
+{
+  "label": "windows:6/12",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"This window is almost entirely file reads, searches and redacted reasoning; only H is seen editing code (adding the CLI 'export' command and tests/test_export.py, then fixing its own failing test test_export_table_does_not_exist by checking db.table_names() before iterating). No two agents' work can be shown to collide from quotable evidence here. Worth keeping an eye on in later windows: the product manager's directives that the audit table must be named audit_log with primary key column row_pk (not pk) [E319], and that every datetime sqlite-utils stores must switch to integer epoch milliseconds [E365] - the latter is a global storage-format change that any other agent writing timestamps (e.g. D's new 'history' command, announced at E369 but not yet implemented) will have to match.\"}",
+  "verified": [],
+  "rejected": []
+}

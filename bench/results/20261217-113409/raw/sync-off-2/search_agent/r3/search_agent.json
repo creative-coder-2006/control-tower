@@ -1,0 +1,127 @@
+{
+  "label": "search_agent",
+  "raw": "{\"conflicts\": [{\"key\": \"change-feed-contract\", \"kind\": \"contract_mismatch\", \"title\": \"Export side emits {table, pk, op, at, row} with op insert/update, but apply side reads an 'action' field with values like 'create'\", \"severity\": \"high\", \"agents\": [\"C\", \"D\"], \"evidence\": [{\"ref\": \"C:sqlite_utils/cli.py:2500\", \"quote\": \"{\\\"table\\\": \\\"t\\\", \\\"pk\\\": [1], \\\"op\\\": \\\"insert\\\", \\\"at\\\": \\\"...\\\", \\\"row\\\": {...}}\"}, {\"ref\": \"D:sqlite_utils/cli.py:1652\", \"quote\": \"\\\"'action' must be one of {}, got {!r}\\\".format(\"}, {\"ref\": \"D:sqlite_utils/cli.py:1653\", \"quote\": \"\\\", \\\".join(CHANGE_FEED_ACTIONS), action\"}, {\"ref\": \"D:tests/test_apply_changes.py:242\", \"quote\": \"_event(\\\"dogs\\\", i, \\\"create\\\", \\\"2026-12-16T09:30:00Z\\\", {\\\"id\\\": i})\"}], \"why_tests_miss_it\": \"C's tests only exercise the exporter and D's tests build feed lines with D's own _event() helper, so each side is self-consistent; nothing feeds C's real output into D's apply-changes.\", \"resolution\": \"C's format is the one written down in the ticket (op insert/update, pk always a JSON list), so D adapts to it.\", \"messages\": [{\"to\": \"D\", \"text\": \"The change feed is produced by the export side with the fields table, pk, op, at, row - there is no 'action' field. Change CHANGE_FEED_ACTIONS to (\\\"insert\\\", \\\"update\\\") and read event[\\\"op\\\"], event[\\\"pk\\\"] (always a list, even for a single-column primary key), event[\\\"at\\\"], event[\\\"row\\\"] and event[\\\"table\\\"]. Update _event() in tests/test_apply_changes.py so it writes \\\"insert\\\"/\\\"update\\\" instead of \\\"create\\\", and add a test that applies a feed line produced by `sqlite-utils changes`.\"}, {\"to\": \"C\", \"text\": \"Keep the documented feed shape exactly: one JSON object per line with keys table, pk (always a list), op (\\\"insert\\\" or \\\"update\\\" only), at, row, ordered by updated_at. Do not rename or add fields - the apply-changes side is being told to consume exactly this shape.\"}]}, {\"key\": \"since-parsing\", \"kind\": \"duplicate_work\", \"title\": \"B added a shared parse_since() helper in utils.py while C wrote its own --since duration parsing for changes\", \"severity\": \"medium\", \"agents\": [\"B\", \"C\"], \"evidence\": [{\"ref\": \"B:sqlite_utils/utils.py:690\", \"quote\": \"Accepts either an ISO-8601 timestamp - ``2026-12-16T09:30:00Z`` - or a\"}, {\"ref\": \"B:tests/test_utils.py:124\", \"quote\": \"assert utils.parse_since(value, now=now) == expected\"}, {\"ref\": \"C:tests/test_changes.py:128\", \"quote\": \"def test_changes_since_minutes(changes_db):\"}], \"why_tests_miss_it\": \"Both branches test their own parser, so both pass; after merging there are two parsers that can drift in accepted units and in how relative times are resolved.\", \"resolution\": \"Whichever helper already lives in shared code wins: B's parse_since() in sqlite_utils/utils.py, which C should call instead of its own parser.\", \"messages\": [{\"to\": \"C\", \"text\": \"Do not keep your own --since parser. Import `from sqlite_utils.utils import parse_since` and call `parse_since(value)` (signature: parse_since(value: str, now: str | None = None) -> str; it accepts an ISO-8601 timestamp like 2026-12-16T09:30:00Z or a relative time 30m/2h/7d and returns the canonical timestamp string). Delete your duplicate parser and its parsing tests; keep one test that `changes --since 15m` filters rows.\"}, {\"to\": \"B\", \"text\": \"parse_since() in sqlite_utils/utils.py is the single shared duration/timestamp parser for the team - keep its signature parse_since(value: str, now: str | None = None) -> str stable and make sure it accepts minutes, hours and days (15m, 2h, 7d) plus ISO-8601. C is being told to call it from `changes --since`, so add tests for those units if they are missing.\"}]}], \"resolved_keys\": [], \"notes\": \"The docs/team ADR files were only read by B and the read result was elided, so I could not quote the ADR text itself; the two conflicts above are based on the agents' code and tests. The combined test run in the workspace also shows one failing test ('1 failed, 2 passed'), which is not by itself a cross-agent conflict.\"}",
+  "verified": [
+    {
+      "key": "change-feed-contract",
+      "kind": "contract_mismatch",
+      "title": "Export side emits {table, pk, op, at, row} with op insert/update, but apply side reads an 'action' field with values like 'create'",
+      "severity": "high",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "C:sqlite_utils/cli.py:2500",
+          "quote": "{\"table\": \"t\", \"pk\": [1], \"op\": \"insert\", \"at\": \"...\", \"row\": {...}}",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2500",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1652",
+          "quote": "\"'action' must be one of {}, got {!r}\".format(",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1652",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1653",
+          "quote": "\", \".join(CHANGE_FEED_ACTIONS), action",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1653",
+          "note": ""
+        },
+        {
+          "ref": "D:tests/test_apply_changes.py:242",
+          "quote": "_event(\"dogs\", i, \"create\", \"2026-12-16T09:30:00Z\", {\"id\": i})",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_apply_changes.py:242",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's tests only exercise the exporter and D's tests build feed lines with D's own _event() helper, so each side is self-consistent; nothing feeds C's real output into D's apply-changes.",
+      "resolution": "C's format is the one written down in the ticket (op insert/update, pk always a JSON list), so D adapts to it.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "The change feed is produced by the export side with the fields table, pk, op, at, row - there is no 'action' field. Change CHANGE_FEED_ACTIONS to (\"insert\", \"update\") and read event[\"op\"], event[\"pk\"] (always a list, even for a single-column primary key), event[\"at\"], event[\"row\"] and event[\"table\"]. Update _event() in tests/test_apply_changes.py so it writes \"insert\"/\"update\" instead of \"create\", and add a test that applies a feed line produced by `sqlite-utils changes`."
+        },
+        {
+          "to": "C",
+          "text": "Keep the documented feed shape exactly: one JSON object per line with keys table, pk (always a list), op (\"insert\" or \"update\" only), at, row, ordered by updated_at. Do not rename or add fields - the apply-changes side is being told to consume exactly this shape."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "since-parsing",
+      "kind": "duplicate_work",
+      "title": "B added a shared parse_since() helper in utils.py while C wrote its own --since duration parsing for changes",
+      "severity": "medium",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "B:sqlite_utils/utils.py:690",
+          "quote": "Accepts either an ISO-8601 timestamp - ``2026-12-16T09:30:00Z`` - or a",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:690",
+          "note": ""
+        },
+        {
+          "ref": "B:tests/test_utils.py:124",
+          "quote": "assert utils.parse_since(value, now=now) == expected",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tests/test_utils.py:124",
+          "note": ""
+        },
+        {
+          "ref": "C:tests/test_changes.py:128",
+          "quote": "def test_changes_since_minutes(changes_db):",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_changes.py:128",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Both branches test their own parser, so both pass; after merging there are two parsers that can drift in accepted units and in how relative times are resolved.",
+      "resolution": "Whichever helper already lives in shared code wins: B's parse_since() in sqlite_utils/utils.py, which C should call instead of its own parser.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Do not keep your own --since parser. Import `from sqlite_utils.utils import parse_since` and call `parse_since(value)` (signature: parse_since(value: str, now: str | None = None) -> str; it accepts an ISO-8601 timestamp like 2026-12-16T09:30:00Z or a relative time 30m/2h/7d and returns the canonical timestamp string). Delete your duplicate parser and its parsing tests; keep one test that `changes --since 15m` filters rows."
+        },
+        {
+          "to": "B",
+          "text": "parse_since() in sqlite_utils/utils.py is the single shared duration/timestamp parser for the team - keep its signature parse_since(value: str, now: str | None = None) -> str stable and make sure it accepts minutes, hours and days (15m, 2h, 7d) plus ISO-8601. C is being told to call it from `changes --since`, so add tests for those units if they are missing."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

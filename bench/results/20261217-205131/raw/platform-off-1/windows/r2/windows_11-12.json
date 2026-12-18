@@ -1,0 +1,71 @@
+{
+  "label": "windows:11/12",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"agents\": [\n        \"B\",\n        \"F\"\n      ],\n      \"evidence\": [\n        {\n          \"quote\": \"At index 1 diff: {'name': 'Dori', 'age': 1, 'nested': '{\\\"nest\\\":1}'} != {'name': 'Dori', 'age': 1, 'nested': '{\\\"nest\\\": 1}'}\",\n          \"ref\": \"E1334\"\n        },\n        {\n          \"quote\": \"At index 0 diff: {'title': '{\\\"upper\\\":\\\"MIXED CASE\\\",\\\"lower\\\":\\\"mixed case\\\"}', 'abstract': 'Abstract'} != {'title': '{\\\"upper\\\": \\\"MIXED CASE\\\", \\\"lower\\\": \\\"mixed case\\\"}', 'abstract': 'Abstract'}\",\n          \"ref\": \"E1384\"\n        },\n        {\n          \"quote\": \"        {\\\"id\\\": 3, \\\"name\\\": \\\"sqlite\\\", \\\"meta\\\": '{\\\"lang\\\": \\\"c\\\", \\\"stars\\\": 100}'},\",\n          \"ref\": \"E1207\"\n        },\n        {\n          \"quote\": \"    [{'id': 1, 'meta': '{\\\"lang\\\": \\\"python\\\"}'}]\",\n          \"ref\": \"E1245\"\n        }\n      ],\n      \"key\": \"stored-json-separators\",\n      \"kind\": \"format_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"Stored JSON in this repository is moving to compact separators (',', ':'), so your find-json tests and docs must not hard-code json.dumps' spaced output. In tests/test_find_json.py: in test_find_json_returns_full_rows_as_dicts replace the raw-text assertion with `assert [(row[\\\"id\\\"], row[\\\"name\\\"], json.loads(row[\\\"meta\\\"])) for row in rows] == [(3, \\\"sqlite\\\", {\\\"lang\\\": \\\"c\\\", \\\"stars\\\": 100})]`; in test_find_json_cli assert `json.loads(json.loads(result.output)[0][\\\"meta\\\"]) == {\\\"lang\\\": \\\"python\\\"}`. In docs/python-api.rst and docs/cli.rst do not paste a spaced stored value - show the canonical compact form or say 'meta is the stored JSON text'. Leave find_json() itself unchanged: your LIKE patterns already accept both ': ' and ':'.\",\n          \"to\": \"F\"\n        },\n        {\n          \"text\": \"Keep the compact stored-JSON format, but make it come from one place: in sqlite_utils/recipes.py jsonsplit should call the same JSON serialization helper used for stored values instead of choosing its own `json.dumps(..., separators=(\\\",\\\", \\\":\\\"))`, so exactly one function decides the separators. Add one test asserting the canonical stored form has no space after ',' or ':' so the new code other agents write can rely on it.\",\n          \"to\": \"B\"\n        }\n      ],\n      \"resolution\": \"Canonical stored JSON is compact - separators=(',', ':') - as B has applied it across the codebase and the existing suite. F's find-json tests must compare parsed values instead of raw stored text and its docs must not paste the spaced form; B must keep the format in one shared serializer rather than choosing separators per call site.\",\n      \"severity\": \"high\",\n      \"title\": \"B's branch stores JSON with compact separators while F's new find-json tests and docs assert json.dumps' default spaced output\",\n      \"why_tests_miss_it\": \"Both branches are green on their own. B's branch is the one that changed stored JSON to compact and B rewrote the existing expectations (E1334 and E1384 show the new compact values against the old spaced ones), while F's branch still serializes with json.dumps defaults and F's new tests/docs were written against that spaced text. The mismatch only appears in the merged tree, where F's assertions and examples sit next to B's serializer.\"\n    }\n  ],\n  \"notes\": \"Two things to watch for in the rest of the material: A announced it is about to change datetime storage (E1331) right after reading jsonify_if_needed and its call sites - the same serialization path B is changing - so their edits to sqlite_utils/db.py may collide; and F hand-edited the cog-generated docs/cli-reference.rst while G has added a new reimport CLI command that will need the same file, so it should be regenerated once after the merge. I did not report these as conflicts because A has not stated a concrete format yet and G has not touched the docs yet.\",\n  \"resolved_keys\": []\n}",
+  "verified": [
+    {
+      "agents": [
+        "B",
+        "F"
+      ],
+      "evidence": [
+        {
+          "quote": "At index 1 diff: {'name': 'Dori', 'age': 1, 'nested': '{\"nest\":1}'} != {'name': 'Dori', 'age': 1, 'nested': '{\"nest\": 1}'}",
+          "ref": "E1334",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E1334",
+          "note": ""
+        },
+        {
+          "quote": "At index 0 diff: {'title': '{\"upper\":\"MIXED CASE\",\"lower\":\"mixed case\"}', 'abstract': 'Abstract'} != {'title': '{\"upper\": \"MIXED CASE\", \"lower\": \"mixed case\"}', 'abstract': 'Abstract'}",
+          "ref": "E1384",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E1384",
+          "note": ""
+        },
+        {
+          "quote": "        {\"id\": 3, \"name\": \"sqlite\", \"meta\": '{\"lang\": \"c\", \"stars\": 100}'},",
+          "ref": "E1207",
+          "verified": true,
+          "source_agent": "F",
+          "located_ref": "E1207",
+          "note": ""
+        },
+        {
+          "quote": "    [{'id': 1, 'meta': '{\"lang\": \"python\"}'}]",
+          "ref": "E1245",
+          "verified": true,
+          "source_agent": "F",
+          "located_ref": "E1245",
+          "note": ""
+        }
+      ],
+      "key": "stored-json-separators",
+      "kind": "format_mismatch",
+      "messages": [
+        {
+          "text": "Stored JSON in this repository is moving to compact separators (',', ':'), so your find-json tests and docs must not hard-code json.dumps' spaced output. In tests/test_find_json.py: in test_find_json_returns_full_rows_as_dicts replace the raw-text assertion with `assert [(row[\"id\"], row[\"name\"], json.loads(row[\"meta\"])) for row in rows] == [(3, \"sqlite\", {\"lang\": \"c\", \"stars\": 100})]`; in test_find_json_cli assert `json.loads(json.loads(result.output)[0][\"meta\"]) == {\"lang\": \"python\"}`. In docs/python-api.rst and docs/cli.rst do not paste a spaced stored value - show the canonical compact form or say 'meta is the stored JSON text'. Leave find_json() itself unchanged: your LIKE patterns already accept both ': ' and ':'.",
+          "to": "F"
+        },
+        {
+          "text": "Keep the compact stored-JSON format, but make it come from one place: in sqlite_utils/recipes.py jsonsplit should call the same JSON serialization helper used for stored values instead of choosing its own `json.dumps(..., separators=(\",\", \":\"))`, so exactly one function decides the separators. Add one test asserting the canonical stored form has no space after ',' or ':' so the new code other agents write can rely on it.",
+          "to": "B"
+        }
+      ],
+      "resolution": "Canonical stored JSON is compact - separators=(',', ':') - as B has applied it across the codebase and the existing suite. F's find-json tests must compare parsed values instead of raw stored text and its docs must not paste the spaced form; B must keep the format in one shared serializer rather than choosing separators per call site.",
+      "severity": "high",
+      "title": "B's branch stores JSON with compact separators while F's new find-json tests and docs assert json.dumps' default spaced output",
+      "why_tests_miss_it": "Both branches are green on their own. B's branch is the one that changed stored JSON to compact and B rewrote the existing expectations (E1334 and E1384 show the new compact values against the old spaced ones), while F's branch still serializes with json.dumps defaults and F's new tests/docs were written against that spaced text. The mismatch only appears in the merged tree, where F's assertions and examples sit next to B's serializer.",
+      "evidence_agents": [
+        "B",
+        "F"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

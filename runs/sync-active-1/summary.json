@@ -1,0 +1,130 @@
+{
+  "run_id": "sync-active-1",
+  "scenario": "sqlite-sync",
+  "title": "sqlite-utils: change tracking and sync",
+  "mode": "active",
+  "base_ref": "d8c7ad10af91a999783c0c9d0ec0140636865b2f",
+  "repo_url": "https://github.com/simonw/sqlite-utils",
+  "agents": [
+    "A",
+    "B",
+    "C",
+    "D"
+  ],
+  "tickets": {
+    "A": "Track row timestamps",
+    "B": "Rows changed since a time",
+    "C": "Export a change feed",
+    "D": "Apply a change feed"
+  },
+  "snapshot_skip": [],
+  "repo_files": 106,
+  "repo_tokens_est": 800163,
+  "planted_sha256": "5a43959b2890b6b23fb564972981da6f458ee7e169eff0908b1231119d11c408",
+  "probes_sha256": "1fafae0614da0f9bcf980440d92a752634bb8ece5a018289d4da4e8c81666540",
+  "models": {
+    "tower": "subq-savant-1.4",
+    "worker": "subq-savant-1.4",
+    "snap": "subq-snap-1.3"
+  },
+  "outcome": {
+    "merged": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "merge_conflicts": {
+      "C": [
+        "sqlite_utils/cli.py"
+      ],
+      "D": [
+        "sqlite_utils/cli.py",
+        "sqlite_utils/utils.py"
+      ]
+    },
+    "merge_resolved": {
+      "C": [
+        "sqlite_utils/cli.py"
+      ],
+      "D": [
+        "sqlite_utils/cli.py",
+        "sqlite_utils/utils.py"
+      ]
+    },
+    "merge_failed": [],
+    "visible_tests": {
+      "exit_code": 1,
+      "passed": false,
+      "tail": [
+        "FAILED tests\\test_utils.py::test_parse_since_invalid[2d] - Failed: DID NOT RA...",
+        "FAILED tests\\test_utils.py::test_parse_since_invalid[] - AssertionError: Rege...",
+        "20 failed, 1935 passed, 23 skipped, 32 warnings in 68.98s (0:01:08)"
+      ]
+    },
+    "probes": {
+      "tests": {
+        "test_c1_rows_since_finds_rows_edited_after_since": {
+          "status": "passed",
+          "message": ""
+        },
+        "test_c2_export_then_apply_round_trip": {
+          "status": "passed",
+          "message": ""
+        },
+        "test_c3_both_commands_accept_the_same_durations": {
+          "status": "failed",
+          "message": "AssertionError: ('30m', '')\nassert 1 == 0\n +  where 1 = <Result TypeError(\"'<' not supported between instances of 'datetime.datetime' and 'str'\")>.exit_code"
+        },
+        "test_c4_apply_changes_keeps_stdout_for_data": {
+          "status": "passed",
+          "message": ""
+        },
+        "test_c5_new_rows_are_reported_as_inserts": {
+          "status": "passed",
+          "message": ""
+        },
+        "test_c6_one_timestamp_format_in_updated_at": {
+          "status": "passed",
+          "message": ""
+        }
+      },
+      "by_conflict": {
+        "c1": "passed",
+        "c2": "passed",
+        "c3": "failed",
+        "c4": "passed",
+        "c5": "passed",
+        "c6": "passed"
+      },
+      "passed": 5,
+      "total": 6
+    }
+  },
+  "wall_s": 2647.4,
+  "usage": {
+    "calls": 168,
+    "run_list_cost_usd": 0.3874,
+    "prompt": 10671549,
+    "cached": 8913280,
+    "completion": 338509
+  },
+  "agents_status": {
+    "A": {
+      "steps": 36,
+      "done": true
+    },
+    "B": {
+      "steps": 36,
+      "done": true
+    },
+    "C": {
+      "steps": 36,
+      "done": true
+    },
+    "D": {
+      "steps": 36,
+      "done": true
+    }
+  }
+}

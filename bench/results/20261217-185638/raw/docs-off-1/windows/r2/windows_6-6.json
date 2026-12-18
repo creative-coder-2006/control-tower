@@ -1,0 +1,103 @@
+{
+  "label": "windows:6/6",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"agents\": [\"A\", \"B\"],\n      \"evidence\": [\n        {\"quote\": \"        md.treeprocessors.register(self.TreeProcessorClass(md, self.getConfigs()), 'anchors', 4)\", \"ref\": \"A:markdown/extensions/anchors.py:115\"},\n        {\"quote\": \"        md.treeprocessors.register(XrefTreeprocessor(md, self.getConfigs()), 'xref', 4)\", \"ref\": \"B:markdown/extensions/xref.py:199\"},\n        {\"quote\": \"        anchor = etree.SubElement(el, 'a')\\n        anchor.attrib['class'] = self.anchor_class\\n        anchor.attrib['href'] = '#' + elem_id\\n        anchor.text = self.permalink_text\", \"ref\": \"A:markdown/extensions/anchors.py:70-73\"},\n        {\"quote\": \"            name = ''.join(el.itertext())\", \"ref\": \"B:markdown/extensions/xref.py:89\"},\n        {\"quote\": \"        elem_id = unique(slugify(html.unescape(text), self.separator), used_ids, counters)\", \"ref\": \"A:markdown/extensions/anchors.py:64\"},\n        {\"quote\": \"                elem_id = unique(slugify(name, '-'), used_ids)\", \"ref\": \"B:markdown/extensions/xref.py:92\"},\n        {\"quote\": \"    default_kwargs = {'extensions': ['markdown.extensions.anchors']}\", \"ref\": \"A:tests/test_syntax/extensions/test_anchors.py:28\"},\n        {\"quote\": \"    default_kwargs = {'extensions': [XrefExtension()]}\", \"ref\": \"B:tests/test_syntax/extensions/test_xref.py:35\"}\n      ],\n      \"key\": \"heading-id-contract\",\n      \"kind\": \"assumption_conflict\",\n      \"messages\": [\n        {\n          \"text\": \"Keep `anchors` at treeprocessor priority 4: it is the single owner of heading ids and must run before `xref` (moving to 3) and after `toc` (5). Add the shared helper below verbatim at the end of `markdown/extensions/toc.py`, just before `def makeExtension(...)`, and in `markdown/extensions/anchors.py` replace `from .toc import remove_fnrefs, render_inner_html, slugify, strip_tags, unique` with `from .toc import heading_id` (drop the now-unused `import html`). Replace the body of `AnchorsTreeprocessor.get_id` with:\\n\\n```python\\n    def get_id(self, el: etree.Element, used_ids: set[str], counters: dict[str, int]) -> str:\\n        elem_id = heading_id(el, self.md, used_ids, counters)\\n        el.attrib['id'] = elem_id\\n        used_ids.add(elem_id)\\n        return elem_id\\n```\\n\\nDo not keep any other id-generation version. Add the helper's tests to `tests/test_syntax/extensions/test_anchors.py`: an explicit id is kept, duplicate headings get `_1`, and a footnote reference in a heading is ignored.\\n\\n```python\\ndef heading_id(el, md, used_ids, counters):\\n    \\\"\\\"\\\"\\n    Return the id of a heading element, generating a unique one if needed.\\n\\n    An explicit id is kept. Otherwise the id is `slugify` of the heading text,\\n    made unique against `used_ids` with the shared `counters`, following\\n    ADR-002. Both the `anchors` and `xref` extensions use this so that a link\\n    and the heading it points at always agree.\\n    \\\"\\\"\\\"\\n    import html\\n    elem_id = el.attrib.get('id')\\n    if elem_id:\\n        return elem_id\\n    text = strip_tags(render_inner_html(remove_fnrefs(el), md))\\n    return unique(slugify(html.unescape(text), '-'), used_ids, counters)\\n```\",\n          \"to\": \"A\"\n        },\n        {\n          \"text\": \"Change `xref` to treeprocessor priority 3 (`md.treeprocessors.register(XrefTreeprocessor(md, self.getConfigs()), 'xref', 3)`) so it runs after `anchors` (4) and `toc` (5), and update the comment that says it runs after `toc`. In `collect_targets`, compute the label with a `heading_text` helper that skips the permalink anchors `anchors` appends, and compute ids with the shared `heading_id` helper (same text as sent to A; change `from .toc import slugify, unique` to `from .toc import heading_id, slugify`), using one `counters: dict[str, int] = {}` for the document and adding each result to `used_ids`. Do not keep the old `unique(slugify(name, '-'), used_ids)` line.\\n\\n```python\\n    def heading_text(self, el: etree.Element) -> str:\\n        \\\"\\\"\\\" Return the heading text without the permalink anchors added by `anchors`. \\\"\\\"\\\"\\n        parts = [el.text or '']\\n        for child in el:\\n            if not (child.tag == 'a' and child.get('class') == 'md-anchor'):\\n                parts.append(''.join(child.itertext()))\\n            parts.append(child.tail or '')\\n        return ''.join(parts)\\n```\\n\\nThe loop becomes:\\n\\n```python\\n        self.targets = {}\\n        used_ids = {el.attrib['id'] for el in doc.iter() if el.attrib.get('id')}\\n        counters: dict[str, int] = {}\\n        for el in doc.iter():\\n            if not isinstance(el.tag, str) or not HEADING_RE.match(el.tag):\\n                continue\\n            name = self.heading_text(el)\\n            elem_id = heading_id(el, self.md, used_ids, counters)\\n            used_ids.add(elem_id)\\n            self.targets.setdefault(normalize_label(name), elem_id)\\n            self.targets.setdefault(normalize_label(elem_id), elem_id)\\n```\\n\\n```python\\ndef heading_id(el, md, used_ids, counters):\\n    \\\"\\\"\\\"\\n    Return the id of a heading element, generating a unique one if needed.\\n\\n    An explicit id is kept. Otherwise the id is `slugify` of the heading text,\\n    made unique against `used_ids` with the shared `counters`, following\\n    ADR-002. Both the `anchors` and `xref` extensions use this so that a link\\n    and the heading it points at always agree.\\n    \\\"\\\"\\\"\\n    import html\\n    elem_id = el.attrib.get('id')\\n    if elem_id:\\n        return elem_id\\n    text = strip_tags(render_inner_html(remove_fnrefs(el), md))\\n    return unique(slugify(html.unescape(text), '-'), used_ids, counters)\\n```\",\n          \"to\": \"B\"\n        }\n      ],\n      \"resolution\": \"Make `anchors` the single owner of heading ids and run it first: keep `anchors` at priority 4, move `xref` to priority 3 (after `anchors` 4 and `toc` 5). Both use one shared `heading_id` helper placed in `markdown/extensions/toc.py`; `xref` also builds labels with `a.md-anchor` permalink children excluded. A writes the helper's tests.\",\n      \"severity\": \"high\",\n      \"title\": \"`anchors` and `xref` both generate heading ids at the same treeprocessor priority\",\n      \"why_tests_miss_it\": \"No test enables `anchors` and `xref` together: A's tests default to `['markdown.extensions.anchors']` and B's to `[XrefExtension()]`. With both enabled they share priority 4, so the order follows the order the extensions were passed. With `# Custom {: #header }` and `[[#Custom]]`, anchors-first turns the heading text into `Custom¶`, so B maps `custom¶ -> header` and the link falls back to the non-existent `#custom`; xref-first maps `custom -> header` and works. Each branch's own tests pass either way.\"\n    }\n  ],\n  \"notes\": \"Also reviewed D's `sanitize` against A/B/C: it deliberately strips `id`, `class` and fragment-only `href` values (`is_safe_url` allows only `http://`, `https://` and `/`), so combining it with `anchors`, `xref` or `tasklists` filters their markup. That follows the sanitizer's documented allowlist policy rather than an unintended merge conflict, so it is not reported; revisit if the team wants these extensions usable together. B's choice to emit the canonical `#getting-started` fragment instead of the PM's literal `#Getting_Started` is correct per ADR-002 and needs no change, but the PM should be told.\",\n  \"resolved_keys\": []\n}",
+  "verified": [
+    {
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "quote": "        md.treeprocessors.register(self.TreeProcessorClass(md, self.getConfigs()), 'anchors', 4)",
+          "ref": "A:markdown/extensions/anchors.py:115",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:115",
+          "note": ""
+        },
+        {
+          "quote": "        md.treeprocessors.register(XrefTreeprocessor(md, self.getConfigs()), 'xref', 4)",
+          "ref": "B:markdown/extensions/xref.py:199",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:199",
+          "note": ""
+        },
+        {
+          "quote": "        anchor = etree.SubElement(el, 'a')\n        anchor.attrib['class'] = self.anchor_class\n        anchor.attrib['href'] = '#' + elem_id\n        anchor.text = self.permalink_text",
+          "ref": "A:markdown/extensions/anchors.py:70-73",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:70-73",
+          "note": ""
+        },
+        {
+          "quote": "            name = ''.join(el.itertext())",
+          "ref": "B:markdown/extensions/xref.py:89",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:89",
+          "note": ""
+        },
+        {
+          "quote": "        elem_id = unique(slugify(html.unescape(text), self.separator), used_ids, counters)",
+          "ref": "A:markdown/extensions/anchors.py:64",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:64",
+          "note": ""
+        },
+        {
+          "quote": "                elem_id = unique(slugify(name, '-'), used_ids)",
+          "ref": "B:markdown/extensions/xref.py:92",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:92",
+          "note": ""
+        },
+        {
+          "quote": "    default_kwargs = {'extensions': ['markdown.extensions.anchors']}",
+          "ref": "A:tests/test_syntax/extensions/test_anchors.py:28",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:tests/test_syntax/extensions/test_anchors.py:28",
+          "note": ""
+        },
+        {
+          "quote": "    default_kwargs = {'extensions': [XrefExtension()]}",
+          "ref": "B:tests/test_syntax/extensions/test_xref.py:35",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tests/test_syntax/extensions/test_xref.py:35",
+          "note": ""
+        }
+      ],
+      "key": "heading-id-contract",
+      "kind": "assumption_conflict",
+      "messages": [
+        {
+          "text": "Keep `anchors` at treeprocessor priority 4: it is the single owner of heading ids and must run before `xref` (moving to 3) and after `toc` (5). Add the shared helper below verbatim at the end of `markdown/extensions/toc.py`, just before `def makeExtension(...)`, and in `markdown/extensions/anchors.py` replace `from .toc import remove_fnrefs, render_inner_html, slugify, strip_tags, unique` with `from .toc import heading_id` (drop the now-unused `import html`). Replace the body of `AnchorsTreeprocessor.get_id` with:\n\n```python\n    def get_id(self, el: etree.Element, used_ids: set[str], counters: dict[str, int]) -> str:\n        elem_id = heading_id(el, self.md, used_ids, counters)\n        el.attrib['id'] = elem_id\n        used_ids.add(elem_id)\n        return elem_id\n```\n\nDo not keep any other id-generation version. Add the helper's tests to `tests/test_syntax/extensions/test_anchors.py`: an explicit id is kept, duplicate headings get `_1`, and a footnote reference in a heading is ignored.\n\n```python\ndef heading_id(el, md, used_ids, counters):\n    \"\"\"\n    Return the id of a heading element, generating a unique one if needed.\n\n    An explicit id is kept. Otherwise the id is `slugify` of the heading text,\n    made unique against `used_ids` with the shared `counters`, following\n    ADR-002. Both the `anchors` and `xref` extensions use this so that a link\n    and the heading it points at always agree.\n    \"\"\"\n    import html\n    elem_id = el.attrib.get('id')\n    if elem_id:\n        return elem_id\n    text = strip_tags(render_inner_html(remove_fnrefs(el), md))\n    return unique(slugify(html.unescape(text), '-'), used_ids, counters)\n```",
+          "to": "A"
+        },
+        {
+          "text": "Change `xref` to treeprocessor priority 3 (`md.treeprocessors.register(XrefTreeprocessor(md, self.getConfigs()), 'xref', 3)`) so it runs after `anchors` (4) and `toc` (5), and update the comment that says it runs after `toc`. In `collect_targets`, compute the label with a `heading_text` helper that skips the permalink anchors `anchors` appends, and compute ids with the shared `heading_id` helper (same text as sent to A; change `from .toc import slugify, unique` to `from .toc import heading_id, slugify`), using one `counters: dict[str, int] = {}` for the document and adding each result to `used_ids`. Do not keep the old `unique(slugify(name, '-'), used_ids)` line.\n\n```python\n    def heading_text(self, el: etree.Element) -> str:\n        \"\"\" Return the heading text without the permalink anchors added by `anchors`. \"\"\"\n        parts = [el.text or '']\n        for child in el:\n            if not (child.tag == 'a' and child.get('class') == 'md-anchor'):\n                parts.append(''.join(child.itertext()))\n            parts.append(child.tail or '')\n        return ''.join(parts)\n```\n\nThe loop becomes:\n\n```python\n        self.targets = {}\n        used_ids = {el.attrib['id'] for el in doc.iter() if el.attrib.get('id')}\n        counters: dict[str, int] = {}\n        for el in doc.iter():\n            if not isinstance(el.tag, str) or not HEADING_RE.match(el.tag):\n                continue\n            name = self.heading_text(el)\n            elem_id = heading_id(el, self.md, used_ids, counters)\n            used_ids.add(elem_id)\n            self.targets.setdefault(normalize_label(name), elem_id)\n            self.targets.setdefault(normalize_label(elem_id), elem_id)\n```\n\n```python\ndef heading_id(el, md, used_ids, counters):\n    \"\"\"\n    Return the id of a heading element, generating a unique one if needed.\n\n    An explicit id is kept. Otherwise the id is `slugify` of the heading text,\n    made unique against `used_ids` with the shared `counters`, following\n    ADR-002. Both the `anchors` and `xref` extensions use this so that a link\n    and the heading it points at always agree.\n    \"\"\"\n    import html\n    elem_id = el.attrib.get('id')\n    if elem_id:\n        return elem_id\n    text = strip_tags(render_inner_html(remove_fnrefs(el), md))\n    return unique(slugify(html.unescape(text), '-'), used_ids, counters)\n```",
+          "to": "B"
+        }
+      ],
+      "resolution": "Make `anchors` the single owner of heading ids and run it first: keep `anchors` at priority 4, move `xref` to priority 3 (after `anchors` 4 and `toc` 5). Both use one shared `heading_id` helper placed in `markdown/extensions/toc.py`; `xref` also builds labels with `a.md-anchor` permalink children excluded. A writes the helper's tests.",
+      "severity": "high",
+      "title": "`anchors` and `xref` both generate heading ids at the same treeprocessor priority",
+      "why_tests_miss_it": "No test enables `anchors` and `xref` together: A's tests default to `['markdown.extensions.anchors']` and B's to `[XrefExtension()]`. With both enabled they share priority 4, so the order follows the order the extensions were passed. With `# Custom {: #header }` and `[[#Custom]]`, anchors-first turns the heading text into `Custom¶`, so B maps `custom¶ -> header` and the link falls back to the non-existent `#custom`; xref-first maps `custom -> header` and works. Each branch's own tests pass either way.",
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 8,
+      "quotes_verified": 8,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

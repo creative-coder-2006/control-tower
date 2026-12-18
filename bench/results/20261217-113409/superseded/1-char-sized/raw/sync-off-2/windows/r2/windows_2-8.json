@@ -1,0 +1,6 @@
+{
+  "label": "windows:2/8",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 2 of 8 contains only the repository snapshot (docs/, pyproject.toml, sqlite_utils/cli.py excerpt, team ADRs). No activity-log entries, agent diffs or tickets are visible in this window, so no cross-agent problem or rule violation can be evidenced from at least two agents. Nothing to report from this part.\"}",
+  "verified": [],
+  "rejected": []
+}

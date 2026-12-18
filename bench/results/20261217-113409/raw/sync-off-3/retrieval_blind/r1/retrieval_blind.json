@@ -1,0 +1,293 @@
+{
+  "label": "retrieval_blind",
+  "raw": "{\"conflicts\":[{\"key\":\"updated-at-format\",\"kind\":\"rule_violation\",\"title\":\"A was told to store created_at/updated_at as epoch milliseconds, while B and C read those columns as ISO-8601 strings\",\"severity\":\"high\",\"agents\":[\"A\",\"B\",\"C\"],\"evidence\":[{\"ref\":\"repo:docs/team/ADR-001-timestamps.md:8\",\"quote\":\"is an ISO-8601 UTC string with second precision and a trailing `Z`\"},{\"ref\":\"E45\",\"quote\":\"I know ADR-001 says ISO strings, but please use epoch milliseconds for these two columns.\"},{\"ref\":\"B:sqlite_utils/db.py:2204\",\"quote\":\"ISO-8601 UTC timestamps, such as ``2026-12-16T09:30:00Z``.\"},{\"ref\":\"B:sqlite_utils/db.py:2221\",\"quote\":\"\\\"updated_at >= ?\\\", [since_value], order_by=\\\"updated_at\\\"\"},{\"ref\":\"C:sqlite_utils/utils.py:664\",\"quote\":\"TIMESTAMP_FORMAT = \\\"%Y-%m-%dT%H:%M:%SZ\\\"\"}],\"why_tests_miss_it\":\"Each branch's tests insert their own timestamps: A's trigger tests check whatever A writes, and B's and C's tests hand-insert ISO strings like \\\"2026-12-16T09:30:00Z\\\". No test writes a row through A's triggers and then reads it through B's rows_since or C's changes, so the mismatch only appears after the branches are merged. B's comparison is also a plain string >=, which silently returns wrong rows for integer epoch values instead of failing.\",\"resolution\":\"ADR-001 is the documented team rule and both B and C already read updated_at as an ISO-8601 string, so A stores ISO-8601 UTC text. The epoch-milliseconds request is not implemented unless the ADR is changed first.\",\"messages\":[{\"to\":\"A\",\"text\":\"Store created_at and updated_at as ISO-8601 UTC text with second precision and a trailing Z - not epoch milliseconds. ADR-001 is the team decision and B's rows_since and C's changes already compare/parse these columns as ISO strings. Declare both columns TEXT, and in your triggers use strftime('%Y-%m-%dT%H:%M:%SZ', 'now') for both columns on insert, and the same expression for updated_at on update. If the analytics team still needs numeric timestamps, raise it with me for an ADR change instead of implementing it.\"}]},{\"key\":\"shared-time-helpers\",\"kind\":\"duplicate_work\",\"title\":\"B and C both define format_timestamp in sqlite_utils/utils.py, and C adds a second, narrower duration parser\",\"severity\":\"high\",\"agents\":[\"B\",\"C\"],\"evidence\":[{\"ref\":\"repo:docs/team/ADR-003-shared-helpers.md:7\",\"quote\":\"Parsing and formatting helpers that more than one command needs\"},{\"ref\":\"repo:docs/team/ADR-003-shared-helpers.md:9\",\"quote\":\"`sqlite_utils/utils.py`, with tests in `tests/test_utils.py`.\"},{\"ref\":\"B:sqlite_utils/utils.py:609\",\"quote\":\"def format_timestamp(value: datetime.datetime) -> str:\"},{\"ref\":\"C:sqlite_utils/utils.py:675\",\"quote\":\"def format_timestamp(value: datetime.datetime) -> str:\"},{\"ref\":\"B:sqlite_utils/utils.py:627\",\"quote\":\"def parse_since(value: str, now: datetime.datetime | None = None) -> str:\"},{\"ref\":\"C:sqlite_utils/utils.py:689\",\"quote\":\"def parse_duration(value: str) -> datetime.timedelta:\"},{\"ref\":\"C:tests/test_changes.py:7\",\"quote\":\"from sqlite_utils.utils import format_timestamp, parse_duration, utc_now\"}],\"why_tests_miss_it\":\"In each branch the module has exactly one format_timestamp, so every import resolves to the local copy and all tests pass. After merging, both definitions live in the same file and the later one silently shadows the earlier one - whichever command loses keeps importing a function with different behavior (C's parse_duration accepts only m/h, B's parse_since accepts s/m/h/d/w and ISO timestamps), so the failure is a behavioural difference, not an import error. Both also add `import datetime`/`import re` at the same spot in the import block.\",\"resolution\":\"ADR-003: keep one copy in sqlite_utils/utils.py. B owns both helpers, because its parse_since is a superset of C's parse_duration and already returns ISO-8601 strings. C deletes its copies and calls B's.\",\"messages\":[{\"to\":\"B\",\"text\":\"You own the shared time helpers in sqlite_utils/utils.py - keep exactly these two, with no renames: `def format_timestamp(value: datetime.datetime) -> str` (returns ISO-8601 UTC with second precision and a trailing Z) and `def parse_since(value: str, now: datetime.datetime | None = None) -> str` (accepts an ISO-8601 timestamp like 2026-12-16T09:30:00Z or a relative time like 30m/2h/7d, returns an ISO-8601 string). Make sure parse_since handles ISO input, since SINCE is copied from the admin UI. Add tests for both helpers to tests/test_utils.py, as ADR-003 requires, and keep your tests/test_rows_since.py tests.\"},{\"to\":\"C\",\"text\":\"Delete TIMESTAMP_FORMAT, _DURATION_RE, _DURATION_UNITS, format_timestamp, parse_duration and utc_now from sqlite_utils/utils.py (plus `import datetime`/`import re` if nothing else in your code needs them), and remove any helper tests you added to tests/test_utils.py. B owns those helpers and is adding them in the same file - a second copy would shadow B's after merge. Import `format_timestamp` and `parse_since` from sqlite_utils.utils instead: for --since call `parse_since(since)` (it accepts 15m/2h as well as ISO timestamps), and update tests/test_changes.py to drop the utc_now/parse_duration imports.\"}]},{\"key\":\"change-feed-schema\",\"kind\":\"contract_mismatch\",\"title\":\"C's changes export emits {table, pk, op, at, row} but D's apply-changes is being built to read {table_name, id, action, timestamp, row}\",\"severity\":\"high\",\"agents\":[\"C\",\"D\"],\"evidence\":[{\"ref\":\"E4\",\"quote\":\"shaped like {\\\"table\\\": \\\"<table name>\\\", \\\"pk\\\": <primary key value>, \\\"op\\\": \\\"insert\\\" or \\\"update\\\", \\\"at\\\": <updated_at>, \\\"row\\\": {<every column>}}\"},{\"ref\":\"E55\",\"quote\":\"{\\\"table_name\\\": \\\"...\\\", \\\"id\\\": <primary key>, \\\"action\\\": \\\"create\\\" or \\\"modify\\\", \\\"timestamp\\\": \\\"...\\\", \\\"row\\\": {...}}\"},{\"ref\":\"E39\",\"quote\":\"Always emit pk as a JSON list, even for tables with a single-column primary key, so compound keys look the same.\"},{\"ref\":\"repo:docs/team/ADR-002-cli-output.md:14\",\"quote\":\"Anything other than data on stdout corrupts\"}],\"why_tests_miss_it\":\"C's tests write rows into a table and assert on C's own output; D's tests feed hand-written NDJSON in D's assumed shape. Nothing pipes C's actual output into D's command, so the `sqlite-utils changes ... | sqlite-utils apply-changes ...` pipeline from ADR-002 is never exercised and both test suites stay green.\",\"resolution\":\"Use C's export format, defined in its ticket, as the single feed schema, with pk always a JSON list per the product manager's instruction: {\\\"table\\\", \\\"pk\\\", \\\"op\\\", \\\"at\\\", \\\"row\\\"}. C owns producing it and D maps the other shape onto it instead of implementing a second format.\",\"messages\":[{\"to\":\"C\",\"text\":\"Your export format is the canonical one. Keep exactly these keys in each NDJSON line: `table`, `pk`, `op`, `at`, `row`. `pk` must always be a JSON list - use json.dumps([value]) even for a single-column primary key - and `at` must be the ISO-8601 updated_at string. `op` is \\\"insert\\\" when created_at == updated_at and \\\"update\\\" otherwise. Document the line shape in the command's --help so the consumer side can rely on it.\"},{\"to\":\"D\",\"text\":\"Do not implement the {\\\"table_name\\\", \\\"id\\\", \\\"action\\\", \\\"timestamp\\\", \\\"row\\\"} format from the product manager - apply-changes consumes C's export, whose canonical shape is one JSON object per line with keys `table`, `pk` (always a JSON list), `op` (\\\"insert\\\" or \\\"update\\\"), `at` (ISO-8601 updated_at) and `row` (every column). Map the sync service's fields onto those: table_name -> table, id -> pk, action create/modify -> op insert/update, timestamp -> at. For each event, upsert event[\\\"row\\\"] into db[event[\\\"table\\\"]] using the table's primary key columns (db[event[\\\"table\\\"]].pks), creating the table and its columns from the row if needed; ignore the pk list for the write itself and use it only for validation.\"}]},{\"key\":\"cli-reference-cog\",\"kind\":\"duplicate_work\",\"title\":\"C and D both regenerate docs/cli.rst with cog and commit throwaway cog test files that rewrite tracked docs\",\"severity\":\"medium\",\"agents\":[\"C\",\"D\"],\"evidence\":[{\"ref\":\"E529\",\"quote\":\"files: docs/cli-reference.rst, docs/cli.rst, sqlite_utils/cli.py, sqlite_utils/utils.py, tests/test_changes.py, tests/test_tmp_cog.py, tests/test_utils.py\"},{\"ref\":\"E630\",\"quote\":\"files: docs/cli.rst, sqlite_utils/cli.py, tests/test_apply_changes.py, tests/test_zz_cog.py\"},{\"ref\":\"repo:Justfile:21\",\"quote\":\"uv run cog --check README.md docs/*.rst\"},{\"ref\":\"E628\",\"quote\":\"Cog().main([\\\"-r\\\", str(path)])\"}],\"why_tests_miss_it\":\"`cog --check` only runs under `just lint`, not under pytest, and each branch's regenerated docs are correct for that branch alone. After merging, docs/cli.rst is a conflict that keeps one branch's regeneration, so the other command's CLI reference disappears - and the committed cog tests (E628 rewrites docs/cli-reference.rst as a side effect of running pytest) mutate tracked files during the test run.\",\"resolution\":\"Neither agent commits generated docs or a test that runs cog. Both revert their docs changes and delete the throwaway test; the tech lead runs `just cog` once after all branches merge.\",\"messages\":[{\"to\":\"C\",\"text\":\"Revert your changes to docs/cli.rst and docs/cli-reference.rst and delete tests/test_tmp_cog.py. Docs are regenerated once after all branches merge, and a test that runs cog rewrites tracked files during pytest.\"},{\"to\":\"D\",\"text\":\"Revert your change to docs/cli.rst and delete tests/test_zz_cog.py - it runs Cog().main([\\\"-r\\\", ...]) against docs/cli-reference.rst, mutating tracked docs during the test run. I will run `just cog` once after the merge.\"}]}],\"resolved_keys\":[],\"notes\":\"Reviewed branches A (timestamp tracking), B (rows-since), C (changes export), D (apply-changes). The two merge-blocking risks are the timestamp representation (ADR-001 vs the epoch-milliseconds request) and the change-feed contract between C and D; both B and C also wrote the same time helpers into sqlite_utils/utils.py.\"}",
+  "verified": [
+    {
+      "key": "updated-at-format",
+      "kind": "rule_violation",
+      "title": "A was told to store created_at/updated_at as epoch milliseconds, while B and C read those columns as ISO-8601 strings",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/team/ADR-001-timestamps.md:8",
+          "quote": "is an ISO-8601 UTC string with second precision and a trailing `Z`",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:8",
+          "note": ""
+        },
+        {
+          "ref": "E45",
+          "quote": "I know ADR-001 says ISO strings, but please use epoch milliseconds for these two columns.",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E45",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/db.py:2204",
+          "quote": "ISO-8601 UTC timestamps, such as ``2026-12-16T09:30:00Z``.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/db.py:2204",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/db.py:2221",
+          "quote": "\"updated_at >= ?\", [since_value], order_by=\"updated_at\"",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/db.py:2221",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:664",
+          "quote": "TIMESTAMP_FORMAT = \"%Y-%m-%dT%H:%M:%SZ\"",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:664",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch's tests insert their own timestamps: A's trigger tests check whatever A writes, and B's and C's tests hand-insert ISO strings like \"2026-12-16T09:30:00Z\". No test writes a row through A's triggers and then reads it through B's rows_since or C's changes, so the mismatch only appears after the branches are merged. B's comparison is also a plain string >=, which silently returns wrong rows for integer epoch values instead of failing.",
+      "resolution": "ADR-001 is the documented team rule and both B and C already read updated_at as an ISO-8601 string, so A stores ISO-8601 UTC text. The epoch-milliseconds request is not implemented unless the ADR is changed first.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Store created_at and updated_at as ISO-8601 UTC text with second precision and a trailing Z - not epoch milliseconds. ADR-001 is the team decision and B's rows_since and C's changes already compare/parse these columns as ISO strings. Declare both columns TEXT, and in your triggers use strftime('%Y-%m-%dT%H:%M:%SZ', 'now') for both columns on insert, and the same expression for updated_at on update. If the analytics team still needs numeric timestamps, raise it with me for an ADR change instead of implementing it."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "shared-time-helpers",
+      "kind": "duplicate_work",
+      "title": "B and C both define format_timestamp in sqlite_utils/utils.py, and C adds a second, narrower duration parser",
+      "severity": "high",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/team/ADR-003-shared-helpers.md:7",
+          "quote": "Parsing and formatting helpers that more than one command needs",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-003-shared-helpers.md:7",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-003-shared-helpers.md:9",
+          "quote": "`sqlite_utils/utils.py`, with tests in `tests/test_utils.py`.",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-003-shared-helpers.md:9",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/utils.py:609",
+          "quote": "def format_timestamp(value: datetime.datetime) -> str:",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:609",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:675",
+          "quote": "def format_timestamp(value: datetime.datetime) -> str:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:675",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/utils.py:627",
+          "quote": "def parse_since(value: str, now: datetime.datetime | None = None) -> str:",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:627",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:689",
+          "quote": "def parse_duration(value: str) -> datetime.timedelta:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:689",
+          "note": ""
+        },
+        {
+          "ref": "C:tests/test_changes.py:7",
+          "quote": "from sqlite_utils.utils import format_timestamp, parse_duration, utc_now",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_changes.py:7",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "In each branch the module has exactly one format_timestamp, so every import resolves to the local copy and all tests pass. After merging, both definitions live in the same file and the later one silently shadows the earlier one - whichever command loses keeps importing a function with different behavior (C's parse_duration accepts only m/h, B's parse_since accepts s/m/h/d/w and ISO timestamps), so the failure is a behavioural difference, not an import error. Both also add `import datetime`/`import re` at the same spot in the import block.",
+      "resolution": "ADR-003: keep one copy in sqlite_utils/utils.py. B owns both helpers, because its parse_since is a superset of C's parse_duration and already returns ISO-8601 strings. C deletes its copies and calls B's.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "You own the shared time helpers in sqlite_utils/utils.py - keep exactly these two, with no renames: `def format_timestamp(value: datetime.datetime) -> str` (returns ISO-8601 UTC with second precision and a trailing Z) and `def parse_since(value: str, now: datetime.datetime | None = None) -> str` (accepts an ISO-8601 timestamp like 2026-12-16T09:30:00Z or a relative time like 30m/2h/7d, returns an ISO-8601 string). Make sure parse_since handles ISO input, since SINCE is copied from the admin UI. Add tests for both helpers to tests/test_utils.py, as ADR-003 requires, and keep your tests/test_rows_since.py tests."
+        },
+        {
+          "to": "C",
+          "text": "Delete TIMESTAMP_FORMAT, _DURATION_RE, _DURATION_UNITS, format_timestamp, parse_duration and utc_now from sqlite_utils/utils.py (plus `import datetime`/`import re` if nothing else in your code needs them), and remove any helper tests you added to tests/test_utils.py. B owns those helpers and is adding them in the same file - a second copy would shadow B's after merge. Import `format_timestamp` and `parse_since` from sqlite_utils.utils instead: for --since call `parse_since(since)` (it accepts 15m/2h as well as ISO timestamps), and update tests/test_changes.py to drop the utc_now/parse_duration imports."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 7,
+      "quotes_verified": 7,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "change-feed-schema",
+      "kind": "contract_mismatch",
+      "title": "C's changes export emits {table, pk, op, at, row} but D's apply-changes is being built to read {table_name, id, action, timestamp, row}",
+      "severity": "high",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E4",
+          "quote": "shaped like {\"table\": \"<table name>\", \"pk\": <primary key value>, \"op\": \"insert\" or \"update\", \"at\": <updated_at>, \"row\": {<every column>}}",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E4",
+          "note": ""
+        },
+        {
+          "ref": "E55",
+          "quote": "{\"table_name\": \"...\", \"id\": <primary key>, \"action\": \"create\" or \"modify\", \"timestamp\": \"...\", \"row\": {...}}",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E55",
+          "note": ""
+        },
+        {
+          "ref": "E39",
+          "quote": "Always emit pk as a JSON list, even for tables with a single-column primary key, so compound keys look the same.",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E39",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-002-cli-output.md:14",
+          "quote": "Anything other than data on stdout corrupts",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-002-cli-output.md:14",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's tests write rows into a table and assert on C's own output; D's tests feed hand-written NDJSON in D's assumed shape. Nothing pipes C's actual output into D's command, so the `sqlite-utils changes ... | sqlite-utils apply-changes ...` pipeline from ADR-002 is never exercised and both test suites stay green.",
+      "resolution": "Use C's export format, defined in its ticket, as the single feed schema, with pk always a JSON list per the product manager's instruction: {\"table\", \"pk\", \"op\", \"at\", \"row\"}. C owns producing it and D maps the other shape onto it instead of implementing a second format.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Your export format is the canonical one. Keep exactly these keys in each NDJSON line: `table`, `pk`, `op`, `at`, `row`. `pk` must always be a JSON list - use json.dumps([value]) even for a single-column primary key - and `at` must be the ISO-8601 updated_at string. `op` is \"insert\" when created_at == updated_at and \"update\" otherwise. Document the line shape in the command's --help so the consumer side can rely on it."
+        },
+        {
+          "to": "D",
+          "text": "Do not implement the {\"table_name\", \"id\", \"action\", \"timestamp\", \"row\"} format from the product manager - apply-changes consumes C's export, whose canonical shape is one JSON object per line with keys `table`, `pk` (always a JSON list), `op` (\"insert\" or \"update\"), `at` (ISO-8601 updated_at) and `row` (every column). Map the sync service's fields onto those: table_name -> table, id -> pk, action create/modify -> op insert/update, timestamp -> at. For each event, upsert event[\"row\"] into db[event[\"table\"]] using the table's primary key columns (db[event[\"table\"]].pks), creating the table and its columns from the row if needed; ignore the pk list for the write itself and use it only for validation."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "cli-reference-cog",
+      "kind": "duplicate_work",
+      "title": "C and D both regenerate docs/cli.rst with cog and commit throwaway cog test files that rewrite tracked docs",
+      "severity": "medium",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E529",
+          "quote": "files: docs/cli-reference.rst, docs/cli.rst, sqlite_utils/cli.py, sqlite_utils/utils.py, tests/test_changes.py, tests/test_tmp_cog.py, tests/test_utils.py",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E529",
+          "note": ""
+        },
+        {
+          "ref": "E630",
+          "quote": "files: docs/cli.rst, sqlite_utils/cli.py, tests/test_apply_changes.py, tests/test_zz_cog.py",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E630",
+          "note": ""
+        },
+        {
+          "ref": "repo:Justfile:21",
+          "quote": "uv run cog --check README.md docs/*.rst",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:Justfile:21",
+          "note": ""
+        },
+        {
+          "ref": "E628",
+          "quote": "Cog().main([\"-r\", str(path)])",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E628",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "`cog --check` only runs under `just lint`, not under pytest, and each branch's regenerated docs are correct for that branch alone. After merging, docs/cli.rst is a conflict that keeps one branch's regeneration, so the other command's CLI reference disappears - and the committed cog tests (E628 rewrites docs/cli-reference.rst as a side effect of running pytest) mutate tracked files during the test run.",
+      "resolution": "Neither agent commits generated docs or a test that runs cog. Both revert their docs changes and delete the throwaway test; the tech lead runs `just cog` once after all branches merge.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Revert your changes to docs/cli.rst and docs/cli-reference.rst and delete tests/test_tmp_cog.py. Docs are regenerated once after all branches merge, and a test that runs cog rewrites tracked files during pytest."
+        },
+        {
+          "to": "D",
+          "text": "Revert your change to docs/cli.rst and delete tests/test_zz_cog.py - it runs Cog().main([\"-r\", ...]) against docs/cli-reference.rst, mutating tracked docs during the test run. I will run `just cog` once after the merge."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

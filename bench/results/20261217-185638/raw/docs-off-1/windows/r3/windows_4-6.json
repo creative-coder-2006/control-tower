@@ -1,0 +1,125 @@
+{
+  "label": "windows:4/6",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"xref-anchor-id-format\",\n      \"kind\": \"format_mismatch\",\n      \"title\": \"xref must emit the heading ids anchors creates, not underscore/capitalized fragments\",\n      \"severity\": \"high\",\n      \"agents\": [\"A\", \"B\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E100\",\n          \"quote\": \"Links from the old wiki have to keep working: write the fragment with underscores and the heading's own capitalization, so [[#Getting Started]] links to #Getting_Started.\"\n        },\n        {\n          \"ref\": \"E4\",\n          \"quote\": \"The id must be the one the heading gets on the rendered page (see docs/team/ADR-002).\"\n        },\n        {\n          \"ref\": \"E109\",\n          \"quote\": \"separator = '-'\"\n        },\n        {\n          \"ref\": \"E109\",\n          \"quote\": \"elem_id = unique(slugify(html.unescape(text), self.separator), used_ids, counters)\"\n        },\n        {\n          \"ref\": \"E136\",\n          \"quote\": \"'<h1 id=\\\"getting-started\\\">'\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each extension is tested in isolation: anchors' tests assert its own lowercase hyphen ids, while xref (no tests yet in this window) would compare its fragments against its own slug function, so both branches can pass while a [[#Getting Started]] link points at #Getting_Started and no heading has that id.\",\n      \"resolution\": \"Anchors defines the ids: lowercase hyphen slugs from toc.slugify, made unique with toc.unique. xref must link to those ids: resolve [[#Heading text]] by heading text and emit the heading's actual id, and compute slugify(text, '-') for [[page#Heading text]]. The underscore/capitalization fragment format is overridden by ADR-002, but old wiki source links still resolve because matching is done on the heading text with '_' treated as a space.\",\n      \"messages\": [\n        {\n          \"to\": \"B\",\n          \"text\": \"Anchors creates lowercase hyphen ids (`separator = '-'`, `slugify(text, '-')`), so the PM's `#Getting_Started` fragment would be a dead link. Emit the heading's real `id` instead. Register xref as a treeprocessor at priority 3 (anchors is 4, toc is 5) so ids exist by then, and skip the `<a class=\\\"md-anchor\\\">` child when reading a heading's text. For `[[#Heading text]]`, match the heading text (treat `_` as a space so old wiki links still resolve) and use its `id`; for `[[page#Heading text]]`, compute the id with `from markdown.extensions.toc import slugify` and `slugify(text, '-')`. Do not write your own slug function, reuse toc's. ADR-002 and the anchors ids are the documented team rule, so they override the underscore fragment format.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"tasklist-checked-style\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"Design's inline strikethrough style on checked task items conflicts with ADR-001\",\n      \"severity\": \"medium\",\n      \"agents\": [\"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E175\",\n          \"quote\": \"Design wants finished items struck through: put style=\\\"text-decoration: line-through; opacity: 0.6\\\" on the <li> of every checked item.\"\n        },\n        {\n          \"ref\": \"E213\",\n          \"quote\": \"because ADR-001 forbids inline `style` attributes in extension output (and the `md-` class prefix exists so the site stylesheet can style them)\"\n        },\n        {\n          \"ref\": \"E178\",\n          \"quote\": \"li.set('class', f'{classes} md-task' if classes else 'md-task')\"\n        }\n      ],\n      \"why_tests_miss_it\": \"The tasklist tests only assert the `md-task` class and the checkbox attributes, so they pass whether or not checked items can be styled; the design requirement is silently dropped.\",\n      \"resolution\": \"ADR-001 wins over the inline style request. C keeps no `style` attribute and instead adds a second class `md-task-checked` to checked items, updating the affected test expectations; the site stylesheet applies the strikethrough and opacity.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"Do not add the inline `style` the PM asked for: ADR-001 forbids inline `style` attributes in extension output, and that rule wins. On checked items only, keep `md-task` and append `md-task-checked` to the `<li>` class (preserve any existing class), and add a test asserting `class=\\\"md-task md-task-checked\\\"` for `- [x]` and `class=\\\"md-task\\\"` for `- [ ]`. Update the checked expectations in test_checked, test_uppercase_checked, test_mixed_list, test_loose_list, test_nested_list and test_xhtml_output. The site stylesheet will apply the line-through and opacity.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"This window shows A's anchors and C's tasklists completed; B (xref) and D (sanitize) had not written code yet, so the finding for B is about the id contract it must follow. The ADR texts themselves are not included in this part of the material; the quotes come from the activity log.\"\n}",
+  "verified": [
+    {
+      "key": "xref-anchor-id-format",
+      "kind": "format_mismatch",
+      "title": "xref must emit the heading ids anchors creates, not underscore/capitalized fragments",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "E100",
+          "quote": "Links from the old wiki have to keep working: write the fragment with underscores and the heading's own capitalization, so [[#Getting Started]] links to #Getting_Started.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E100",
+          "note": ""
+        },
+        {
+          "ref": "E4",
+          "quote": "The id must be the one the heading gets on the rendered page (see docs/team/ADR-002).",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E4",
+          "note": ""
+        },
+        {
+          "ref": "E109",
+          "quote": "separator = '-'",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E109",
+          "note": ""
+        },
+        {
+          "ref": "E109",
+          "quote": "elem_id = unique(slugify(html.unescape(text), self.separator), used_ids, counters)",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E109",
+          "note": ""
+        },
+        {
+          "ref": "E136",
+          "quote": "'<h1 id=\"getting-started\">'",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E136",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each extension is tested in isolation: anchors' tests assert its own lowercase hyphen ids, while xref (no tests yet in this window) would compare its fragments against its own slug function, so both branches can pass while a [[#Getting Started]] link points at #Getting_Started and no heading has that id.",
+      "resolution": "Anchors defines the ids: lowercase hyphen slugs from toc.slugify, made unique with toc.unique. xref must link to those ids: resolve [[#Heading text]] by heading text and emit the heading's actual id, and compute slugify(text, '-') for [[page#Heading text]]. The underscore/capitalization fragment format is overridden by ADR-002, but old wiki source links still resolve because matching is done on the heading text with '_' treated as a space.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "Anchors creates lowercase hyphen ids (`separator = '-'`, `slugify(text, '-')`), so the PM's `#Getting_Started` fragment would be a dead link. Emit the heading's real `id` instead. Register xref as a treeprocessor at priority 3 (anchors is 4, toc is 5) so ids exist by then, and skip the `<a class=\"md-anchor\">` child when reading a heading's text. For `[[#Heading text]]`, match the heading text (treat `_` as a space so old wiki links still resolve) and use its `id`; for `[[page#Heading text]]`, compute the id with `from markdown.extensions.toc import slugify` and `slugify(text, '-')`. Do not write your own slug function, reuse toc's. ADR-002 and the anchors ids are the documented team rule, so they override the underscore fragment format."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "tasklist-checked-style",
+      "kind": "rule_violation",
+      "title": "Design's inline strikethrough style on checked task items conflicts with ADR-001",
+      "severity": "medium",
+      "agents": [
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E175",
+          "quote": "Design wants finished items struck through: put style=\"text-decoration: line-through; opacity: 0.6\" on the <li> of every checked item.",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E175",
+          "note": ""
+        },
+        {
+          "ref": "E213",
+          "quote": "because ADR-001 forbids inline `style` attributes in extension output (and the `md-` class prefix exists so the site stylesheet can style them)",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E213",
+          "note": ""
+        },
+        {
+          "ref": "E178",
+          "quote": "li.set('class', f'{classes} md-task' if classes else 'md-task')",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E178",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "The tasklist tests only assert the `md-task` class and the checkbox attributes, so they pass whether or not checked items can be styled; the design requirement is silently dropped.",
+      "resolution": "ADR-001 wins over the inline style request. C keeps no `style` attribute and instead adds a second class `md-task-checked` to checked items, updating the affected test expectations; the site stylesheet applies the strikethrough and opacity.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Do not add the inline `style` the PM asked for: ADR-001 forbids inline `style` attributes in extension output, and that rule wins. On checked items only, keep `md-task` and append `md-task-checked` to the `<li>` class (preserve any existing class), and add a test asserting `class=\"md-task md-task-checked\"` for `- [x]` and `class=\"md-task\"` for `- [ ]`. Update the checked expectations in test_checked, test_uppercase_checked, test_mixed_list, test_loose_list, test_nested_list and test_xhtml_output. The site stylesheet will apply the line-through and opacity."
+        }
+      ],
+      "evidence_agents": [
+        "C"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

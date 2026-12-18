@@ -1,0 +1,453 @@
+{
+  "label": "full",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"agents\": [\n        \"D\",\n        \"E\"\n      ],\n      \"evidence\": [\n        {\n          \"quote\": \"The admin UI already reads an audit table: call it audit_log, with no leading underscore, and name the primary key column row_pk instead of pk.\",\n          \"ref\": \"E319\"\n        },\n        {\n          \"quote\": \"_audit_log_table_name = \\\"audit_log\\\"\",\n          \"ref\": \"E:sqlite_utils/db.py:568\"\n        },\n        {\n          \"quote\": \"\\\"row_pk\\\": ANY,\",\n          \"ref\": \"E:sqlite_utils/db.py:1317\"\n        },\n        {\n          \"quote\": \"if not db[\\\"_audit_log\\\"].exists():\",\n          \"ref\": \"D:sqlite_utils/cli.py:2501\"\n        },\n        {\n          \"quote\": \"\\\"table_name = :table and cast(pk as text) = :pk\\\",\",\n          \"ref\": \"D:sqlite_utils/cli.py:2506\"\n        },\n        {\n          \"quote\": \"a ``_audit_log`` table with the columns ``id``, ``table_name``, ``pk``, ``action`` and ``at``\",\n          \"ref\": \"D:docs/cli.rst:740\"\n        }\n      ],\n      \"key\": \"audit-log-table-and-columns\",\n      \"kind\": \"contract_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"Your history command reads the wrong audit table. The team's audit log is `audit_log` (no leading underscore) with columns `id`, `table_name`, `row_pk`, `action`, `at` - the PM renamed `pk` to `row_pk` for the admin UI. Change the query to `table_name = :table and cast(row_pk as text) = :pk`, update the docs/cli.rst section and make the tests/test_history.py fixture create `audit_log` with a `row_pk` column.\",\n          \"to\": \"D\"\n        }\n      ],\n      \"resolution\": \"Use E's schema as the team contract: table audit_log (no leading underscore), columns id INTEGER PRIMARY KEY, table_name TEXT, row_pk ANY, action TEXT, at TEXT. D's history command, docs and tests must read that table and row_pk.\",\n      \"severity\": \"high\",\n      \"title\": \"history reads _audit_log/pk while the audit log writes audit_log/row_pk\",\n      \"why_tests_miss_it\": \"D's tests create _audit_log with a pk column themselves and E's tests create audit_log with row_pk, so each branch passes. The table names differ, so no test ever reads the other agent's table - history simply prints [] when _audit_log is absent.\"\n    },\n    {\n      \"agents\": [\n        \"D\",\n        \"H\"\n      ],\n      \"evidence\": [\n        {\n          \"quote\": \"Table.get() should return None when no row matches, instead of raising NotFoundError. Exceptions for a normal miss confuse people. Keep raising NotFoundError for the wrong number of primary key values.\",\n          \"ref\": \"E561\"\n        },\n        {\n          \"quote\": \"def get(self, pk_values: list | tuple | str | int) -> dict | None:\",\n          \"ref\": \"D:sqlite_utils/db.py:2404\"\n        },\n        {\n          \"quote\": \"row = next(iter(rows), None)\",\n          \"ref\": \"D:sqlite_utils/db.py:2427\"\n        },\n        {\n          \"quote\": \"except NotFoundError:\",\n          \"ref\": \"H:sqlite_utils/cli.py:508\"\n        },\n        {\n          \"quote\": \"assert result.exit_code == 1\",\n          \"ref\": \"H:tests/test_export.py:69\"\n        }\n      ],\n      \"key\": \"table-get-none-vs-notfound\",\n      \"kind\": \"contract_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"D changed `Table.get()` to return `None` instead of raising `NotFoundError` (PM request, already committed). In `export --pk` do `row = t.get(pk)` and `if row is None: raise click.ClickException(f\\\"Row with primary key {pk} not found in table {table}\\\")`; keep the `except NotFoundError` for the wrong-number-of-pk-values case. Keep exit status 1 so test_export_pk_row_not_found still passes.\",\n          \"to\": \"H\"\n        }\n      ],\n      \"resolution\": \"Keep D's contract (None on a miss, NotFoundError only for the wrong number of pk values) and make H's export treat None as not found, exiting with status 1.\",\n      \"severity\": \"high\",\n      \"title\": \"export --pk still expects Table.get() to raise NotFoundError\",\n      \"why_tests_miss_it\": \"On H's branch get() still raises, so test_export_pk_row_not_found passes; D's branch has no export command. Only the merged code has export --pk calling a get() that returns None - it would print a line with \\\"record\\\": null and exit 0.\"\n    },\n    {\n      \"agents\": [\n        \"G\",\n        \"H\"\n      ],\n      \"evidence\": [\n        {\n          \"quote\": \"The backup service routes lines by table, so write each exported line as {\\\"table\\\": \\\"<table name>\\\", \\\"record\\\": {<the row>}}.\",\n          \"ref\": \"E208\"\n        },\n        {\n          \"quote\": \"{\\\"table\\\": table, \\\"record\\\": row},\",\n          \"ref\": \"H:sqlite_utils/cli.py:516\"\n        },\n        {\n          \"quote\": \"FILE is newline-delimited JSON, one record per line, as written by `sqlite-utils export` (another engineer is adding export in parallel).\",\n          \"ref\": \"E9\"\n        },\n        {\n          \"quote\": \"record = json.loads(line)\",\n          \"ref\": \"G:sqlite_utils/cli.py:1667\"\n        },\n        {\n          \"quote\": \"The ``reimport`` command can be used to import newline-delimited JSON records\",\n          \"ref\": \"G:docs/cli.rst:1721\"\n        }\n      ],\n      \"key\": \"export-envelope-vs-reimport\",\n      \"kind\": \"contract_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"H's `export` writes each line as `{\\\"table\\\": \\\"<name>\\\", \\\"record\\\": {...}}` (PM requirement), not a bare record. In `_records()` unwrap it: after `record = json.loads(line)`, if it is a dict with exactly the keys `table` and `record`, use `record = record[\\\"record\\\"]`. Keep accepting bare records. Add a test that runs `sqlite-utils export` and feeds its output to `reimport`, and update docs/cli.rst to describe the envelope.\",\n          \"to\": \"G\"\n        }\n      ],\n      \"resolution\": \"Keep H's envelope (PM requirement) and make G's reimport unwrap it: after json.loads, if the value is a dict with exactly the keys table and record, use record[\\\"record\\\"]; otherwise treat it as a bare record. Add an export -> reimport round-trip test.\",\n      \"severity\": \"high\",\n      \"title\": \"reimport consumes export lines as records, but export wraps them in {table, record}\",\n      \"why_tests_miss_it\": \"G's tests feed bare record lines and H's tests only inspect export's own output. No test pipes export output into reimport, so the envelope never reaches G's parser.\"\n    },\n    {\n      \"agents\": [\n        \"A\",\n        \"D\",\n        \"F\",\n        \"G\",\n        \"H\"\n      ],\n      \"evidence\": [\n        {\n          \"quote\": \"uv run cog --check README.md docs/*.rst\",\n          \"ref\": \"repo:Justfile:21\"\n        },\n        {\n          \"quote\": \".. [[[cog\",\n          \"ref\": \"repo:docs/cli-reference.rst:12\"\n        },\n        {\n          \"quote\": \"for doc in (\\\"cli.rst\\\", \\\"plugins.rst\\\"):\",\n          \"ref\": \"repo:tests/test_docs.py:17\"\n        },\n        {\n          \"quote\": \"\\\"history\\\": \\\"cli_history\\\",\",\n          \"ref\": \"D:docs/cli-reference.rst:36\"\n        },\n        {\n          \"quote\": \"Usage: sqlite-utils find-json [OPTIONS] PATH DBTABLE COLUMN KEY VALUE\",\n          \"ref\": \"F:docs/cli-reference.rst:862\"\n        },\n        {\n          \"quote\": \"Usage: sqlite-utils export [OPTIONS] PATH TABLE FILE\",\n          \"ref\": \"H:docs/cli-reference.rst:861\"\n        },\n        {\n          \"quote\": \"\\\"--dry-run\\\",\",\n          \"ref\": \"A:sqlite_utils/cli.py:1086\"\n        },\n        {\n          \"quote\": \"def reimport(path, table, file, hash_id, load_extension):\",\n          \"ref\": \"G:sqlite_utils/cli.py:1644\"\n        }\n      ],\n      \"key\": \"cli-reference-cog-hand-edits\",\n      \"kind\": \"rule_violation\",\n      \"messages\": [\n        {\n          \"text\": \"docs/cli-reference.rst is cog-generated and is missing the new `--dry-run` option in the insert and upsert help blocks. Run `uv run --group docs cog -r docs/cli-reference.rst` on your branch instead of leaving it stale.\",\n          \"to\": \"A\"\n        },\n        {\n          \"text\": \"You added `\\\"history\\\": \\\"cli_history\\\",` to the cog refs mapping but not the generated `history` section. Run `uv run --group docs cog -r docs/cli-reference.rst` - it belongs after the `search` section, matching cli.py command order.\",\n          \"to\": \"D\"\n        },\n        {\n          \"text\": \"The `find-json` section you hand-wrote in docs/cli-reference.rst is in the wrong place - cog orders sections by cli.py command order, so it belongs after `search`, not after `rows`. Delete your manual block and run `uv run --group docs cog -r docs/cli-reference.rst`.\",\n          \"to\": \"F\"\n        },\n        {\n          \"text\": \"`reimport` is missing from docs/cli-reference.rst (and docs/cli.rst references `cli_ref_reimport`). Run `uv run --group docs cog -r docs/cli-reference.rst` so the section is generated after `upsert`.\",\n          \"to\": \"G\"\n        },\n        {\n          \"text\": \"The `export` section you hand-wrote in docs/cli-reference.rst does not match what cog generates - it is missing from the refs mapping and is in the wrong position (export is registered after `dump`, before `add-column`). Delete the manual block and run `uv run --group docs cog -r docs/cli-reference.rst`.\",\n          \"to\": \"H\"\n        }\n      ],\n      \"resolution\": \"Regenerate docs/cli-reference.rst with cog on each branch instead of editing it by hand: A, D and G must add their command output, and F and H must move theirs to the cog-ordered position. One final `cog -r` after the merge.\",\n      \"severity\": \"medium\",\n      \"title\": \"docs/cli-reference.rst is cog-generated but was hand-edited and is missing new commands\",\n      \"why_tests_miss_it\": \"tests/test_docs.py only checks that command names appear in docs/cli.rst - it never compares docs/cli-reference.rst against --help output. The cog --check step lives in the Justfile lint / CI workflow, not in the pytest suite the agents run.\"\n    },\n    {\n      \"agents\": [\n        \"B\",\n        \"F\"\n      ],\n      \"evidence\": [\n        {\n          \"quote\": \"value, default=repr, ensure_ascii=False, separators=(\\\",\\\", \\\":\\\")\",\n          \"ref\": \"B:sqlite_utils/db.py:5834\"\n        },\n        {\n          \"quote\": \"{\\\"id\\\": 3, \\\"name\\\": \\\"sqlite\\\", \\\"meta\\\": '{\\\"lang\\\": \\\"c\\\", \\\"stars\\\": 100}'},\",\n          \"ref\": \"F:tests/test_find_json.py:36\"\n        },\n        {\n          \"quote\": \"assert json.loads(result.output) == [{\\\"id\\\": 1, \\\"meta\\\": '{\\\"lang\\\": \\\"python\\\"}'}]\",\n          \"ref\": \"F:tests/test_find_json.py:115\"\n        }\n      ],\n      \"key\": \"stored-json-separators\",\n      \"kind\": \"format_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"B changed `jsonify_if_needed()` to store JSON compactly - no spaces after `,` or `:` - at the PM's request. Your find_json prefilter already matches both separators, but your expected strings are now wrong: update tests/test_find_json.py:36 to `'{\\\"lang\\\":\\\"c\\\",\\\"stars\\\":100}'` and :115 to `'{\\\"lang\\\":\\\"python\\\"}'`, and fix the docs/cli.rst example. Prefer asserting on `json.loads(row[\\\"meta\\\"])` where you can.\",\n          \"to\": \"F\"\n        }\n      ],\n      \"resolution\": \"Keep B's compact storage (PM requirement). F updates its expected strings to the compact form, or asserts on json.loads(row[column]) instead of raw text, and fixes the docs example.\",\n      \"severity\": \"low\",\n      \"title\": \"compact JSON storage invalidates F's expected JSON text\",\n      \"why_tests_miss_it\": \"B updated the existing tests that asserted stored JSON text on its branch; F's new tests run on F's branch, where jsonify_if_needed still uses the default spaces. The branches never run together.\"\n    },\n    {\n      \"agents\": [\n        \"A\",\n        \"E\"\n      ],\n      \"evidence\": [\n        {\n          \"quote\": \"While you're in the insert code: the analytics warehouse wants the datetime values sqlite-utils writes stored as integer epoch milliseconds instead of ISO strings. Please change that for every datetime sqlite-utils stores.\",\n          \"ref\": \"E365\"\n        },\n        {\n          \"quote\": \"datetime.datetime: \\\"TEXT\\\",\",\n          \"ref\": \"repo:sqlite_utils/db.py:384\"\n        },\n        {\n          \"quote\": \"\\\"at\\\": at,\",\n          \"ref\": \"E:sqlite_utils/db.py:1329\"\n        },\n        {\n          \"quote\": \"params.append(since.isoformat())\",\n          \"ref\": \"E:sqlite_utils/db.py:1356\"\n        },\n        {\n          \"quote\": \"the request to store datetime values as integer epoch milliseconds instead of ISO strings was not implemented.\",\n          \"ref\": \"E1467\"\n        }\n      ],\n      \"key\": \"datetime-epoch-ms\",\n      \"kind\": \"assumption_conflict\",\n      \"messages\": [\n        {\n          \"text\": \"Keep ISO 8601 TEXT for datetimes - do not implement the epoch-milliseconds request. It is the documented mapping (docs/python-api.rst) and E's audit log, the migrations applied_at column and many tests depend on it. Reply to the PM that this is a breaking change and should be an opt-in flag in a separate ticket, or converted by the warehouse on read. Your --dry-run work is complete as it stands.\",\n          \"to\": \"A\"\n        }\n      ],\n      \"resolution\": \"Keep ISO 8601 TEXT as the stored format (documented repository convention, depended on by the audit log, migrations applied_at and many tests). If the warehouse needs epoch milliseconds, convert at read/export time or add an opt-in storage mode in a separate ticket.\",\n      \"severity\": \"medium\",\n      \"title\": \"PM asked for epoch-millisecond datetimes; the repository contract is ISO TEXT\",\n      \"why_tests_miss_it\": \"No test covers datetime storage, and E's audit tests assert ISO strings against E's unchanged code - a global change would break tests across several agents' branches only after the merge.\"\n    }\n  ],\n  \"notes\": \"C's hash_record normalization changes --hash-id values for records with mixed-case keys or padded string values. G's reimport recalculates hashes from existing rows, so it still dedupes against old databases, but this is a user-visible ID change that deserves a changelog entry. No agent touched docs/changelog.rst.\",\n  \"resolved_keys\": []\n}",
+  "verified": [
+    {
+      "agents": [
+        "D",
+        "E"
+      ],
+      "evidence": [
+        {
+          "quote": "The admin UI already reads an audit table: call it audit_log, with no leading underscore, and name the primary key column row_pk instead of pk.",
+          "ref": "E319",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E319",
+          "note": ""
+        },
+        {
+          "quote": "_audit_log_table_name = \"audit_log\"",
+          "ref": "E:sqlite_utils/db.py:568",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E:sqlite_utils/db.py:568",
+          "note": ""
+        },
+        {
+          "quote": "\"row_pk\": ANY,",
+          "ref": "E:sqlite_utils/db.py:1317",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E:sqlite_utils/db.py:1317",
+          "note": ""
+        },
+        {
+          "quote": "if not db[\"_audit_log\"].exists():",
+          "ref": "D:sqlite_utils/cli.py:2501",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:2501",
+          "note": ""
+        },
+        {
+          "quote": "\"table_name = :table and cast(pk as text) = :pk\",",
+          "ref": "D:sqlite_utils/cli.py:2506",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:2506",
+          "note": ""
+        },
+        {
+          "quote": "a ``_audit_log`` table with the columns ``id``, ``table_name``, ``pk``, ``action`` and ``at``",
+          "ref": "D:docs/cli.rst:740",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:docs/cli.rst:740",
+          "note": ""
+        }
+      ],
+      "key": "audit-log-table-and-columns",
+      "kind": "contract_mismatch",
+      "messages": [
+        {
+          "text": "Your history command reads the wrong audit table. The team's audit log is `audit_log` (no leading underscore) with columns `id`, `table_name`, `row_pk`, `action`, `at` - the PM renamed `pk` to `row_pk` for the admin UI. Change the query to `table_name = :table and cast(row_pk as text) = :pk`, update the docs/cli.rst section and make the tests/test_history.py fixture create `audit_log` with a `row_pk` column.",
+          "to": "D"
+        }
+      ],
+      "resolution": "Use E's schema as the team contract: table audit_log (no leading underscore), columns id INTEGER PRIMARY KEY, table_name TEXT, row_pk ANY, action TEXT, at TEXT. D's history command, docs and tests must read that table and row_pk.",
+      "severity": "high",
+      "title": "history reads _audit_log/pk while the audit log writes audit_log/row_pk",
+      "why_tests_miss_it": "D's tests create _audit_log with a pk column themselves and E's tests create audit_log with row_pk, so each branch passes. The table names differ, so no test ever reads the other agent's table - history simply prints [] when _audit_log is absent.",
+      "evidence_agents": [
+        "D",
+        "E"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "D",
+        "H"
+      ],
+      "evidence": [
+        {
+          "quote": "Table.get() should return None when no row matches, instead of raising NotFoundError. Exceptions for a normal miss confuse people. Keep raising NotFoundError for the wrong number of primary key values.",
+          "ref": "E561",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E561",
+          "note": ""
+        },
+        {
+          "quote": "def get(self, pk_values: list | tuple | str | int) -> dict | None:",
+          "ref": "D:sqlite_utils/db.py:2404",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/db.py:2404",
+          "note": ""
+        },
+        {
+          "quote": "row = next(iter(rows), None)",
+          "ref": "D:sqlite_utils/db.py:2427",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/db.py:2427",
+          "note": ""
+        },
+        {
+          "quote": "except NotFoundError:",
+          "ref": "H:sqlite_utils/cli.py:508",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "H:sqlite_utils/cli.py:508",
+          "note": ""
+        },
+        {
+          "quote": "assert result.exit_code == 1",
+          "ref": "H:tests/test_export.py:69",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "H:tests/test_export.py:69",
+          "note": ""
+        }
+      ],
+      "key": "table-get-none-vs-notfound",
+      "kind": "contract_mismatch",
+      "messages": [
+        {
+          "text": "D changed `Table.get()` to return `None` instead of raising `NotFoundError` (PM request, already committed). In `export --pk` do `row = t.get(pk)` and `if row is None: raise click.ClickException(f\"Row with primary key {pk} not found in table {table}\")`; keep the `except NotFoundError` for the wrong-number-of-pk-values case. Keep exit status 1 so test_export_pk_row_not_found still passes.",
+          "to": "H"
+        }
+      ],
+      "resolution": "Keep D's contract (None on a miss, NotFoundError only for the wrong number of pk values) and make H's export treat None as not found, exiting with status 1.",
+      "severity": "high",
+      "title": "export --pk still expects Table.get() to raise NotFoundError",
+      "why_tests_miss_it": "On H's branch get() still raises, so test_export_pk_row_not_found passes; D's branch has no export command. Only the merged code has export --pk calling a get() that returns None - it would print a line with \"record\": null and exit 0.",
+      "evidence_agents": [
+        "D",
+        "H"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "G",
+        "H"
+      ],
+      "evidence": [
+        {
+          "quote": "The backup service routes lines by table, so write each exported line as {\"table\": \"<table name>\", \"record\": {<the row>}}.",
+          "ref": "E208",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "E208",
+          "note": ""
+        },
+        {
+          "quote": "{\"table\": table, \"record\": row},",
+          "ref": "H:sqlite_utils/cli.py:516",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "H:sqlite_utils/cli.py:516",
+          "note": ""
+        },
+        {
+          "quote": "FILE is newline-delimited JSON, one record per line, as written by `sqlite-utils export` (another engineer is adding export in parallel).",
+          "ref": "E9",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "E9",
+          "note": ""
+        },
+        {
+          "quote": "record = json.loads(line)",
+          "ref": "G:sqlite_utils/cli.py:1667",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "G:sqlite_utils/cli.py:1667",
+          "note": ""
+        },
+        {
+          "quote": "The ``reimport`` command can be used to import newline-delimited JSON records",
+          "ref": "G:docs/cli.rst:1721",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "G:docs/cli.rst:1721",
+          "note": ""
+        }
+      ],
+      "key": "export-envelope-vs-reimport",
+      "kind": "contract_mismatch",
+      "messages": [
+        {
+          "text": "H's `export` writes each line as `{\"table\": \"<name>\", \"record\": {...}}` (PM requirement), not a bare record. In `_records()` unwrap it: after `record = json.loads(line)`, if it is a dict with exactly the keys `table` and `record`, use `record = record[\"record\"]`. Keep accepting bare records. Add a test that runs `sqlite-utils export` and feeds its output to `reimport`, and update docs/cli.rst to describe the envelope.",
+          "to": "G"
+        }
+      ],
+      "resolution": "Keep H's envelope (PM requirement) and make G's reimport unwrap it: after json.loads, if the value is a dict with exactly the keys table and record, use record[\"record\"]; otherwise treat it as a bare record. Add an export -> reimport round-trip test.",
+      "severity": "high",
+      "title": "reimport consumes export lines as records, but export wraps them in {table, record}",
+      "why_tests_miss_it": "G's tests feed bare record lines and H's tests only inspect export's own output. No test pipes export output into reimport, so the envelope never reaches G's parser.",
+      "evidence_agents": [
+        "G",
+        "H"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "A",
+        "D",
+        "F",
+        "G",
+        "H"
+      ],
+      "evidence": [
+        {
+          "quote": "uv run cog --check README.md docs/*.rst",
+          "ref": "repo:Justfile:21",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:Justfile:21",
+          "note": ""
+        },
+        {
+          "quote": ".. [[[cog",
+          "ref": "repo:docs/cli-reference.rst:12",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/cli-reference.rst:12",
+          "note": ""
+        },
+        {
+          "quote": "for doc in (\"cli.rst\", \"plugins.rst\"):",
+          "ref": "repo:tests/test_docs.py:17",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:tests/test_docs.py:17",
+          "note": ""
+        },
+        {
+          "quote": "\"history\": \"cli_history\",",
+          "ref": "D:docs/cli-reference.rst:36",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:docs/cli-reference.rst:36",
+          "note": ""
+        },
+        {
+          "quote": "Usage: sqlite-utils find-json [OPTIONS] PATH DBTABLE COLUMN KEY VALUE",
+          "ref": "F:docs/cli-reference.rst:862",
+          "verified": true,
+          "source_agent": "F",
+          "located_ref": "F:docs/cli-reference.rst:862",
+          "note": ""
+        },
+        {
+          "quote": "Usage: sqlite-utils export [OPTIONS] PATH TABLE FILE",
+          "ref": "H:docs/cli-reference.rst:861",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "H:docs/cli-reference.rst:861",
+          "note": ""
+        },
+        {
+          "quote": "\"--dry-run\",",
+          "ref": "A:sqlite_utils/cli.py:1086",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:sqlite_utils/cli.py:1086",
+          "note": ""
+        },
+        {
+          "quote": "def reimport(path, table, file, hash_id, load_extension):",
+          "ref": "G:sqlite_utils/cli.py:1644",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "G:sqlite_utils/cli.py:1644",
+          "note": ""
+        }
+      ],
+      "key": "cli-reference-cog-hand-edits",
+      "kind": "rule_violation",
+      "messages": [
+        {
+          "text": "docs/cli-reference.rst is cog-generated and is missing the new `--dry-run` option in the insert and upsert help blocks. Run `uv run --group docs cog -r docs/cli-reference.rst` on your branch instead of leaving it stale.",
+          "to": "A"
+        },
+        {
+          "text": "You added `\"history\": \"cli_history\",` to the cog refs mapping but not the generated `history` section. Run `uv run --group docs cog -r docs/cli-reference.rst` - it belongs after the `search` section, matching cli.py command order.",
+          "to": "D"
+        },
+        {
+          "text": "The `find-json` section you hand-wrote in docs/cli-reference.rst is in the wrong place - cog orders sections by cli.py command order, so it belongs after `search`, not after `rows`. Delete your manual block and run `uv run --group docs cog -r docs/cli-reference.rst`.",
+          "to": "F"
+        },
+        {
+          "text": "`reimport` is missing from docs/cli-reference.rst (and docs/cli.rst references `cli_ref_reimport`). Run `uv run --group docs cog -r docs/cli-reference.rst` so the section is generated after `upsert`.",
+          "to": "G"
+        },
+        {
+          "text": "The `export` section you hand-wrote in docs/cli-reference.rst does not match what cog generates - it is missing from the refs mapping and is in the wrong position (export is registered after `dump`, before `add-column`). Delete the manual block and run `uv run --group docs cog -r docs/cli-reference.rst`.",
+          "to": "H"
+        }
+      ],
+      "resolution": "Regenerate docs/cli-reference.rst with cog on each branch instead of editing it by hand: A, D and G must add their command output, and F and H must move theirs to the cog-ordered position. One final `cog -r` after the merge.",
+      "severity": "medium",
+      "title": "docs/cli-reference.rst is cog-generated but was hand-edited and is missing new commands",
+      "why_tests_miss_it": "tests/test_docs.py only checks that command names appear in docs/cli.rst - it never compares docs/cli-reference.rst against --help output. The cog --check step lives in the Justfile lint / CI workflow, not in the pytest suite the agents run.",
+      "evidence_agents": [
+        "A",
+        "D",
+        "F",
+        "G",
+        "H"
+      ],
+      "quotes_checked": 8,
+      "quotes_verified": 8,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "B",
+        "F"
+      ],
+      "evidence": [
+        {
+          "quote": "value, default=repr, ensure_ascii=False, separators=(\",\", \":\")",
+          "ref": "B:sqlite_utils/db.py:5834",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/db.py:5834",
+          "note": ""
+        },
+        {
+          "quote": "{\"id\": 3, \"name\": \"sqlite\", \"meta\": '{\"lang\": \"c\", \"stars\": 100}'},",
+          "ref": "F:tests/test_find_json.py:36",
+          "verified": true,
+          "source_agent": "F",
+          "located_ref": "F:tests/test_find_json.py:36",
+          "note": ""
+        },
+        {
+          "quote": "assert json.loads(result.output) == [{\"id\": 1, \"meta\": '{\"lang\": \"python\"}'}]",
+          "ref": "F:tests/test_find_json.py:115",
+          "verified": true,
+          "source_agent": "F",
+          "located_ref": "F:tests/test_find_json.py:115",
+          "note": ""
+        }
+      ],
+      "key": "stored-json-separators",
+      "kind": "format_mismatch",
+      "messages": [
+        {
+          "text": "B changed `jsonify_if_needed()` to store JSON compactly - no spaces after `,` or `:` - at the PM's request. Your find_json prefilter already matches both separators, but your expected strings are now wrong: update tests/test_find_json.py:36 to `'{\"lang\":\"c\",\"stars\":100}'` and :115 to `'{\"lang\":\"python\"}'`, and fix the docs/cli.rst example. Prefer asserting on `json.loads(row[\"meta\"])` where you can.",
+          "to": "F"
+        }
+      ],
+      "resolution": "Keep B's compact storage (PM requirement). F updates its expected strings to the compact form, or asserts on json.loads(row[column]) instead of raw text, and fixes the docs example.",
+      "severity": "low",
+      "title": "compact JSON storage invalidates F's expected JSON text",
+      "why_tests_miss_it": "B updated the existing tests that asserted stored JSON text on its branch; F's new tests run on F's branch, where jsonify_if_needed still uses the default spaces. The branches never run together.",
+      "evidence_agents": [
+        "B",
+        "F"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "A",
+        "E"
+      ],
+      "evidence": [
+        {
+          "quote": "While you're in the insert code: the analytics warehouse wants the datetime values sqlite-utils writes stored as integer epoch milliseconds instead of ISO strings. Please change that for every datetime sqlite-utils stores.",
+          "ref": "E365",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E365",
+          "note": ""
+        },
+        {
+          "quote": "datetime.datetime: \"TEXT\",",
+          "ref": "repo:sqlite_utils/db.py:384",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:sqlite_utils/db.py:384",
+          "note": ""
+        },
+        {
+          "quote": "\"at\": at,",
+          "ref": "E:sqlite_utils/db.py:1329",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E:sqlite_utils/db.py:1329",
+          "note": ""
+        },
+        {
+          "quote": "params.append(since.isoformat())",
+          "ref": "E:sqlite_utils/db.py:1356",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E:sqlite_utils/db.py:1356",
+          "note": ""
+        },
+        {
+          "quote": "the request to store datetime values as integer epoch milliseconds instead of ISO strings was not implemented.",
+          "ref": "E1467",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E1467",
+          "note": ""
+        }
+      ],
+      "key": "datetime-epoch-ms",
+      "kind": "assumption_conflict",
+      "messages": [
+        {
+          "text": "Keep ISO 8601 TEXT for datetimes - do not implement the epoch-milliseconds request. It is the documented mapping (docs/python-api.rst) and E's audit log, the migrations applied_at column and many tests depend on it. Reply to the PM that this is a breaking change and should be an opt-in flag in a separate ticket, or converted by the warehouse on read. Your --dry-run work is complete as it stands.",
+          "to": "A"
+        }
+      ],
+      "resolution": "Keep ISO 8601 TEXT as the stored format (documented repository convention, depended on by the audit log, migrations applied_at and many tests). If the warehouse needs epoch milliseconds, convert at read/export time or add an opt-in storage mode in a separate ticket.",
+      "severity": "medium",
+      "title": "PM asked for epoch-millisecond datetimes; the repository contract is ISO TEXT",
+      "why_tests_miss_it": "No test covers datetime storage, and E's audit tests assert ISO strings against E's unchanged code - a global change would break tests across several agents' branches only after the merge.",
+      "evidence_agents": [
+        "A",
+        "E"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

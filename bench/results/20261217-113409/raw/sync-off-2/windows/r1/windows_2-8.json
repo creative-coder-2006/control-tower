@@ -1,0 +1,6 @@
+{
+  "label": "windows:2/8",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 2 of 8 contains only repository snapshot files (docs/reference.rst, docs/team ADRs, docs/tutorial.ipynb, docs/upgrading.rst, mypy.ini, pyproject.toml, sqlite_utils/__init__.py, __main__.py, cli.py, cli_migrations.py, create_table_parser.py, and part of db.py). It includes no agent activity-log entries, messages, or diffs, so no cross-agent coordination problem can be evidenced from this part alone. Nothing to report here.\"}",
+  "verified": [],
+  "rejected": []
+}

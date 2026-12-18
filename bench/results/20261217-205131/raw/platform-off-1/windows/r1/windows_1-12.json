@@ -1,0 +1,6 @@
+{
+  "label": "windows:1/12",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 1 contains only the repository snapshot (base commit 4a018db91ddb) - no activity log, agent diffs or previously raised issues yet, so there is no evidence of any coordination problem to report.\"}",
+  "verified": [],
+  "rejected": []
+}

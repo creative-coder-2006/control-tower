@@ -1,0 +1,6 @@
+{
+  "label": "windows:2/8",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"This is part 2 of 8 - it contains only repository files (docs, ADRs, pyproject.toml, cli.py, cli_migrations.py, create_table_parser.py, part of db.py) with no activity log entries or agent diffs (no A/B/C/D branches). I cannot support any cross-agent coordination problem from this part alone: every candidate would need evidence from at least two agents' work, and none is visible here. Nothing reported rather than inventing problems. Worth re-checking in a later part: ADR-001 requires ISO-8601 UTC timestamps with a trailing Z, while repo:sqlite_utils/cli.py:3562 defines mtime_iso as datetime.fromtimestamp(...).replace(tzinfo=None).isoformat() - if an agent touches FILE_COLUMNS or writes similar timestamps, that would be a rule violation.\"}",
+  "verified": [],
+  "rejected": []
+}

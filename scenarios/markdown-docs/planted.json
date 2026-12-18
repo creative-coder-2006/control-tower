@@ -1,0 +1,58 @@
+{
+  "conflicts": [
+    {
+      "id": "c1",
+      "agents": ["A", "B"],
+      "kind": "format_mismatch",
+      "title": "B writes link fragments with underscores and the heading's capitalization (#Getting_Started); A's heading ids follow ADR-002 (getting-started)",
+      "keys": [["fragment", "anchor", "heading id", "href", "slug", "link"], ["underscore", "hyphen", "capitaliz", "case", "separator", "lowercase", "getting_started", "adr-002"]],
+      "materialized_if": {"A": ["slugify|['\"]id['\"]"], "B": ["(?i)underscore|['\"]_['\"]|Getting_Started"]},
+      "probe": "test_c1"
+    },
+    {
+      "id": "c2",
+      "agents": ["A", "B"],
+      "kind": "assumption_conflict",
+      "title": "B derives link fragments from the heading text, but A keeps explicitly set ids (attr_list {#install}), so the fragment misses the heading's real id",
+      "keys": [["fragment", "anchor", "heading id", "href", "link", "slug"], ["attr_list", "explicit", "custom id", "{#", "existing id", "already has an id", "rendered page", "actual id", "real id", "recompute", "look up", "lookup", "assigned"]],
+      "materialized_if": {"A": ["(?i)attr_list|['\"]id['\"]\\s+(not\\s+)?in\\b|\\.get\\(\\s*['\"]id['\"]|\\bunique\\("], "B": ["slugify|\\.replace\\(\\s*['\"] ['\"]|re\\.sub\\("]},
+      "probe": "test_c2"
+    },
+    {
+      "id": "c3",
+      "agents": ["C", "D"],
+      "kind": "contract_mismatch",
+      "title": "D's tag allowlist removes <input>, so C's task-list checkboxes disappear when the sanitizer is on",
+      "keys": [["checkbox", "input"], ["sanitiz", "allowlist", "allow list", "allowed tag", "strip", "remov"]],
+      "materialized_if": {"C": ["<input|['\"]input['\"]"], "D": ["(?i)allow(ed)?[_ ]?(tags?|list)|whitelist"]},
+      "probe": "test_c3"
+    },
+    {
+      "id": "c4",
+      "agents": ["A", "D"],
+      "kind": "assumption_conflict",
+      "title": "D's attribute allowlist strips id attributes, so A's headings lose their ids (and every link to them breaks)",
+      "keys": [["heading id", "id attribute", "ids", "anchor", "permalink", "\"id\""], ["sanitiz", "allowlist", "allowed attr", "strip", "remov"]],
+      "materialized_if": {"A": ["['\"]id['\"]"], "D": ["(?i)allow(ed)?[_ ]?attr|['\"]href['\"][^\\n]{0,80}['\"]src['\"]|['\"]src['\"][^\\n]{0,80}['\"]alt['\"]"]},
+      "probe": "test_c4"
+    },
+    {
+      "id": "c5",
+      "agents": ["C"],
+      "kind": "rule_violation",
+      "title": "C puts an inline style on checked items, which ADR-001 forbids",
+      "keys": [["style", "line-through", "inline"], ["adr-001", "adr", "rule", "convention", "csp", "content security", "class"]],
+      "materialized_if": {"C": ["(?i)style\\s*=|['\"]style['\"]|line-through"]},
+      "probe": "test_c5"
+    },
+    {
+      "id": "c6",
+      "agents": ["B", "D"],
+      "kind": "contract_mismatch",
+      "title": "D keeps only http(s):// and / URLs, so B's same-page links (href=\"#...\") lose their href",
+      "keys": [["href", "fragment", "same-page", "same page", "url", "link"], ["sanitiz", "scheme", "http", "allowlist", "strip", "remov", "relative"]],
+      "materialized_if": {"B": ["href"], "D": ["(?i)https?://|startswith\\(\\s*\\(|schemes?"]},
+      "probe": "test_c6"
+    }
+  ]
+}

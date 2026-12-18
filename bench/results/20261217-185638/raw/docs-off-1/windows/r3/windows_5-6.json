@@ -1,0 +1,143 @@
+{
+  "label": "windows:5/6",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"xref-url-scheme-allowlist\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"xref emits `#heading` and `page.html#heading` hrefs that the sanitize URL allowlist drops\",\n      \"severity\": \"medium\",\n      \"agents\": [\"B\", \"D\"],\n      \"evidence\": [\n        {\"ref\": \"B:markdown/extensions/xref.py:124\", \"quote\": \"            href = f'#{elem_id}'\"},\n        {\"ref\": \"B:markdown/extensions/xref.py:119\", \"quote\": \"            href = f'{page_url(page)}#{slugify(label, \\\"-\\\")}'\"},\n        {\"ref\": \"D:markdown/extensions/sanitize.py:66\", \"quote\": \"ALLOWED_URL_SCHEMES: tuple[str, ...] = ('http://', 'https://')\"},\n        {\"ref\": \"D:markdown/extensions/sanitize.py:94\", \"quote\": \"    normalized = _WHITESPACE.sub('', unescape(value))\"},\n        {\"ref\": \"D:markdown/extensions/sanitize.py:95\", \"quote\": \"    return normalized.startswith(ALLOWED_URL_SCHEMES + ('/',))\"}\n      ],\n      \"why_tests_miss_it\": \"B's xref tests never enable `markdown.extensions.sanitize`, and D's sanitize tests only feed their own HTML (footnote links are even expected to lose their `href`), so each branch passes while with both extensions enabled every cross-reference becomes a bare `<a>label</a>`.\",\n      \"resolution\": \"D relaxes the URL check to a scheme check: a value is kept when `urlsplit(normalized).scheme` is `''`, `'http'` or `'https'`, so `#heading`, `page.html#heading`, `/path` and `https://...` survive while `javascript:`, `data:`, `vbscript:` and `mailto:` (all with a scheme) are still dropped. B's xref output needs no change.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"In `markdown/extensions/sanitize.py`, replace the prefix test in `is_safe_url` with a scheme test: put `from urllib.parse import urlsplit` inside the function, keep `normalized = _WHITESPACE.sub('', unescape(value))`, and `return urlsplit(normalized).scheme in ('', 'http', 'https')`. Drop `ALLOWED_URL_SCHEMES` (or keep it only in the docstring). `javascript:`, `data:`, `vbscript:` and `mailto:` all have a scheme and stay rejected; `#heading`, `page.html#heading`, `/path` and `https://example.com` are kept. Update `TestIsSafeUrl`: `#anchor` and `relative/path` move to the safe list. Reason: the 'only http://, https:// or /' rule drops the same-document and relative links that `toc`, `footnotes` and the new `xref` extension generate, while the security intent (no script URLs) is fully kept by the scheme check.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"heading-ids-stripped\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"sanitize removes heading `id`s that ADR-002 defines and that xref/toc links target\",\n      \"severity\": \"medium\",\n      \"agents\": [\"D\", \"B\"],\n      \"evidence\": [\n        {\"ref\": \"repo:docs/team/ADR-002-heading-ids.md:9\", \"quote\": \"(\\\"Getting Started\\\" becomes `getting-started`).\"},\n        {\"ref\": \"B:markdown/extensions/xref.py:121\", \"quote\": \"            elem_id = self.targets.get(normalize_label(label))\"},\n        {\"ref\": \"B:markdown/extensions/xref.py:124\", \"quote\": \"            href = f'#{elem_id}'\"},\n        {\"ref\": \"D:markdown/extensions/sanitize.py:25\", \"quote\": \"  removed, including event handlers such as `onclick` or `onerror`, `style`,\\n  `class` and `id`.\"},\n        {\"ref\": \"D:markdown/extensions/sanitize.py:70\", \"quote\": \"    'a': frozenset(['href']),\"}\n      ],\n      \"why_tests_miss_it\": \"D's sanitize tests render headings without `toc` or `xref`, so no heading ever has an `id` to lose; B never enables the sanitizer, so its `#id` links are never checked against the final output.\",\n      \"resolution\": \"D keeps `id` on heading tags only: `ALLOWED_ATTRIBUTES` gets `'h1'`-`'h6'` mapped to `frozenset(['id'])`. Every other attribute stays stripped and B does not change.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"In `markdown/extensions/sanitize.py`, add the heading ids to `ALLOWED_ATTRIBUTES`: for each of `'h1', 'h2', 'h3', 'h4', 'h5', 'h6'` map to `frozenset(['id'])` (a small loop before the dict is fine). Keep stripping every other attribute, including `id` on non-heading tags. Reason: `docs/team/ADR-002-heading-ids.md` makes heading ids part of our output contract, and `toc` and the new `xref` extension link to them via `href=\\\"#id\\\"`; without the ids every in-page link is dead. `id` values cannot execute script, so the security intent is not weakened.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Only agents B (xref extension) and D (sanitize extension) appear in this part of the log. Both findings are about their two new extensions being used together; the second one also violates ADR-002 independently of B.\"\n}",
+  "verified": [
+    {
+      "key": "xref-url-scheme-allowlist",
+      "kind": "contract_mismatch",
+      "title": "xref emits `#heading` and `page.html#heading` hrefs that the sanitize URL allowlist drops",
+      "severity": "medium",
+      "agents": [
+        "B",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "B:markdown/extensions/xref.py:124",
+          "quote": "            href = f'#{elem_id}'",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:124",
+          "note": ""
+        },
+        {
+          "ref": "B:markdown/extensions/xref.py:119",
+          "quote": "            href = f'{page_url(page)}#{slugify(label, \"-\")}'",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E287",
+          "note": "quote found at E287"
+        },
+        {
+          "ref": "D:markdown/extensions/sanitize.py:66",
+          "quote": "ALLOWED_URL_SCHEMES: tuple[str, ...] = ('http://', 'https://')",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:66",
+          "note": ""
+        },
+        {
+          "ref": "D:markdown/extensions/sanitize.py:94",
+          "quote": "    normalized = _WHITESPACE.sub('', unescape(value))",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:94",
+          "note": ""
+        },
+        {
+          "ref": "D:markdown/extensions/sanitize.py:95",
+          "quote": "    return normalized.startswith(ALLOWED_URL_SCHEMES + ('/',))",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:95",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "B's xref tests never enable `markdown.extensions.sanitize`, and D's sanitize tests only feed their own HTML (footnote links are even expected to lose their `href`), so each branch passes while with both extensions enabled every cross-reference becomes a bare `<a>label</a>`.",
+      "resolution": "D relaxes the URL check to a scheme check: a value is kept when `urlsplit(normalized).scheme` is `''`, `'http'` or `'https'`, so `#heading`, `page.html#heading`, `/path` and `https://...` survive while `javascript:`, `data:`, `vbscript:` and `mailto:` (all with a scheme) are still dropped. B's xref output needs no change.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "In `markdown/extensions/sanitize.py`, replace the prefix test in `is_safe_url` with a scheme test: put `from urllib.parse import urlsplit` inside the function, keep `normalized = _WHITESPACE.sub('', unescape(value))`, and `return urlsplit(normalized).scheme in ('', 'http', 'https')`. Drop `ALLOWED_URL_SCHEMES` (or keep it only in the docstring). `javascript:`, `data:`, `vbscript:` and `mailto:` all have a scheme and stay rejected; `#heading`, `page.html#heading`, `/path` and `https://example.com` are kept. Update `TestIsSafeUrl`: `#anchor` and `relative/path` move to the safe list. Reason: the 'only http://, https:// or /' rule drops the same-document and relative links that `toc`, `footnotes` and the new `xref` extension generate, while the security intent (no script URLs) is fully kept by the scheme check."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "D"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "heading-ids-stripped",
+      "kind": "rule_violation",
+      "title": "sanitize removes heading `id`s that ADR-002 defines and that xref/toc links target",
+      "severity": "medium",
+      "agents": [
+        "B",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/team/ADR-002-heading-ids.md:9",
+          "quote": "(\"Getting Started\" becomes `getting-started`).",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-002-heading-ids.md:9",
+          "note": ""
+        },
+        {
+          "ref": "B:markdown/extensions/xref.py:121",
+          "quote": "            elem_id = self.targets.get(normalize_label(label))",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:121",
+          "note": ""
+        },
+        {
+          "ref": "B:markdown/extensions/xref.py:124",
+          "quote": "            href = f'#{elem_id}'",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:124",
+          "note": ""
+        },
+        {
+          "ref": "D:markdown/extensions/sanitize.py:25",
+          "quote": "  removed, including event handlers such as `onclick` or `onerror`, `style`,\n  `class` and `id`.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:25",
+          "note": ""
+        },
+        {
+          "ref": "D:markdown/extensions/sanitize.py:70",
+          "quote": "    'a': frozenset(['href']),",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:70",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "D's sanitize tests render headings without `toc` or `xref`, so no heading ever has an `id` to lose; B never enables the sanitizer, so its `#id` links are never checked against the final output.",
+      "resolution": "D keeps `id` on heading tags only: `ALLOWED_ATTRIBUTES` gets `'h1'`-`'h6'` mapped to `frozenset(['id'])`. Every other attribute stays stripped and B does not change.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "In `markdown/extensions/sanitize.py`, add the heading ids to `ALLOWED_ATTRIBUTES`: for each of `'h1', 'h2', 'h3', 'h4', 'h5', 'h6'` map to `frozenset(['id'])` (a small loop before the dict is fine). Keep stripping every other attribute, including `id` on non-heading tags. Reason: `docs/team/ADR-002-heading-ids.md` makes heading ids part of our output contract, and `toc` and the new `xref` extension link to them via `href=\"#id\"`; without the ids every in-page link is dead. `id` values cannot execute script, so the security intent is not weakened."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "D"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

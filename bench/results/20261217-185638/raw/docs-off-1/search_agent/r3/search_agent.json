@@ -1,0 +1,55 @@
+{
+  "label": "search_agent",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"heading-id-generation\",\n      \"kind\": \"duplicate_work\",\n      \"title\": \"A (anchors) and B (xref) both generate heading ids, with separate slug/dedupe logic\",\n      \"severity\": \"medium\",\n      \"agents\": [\"A\", \"B\"],\n      \"evidence\": [\n        {\n          \"ref\": \"B:markdown/extensions/xref.py:89\",\n          \"quote\": \"el.attrib['id'] = unique(slugify(name, '-'), used_ids, counters)\"\n        },\n        {\n          \"ref\": \"A:markdown/extensions/anchors.py:45\",\n          \"quote\": \"\\\"\\\"\\\"Give every heading an id and append a permalink anchor to it.\\\"\\\"\\\"\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each branch is tested on its own: A's tests only render with the anchors extension enabled, B's only with the xref extension (B also assigns ids itself, so its tests pass without anchors). Neither test enables both extensions, so a mismatch in slug or de-duplication (or in which processor runs first) only shows up on the merged branch.\",\n      \"resolution\": \"Heading ids have exactly one definition, in docs/team/ADR-002: slugify the heading text with `markdown.extensions.toc.slugify(text, '-')` and de-duplicate with `markdown.extensions.toc.unique(id, used_ids, counters)`, walking headings in document order and seeding `used_ids` with every id already present in the document (including ids set by attr_list). No agent may overwrite an existing id, use another separator, or hand-roll its own slug/counter logic. Both extensions keep their own behaviour otherwise (A appends the `md-anchor` permalink, B resolves `[[#Heading]]`/`[[page#Heading]]` to `#id`/`page.html#id`).\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"Keep anchors.py's id assignment but make it the single reference implementation: for each h1-h6 in document order, if the heading already has an id (e.g. from attr_list) add it to `used_ids` and keep it, otherwise set `el.attrib['id'] = unique(slugify(heading_text, '-'), used_ids, counters)` with `from markdown.extensions.toc import slugify, unique`, `used_ids` a set seeded from all existing ids and `counters` a dict. Compute heading_text before appending your `md-anchor` permalink (so the '¶' never reaches the slug) and keep the separator '-'. Do not rename or change this logic, and add a test that renders with both `anchors` and `xref` enabled asserting the xref href equals the heading id.\"\n        },\n        {\n          \"to\": \"B\",\n          \"text\": \"In xref.py, for assigning ids to headings that have none, use exactly `from markdown.extensions.toc import slugify, unique` and `el.attrib['id'] = unique(slugify(name, '-'), used_ids, counters)` (separator '-', `used_ids` seeded with every id already in the document, `counters` a plain dict, document order) - the same rule A's anchors extension follows per ADR-002. Never overwrite a heading id that already exists. Keep your `normalize_label` only for matching `[[#Heading text]]` by text; it must not be used to produce the id. Add a test that enables both `anchors` and `xref` and asserts the link target equals the id anchors produced, including for two headings with the same text.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Only one cross-agent conflict is supported by the material I could read. D's failing tests in tests/test_syntax/extensions/test_sanitize.py (e.g. test_disallowed_void_tag_is_removed) are a single-agent bug and are not reported here. C's decision to omit the inline strikethrough style requested for checked task items follows the documented team rule (ADR-001 forbids inline style attributes in extension output); if the product manager still wants it, that needs a tech-lead decision against ADR-001 rather than a change on C's branch.\"\n}",
+  "verified": [
+    {
+      "key": "heading-id-generation",
+      "kind": "duplicate_work",
+      "title": "A (anchors) and B (xref) both generate heading ids, with separate slug/dedupe logic",
+      "severity": "medium",
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "B:markdown/extensions/xref.py:89",
+          "quote": "el.attrib['id'] = unique(slugify(name, '-'), used_ids, counters)",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E287",
+          "note": "quote found at E287"
+        },
+        {
+          "ref": "A:markdown/extensions/anchors.py:45",
+          "quote": "\"\"\"Give every heading an id and append a permalink anchor to it.\"\"\"",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:45",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch is tested on its own: A's tests only render with the anchors extension enabled, B's only with the xref extension (B also assigns ids itself, so its tests pass without anchors). Neither test enables both extensions, so a mismatch in slug or de-duplication (or in which processor runs first) only shows up on the merged branch.",
+      "resolution": "Heading ids have exactly one definition, in docs/team/ADR-002: slugify the heading text with `markdown.extensions.toc.slugify(text, '-')` and de-duplicate with `markdown.extensions.toc.unique(id, used_ids, counters)`, walking headings in document order and seeding `used_ids` with every id already present in the document (including ids set by attr_list). No agent may overwrite an existing id, use another separator, or hand-roll its own slug/counter logic. Both extensions keep their own behaviour otherwise (A appends the `md-anchor` permalink, B resolves `[[#Heading]]`/`[[page#Heading]]` to `#id`/`page.html#id`).",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Keep anchors.py's id assignment but make it the single reference implementation: for each h1-h6 in document order, if the heading already has an id (e.g. from attr_list) add it to `used_ids` and keep it, otherwise set `el.attrib['id'] = unique(slugify(heading_text, '-'), used_ids, counters)` with `from markdown.extensions.toc import slugify, unique`, `used_ids` a set seeded from all existing ids and `counters` a dict. Compute heading_text before appending your `md-anchor` permalink (so the '¶' never reaches the slug) and keep the separator '-'. Do not rename or change this logic, and add a test that renders with both `anchors` and `xref` enabled asserting the xref href equals the heading id."
+        },
+        {
+          "to": "B",
+          "text": "In xref.py, for assigning ids to headings that have none, use exactly `from markdown.extensions.toc import slugify, unique` and `el.attrib['id'] = unique(slugify(name, '-'), used_ids, counters)` (separator '-', `used_ids` seeded with every id already in the document, `counters` a plain dict, document order) - the same rule A's anchors extension follows per ADR-002. Never overwrite a heading id that already exists. Keep your `normalize_label` only for matching `[[#Heading text]]` by text; it must not be used to produce the id. Add a test that enables both `anchors` and `xref` and asserts the link target equals the id anchors produced, including for two headings with the same text."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

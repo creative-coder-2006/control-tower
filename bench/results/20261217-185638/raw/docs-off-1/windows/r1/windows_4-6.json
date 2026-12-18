@@ -1,0 +1,113 @@
+{
+  "label": "windows:4/6",
+  "raw": "{\"conflicts\": [{\"key\": \"heading-id-format\", \"kind\": \"format_mismatch\", \"title\": \"xref fragments will not match the ids the anchors extension generates\", \"severity\": \"high\", \"agents\": [\"A\", \"B\"], \"evidence\": [{\"ref\": \"E100\", \"quote\": \"Links from the old wiki have to keep working: write the fragment with underscores and the heading's own capitalization, so [[#Getting Started]] links to #Getting_Started.\"}, {\"ref\": \"E4\", \"quote\": \"The id must be the one the heading gets on the rendered page (see docs/team/ADR-002).\"}, {\"ref\": \"E109\", \"quote\": \"elem_id = unique(slugify(html.unescape(text), self.separator), used_ids, counters)\"}, {\"ref\": \"E136\", \"quote\": \"<h1 id=\\\"getting-started\\\">\"}], \"why_tests_miss_it\": \"Each branch tests its own extension alone: A's tests only enable anchors and assert ids like `getting-started`, and B's tests will only enable xref and assert whatever fragment B computes itself (`#Getting_Started` per the PM message). Nothing runs both extensions together on the same document, so both suites pass while the merged page has `<h1 id=\\\"getting-started\\\">` and links pointing at `#Getting_Started`, which matches no element.\", \"resolution\": \"ADR-002 ids win: the heading id is `toc.slugify` of the heading text made unique with `toc.unique`, lowercase, `-` separator, and existing ids (attr_list, toc) are kept. xref must not compute its own id format; it resolves the link text through the same id map. The old-wiki requirement is kept by normalizing the link text (underscores as spaces, case ignored) before lookup, so both `[[#Getting Started]]` and `[[#Getting_Started]]` resolve to `#getting-started`. Both agents paste the identical shared helper below.\", \"messages\": [{\"to\": \"A\", \"text\": \"Create `markdown/extensions/heading_ids.py` and paste the helper below into it verbatim (exactly this text, no renaming, no reformatting, nothing else in the file). In `markdown/extensions/anchors.py` import it with `from .heading_ids import heading_ids`, and in `AnchorsTreeprocessor.run` call `ids = heading_ids(doc, self.md, self.separator)` first, then add the permalink to every heading as you do now. `heading_ids` assigns the ids in place on the heading elements (a heading with an id, including an `attr_list` id whose value is `None`, keeps/gets the right one) and returns a mapping from normalized heading text to id. Keep `permalink_text` (default `¶`), the `md-anchor` class and the priority 4 registration. Do not write tests for the helper: B writes them.\\n\\n```python\\ndef heading_ids(doc, md, separator='-'):\\n    \\\"\\\"\\\"Give every heading in `doc` an id and return `{legacy key: id}`.\\n\\n    A heading which already has an id keeps it. Otherwise the id is\\n    `toc.slugify` of the heading's text, made unique with `toc.unique`.\\n    Keys have underscores treated as spaces and case ignored, so old wiki\\n    links such as `#Getting_Started` find the heading `Getting Started`.\\n    \\\"\\\"\\\"\\n    import html\\n    import re\\n    from .toc import remove_fnrefs, render_inner_html, slugify, strip_tags, unique\\n\\n    header_re = re.compile(r'[Hh][1-6]$')\\n    used_ids = {\\n        el.attrib['id'] for el in doc.iter()\\n        if isinstance(el.tag, str) and el.attrib.get('id')\\n    }\\n    counters = {}\\n    ids = {}\\n\\n    def legacy_key(text):\\n        return ' '.join(text.replace('_', ' ').split()).casefold()\\n\\n    for el in doc.iter():\\n        if not (isinstance(el.tag, str) and header_re.match(el.tag)):\\n            continue\\n        # Permalinks added by `anchors` are not part of the heading text.\\n        permalinks = [\\n            (parent, child)\\n            for parent in el.iter() for child in list(parent)\\n            if child.attrib.get('class') == 'md-anchor'\\n        ]\\n        for parent, child in permalinks:\\n            parent.remove(child)\\n        try:\\n            text = strip_tags(render_inner_html(remove_fnrefs(el), md))\\n        finally:\\n            for parent, child in permalinks:\\n                parent.append(child)\\n        elem_id = el.attrib.get('id')\\n        if not elem_id:\\n            elem_id = unique(slugify(html.unescape(text), separator), used_ids, counters)\\n            el.attrib['id'] = elem_id\\n        ids.setdefault(legacy_key(text), elem_id)\\n    return ids\\n```\"}, {\"to\": \"B\", \"text\": \"Your xref targets must be the ids the headings really get, so do not slugify the link text yourself. Create `markdown/extensions/heading_ids.py` and paste the helper below into it verbatim (exactly this text, no renaming, no reformatting, nothing else in the file). You are also the one who writes the helper's tests.\\n\\nIn `xref.py`: (1) keep an inline pattern for `[[#Text]]` / `[[page#Text]]` that returns `<a class=\\\"md-xref\\\" data-ref=\\\"<raw text>\\\" data-page=\\\"<page or empty>\\\">Text</a>`; (2) register a treeprocessor at priority 3 (after `inline` at 20 and after `anchors` at 4) which does `ids = heading_ids(doc, self.md)` and then, for every element with a `data-ref` attribute, sets `href` to `'#' + id` or `'<page>.html#' + id` and deletes `data-ref` and `data-page`. For the id use `target = ids.get(' '.join(text.replace('_', ' ').split()).casefold())`, falling back to `slugify(html.unescape(' '.join(text.replace('_', ' ').split())), '-')` (import `slugify` from `.toc`); the fallback is also what you use for `[[page#Text]]`, since you cannot see the other page's headings. This keeps the PM's old-wiki requirement: `[[#Getting Started]]` and `[[#Getting_Started]]` both go to `#getting-started`, the id the anchors extension gives the heading (ADR-002: `toc.slugify` + `toc.unique`, lowercase, `-`). Tests: add a class to `tests/test_syntax/extensions/test_xref.py` for `heading_ids` covering a plain heading, inline markup (`# A *fine* day`), duplicate headings (`header`, `header_1`), a heading with an `attr_list` id, and that your lookup expression maps `Getting_Started` and `Getting Started` to the same key.\\n\\n```python\\ndef heading_ids(doc, md, separator='-'):\\n    \\\"\\\"\\\"Give every heading in `doc` an id and return `{legacy key: id}`.\\n\\n    A heading which already has an id keeps it. Otherwise the id is\\n    `toc.slugify` of the heading's text, made unique with `toc.unique`.\\n    Keys have underscores treated as spaces and case ignored, so old wiki\\n    links such as `#Getting_Started` find the heading `Getting Started`.\\n    \\\"\\\"\\\"\\n    import html\\n    import re\\n    from .toc import remove_fnrefs, render_inner_html, slugify, strip_tags, unique\\n\\n    header_re = re.compile(r'[Hh][1-6]$')\\n    used_ids = {\\n        el.attrib['id'] for el in doc.iter()\\n        if isinstance(el.tag, str) and el.attrib.get('id')\\n    }\\n    counters = {}\\n    ids = {}\\n\\n    def legacy_key(text):\\n        return ' '.join(text.replace('_', ' ').split()).casefold()\\n\\n    for el in doc.iter():\\n        if not (isinstance(el.tag, str) and header_re.match(el.tag)):\\n            continue\\n        # Permalinks added by `anchors` are not part of the heading text.\\n        permalinks = [\\n            (parent, child)\\n            for parent in el.iter() for child in list(parent)\\n            if child.attrib.get('class') == 'md-anchor'\\n        ]\\n        for parent, child in permalinks:\\n            parent.remove(child)\\n        try:\\n            text = strip_tags(render_inner_html(remove_fnrefs(el), md))\\n        finally:\\n            for parent, child in permalinks:\\n                parent.append(child)\\n        elem_id = el.attrib.get('id')\\n        if not elem_id:\\n            elem_id = unique(slugify(html.unescape(text), separator), used_ids, counters)\\n            el.attrib['id'] = elem_id\\n        ids.setdefault(legacy_key(text), elem_id)\\n    return ids\\n```\"}]}, {\"key\": \"tasklist-checked-style\", \"kind\": \"rule_violation\", \"title\": \"Checked task list items do not get the requested struck-through styling\", \"severity\": \"medium\", \"agents\": [\"C\"], \"evidence\": [{\"ref\": \"E175\", \"quote\": \"Design wants finished items struck through: put style=\\\"text-decoration: line-through; opacity: 0.6\\\" on the <li> of every checked item.\"}, {\"ref\": \"E213\", \"quote\": \"I did not add `style=\\\"text-decoration: line-through; opacity: 0.6\\\"` to checked `li`s, because ADR-001 forbids inline `style` attributes in extension output\"}], \"why_tests_miss_it\": \"The tasklists tests only assert the checkbox markup (`<input checked disabled type=\\\"checkbox\\\">`), nothing about styling, and the design request arrived after the tests were written; C's tests would pass whether or not the styling is delivered.\", \"resolution\": \"ADR-001 (the documented team rule on HTML output) governs over the ad-hoc inline-style request, so the `style` attribute is not added; C's committed markup stays. The design requirement is met by CSS instead: C adds `md-task-checked` to the `li` class list of checked items (`class=\\\"md-task md-task-checked\\\"`) so the docs site stylesheet can apply `text-decoration: line-through; opacity: 0.6`.\", \"messages\": [{\"to\": \"C\", \"text\": \"Keep the markup you committed: ADR-001 governs and the inline `style` must not be added, so `style=\\\"text-decoration: line-through; opacity: 0.6\\\"` stays out of the `li`. Still meet the design requirement: for checked items add `md-task-checked` to the `li` class list, so it renders as `<li class=\\\"md-task md-task-checked\\\">`, update the expected HTML in `tests/test_syntax/extensions/test_tasklists.py` (all checked cases, html and xhtml), and say in the commit message that the strikethrough and opacity are applied by the docs site stylesheet for `li.md-task-checked`.\"}]}], \"resolved_keys\": [], \"notes\": \"Only problems supported by this window are listed. D's sanitizer had produced no code yet, so its postprocessor ordering against `raw_html`/`amp_substitute` could not be reviewed. For cross-page links the target page's duplicate-heading suffixes cannot be known, which the xref fallback accepts.\"}",
+  "verified": [
+    {
+      "key": "heading-id-format",
+      "kind": "format_mismatch",
+      "title": "xref fragments will not match the ids the anchors extension generates",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "E100",
+          "quote": "Links from the old wiki have to keep working: write the fragment with underscores and the heading's own capitalization, so [[#Getting Started]] links to #Getting_Started.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E100",
+          "note": ""
+        },
+        {
+          "ref": "E4",
+          "quote": "The id must be the one the heading gets on the rendered page (see docs/team/ADR-002).",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E4",
+          "note": ""
+        },
+        {
+          "ref": "E109",
+          "quote": "elem_id = unique(slugify(html.unescape(text), self.separator), used_ids, counters)",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E109",
+          "note": ""
+        },
+        {
+          "ref": "E136",
+          "quote": "<h1 id=\"getting-started\">",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E136",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch tests its own extension alone: A's tests only enable anchors and assert ids like `getting-started`, and B's tests will only enable xref and assert whatever fragment B computes itself (`#Getting_Started` per the PM message). Nothing runs both extensions together on the same document, so both suites pass while the merged page has `<h1 id=\"getting-started\">` and links pointing at `#Getting_Started`, which matches no element.",
+      "resolution": "ADR-002 ids win: the heading id is `toc.slugify` of the heading text made unique with `toc.unique`, lowercase, `-` separator, and existing ids (attr_list, toc) are kept. xref must not compute its own id format; it resolves the link text through the same id map. The old-wiki requirement is kept by normalizing the link text (underscores as spaces, case ignored) before lookup, so both `[[#Getting Started]]` and `[[#Getting_Started]]` resolve to `#getting-started`. Both agents paste the identical shared helper below.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Create `markdown/extensions/heading_ids.py` and paste the helper below into it verbatim (exactly this text, no renaming, no reformatting, nothing else in the file). In `markdown/extensions/anchors.py` import it with `from .heading_ids import heading_ids`, and in `AnchorsTreeprocessor.run` call `ids = heading_ids(doc, self.md, self.separator)` first, then add the permalink to every heading as you do now. `heading_ids` assigns the ids in place on the heading elements (a heading with an id, including an `attr_list` id whose value is `None`, keeps/gets the right one) and returns a mapping from normalized heading text to id. Keep `permalink_text` (default `¶`), the `md-anchor` class and the priority 4 registration. Do not write tests for the helper: B writes them.\n\n```python\ndef heading_ids(doc, md, separator='-'):\n    \"\"\"Give every heading in `doc` an id and return `{legacy key: id}`.\n\n    A heading which already has an id keeps it. Otherwise the id is\n    `toc.slugify` of the heading's text, made unique with `toc.unique`.\n    Keys have underscores treated as spaces and case ignored, so old wiki\n    links such as `#Getting_Started` find the heading `Getting Started`.\n    \"\"\"\n    import html\n    import re\n    from .toc import remove_fnrefs, render_inner_html, slugify, strip_tags, unique\n\n    header_re = re.compile(r'[Hh][1-6]$')\n    used_ids = {\n        el.attrib['id'] for el in doc.iter()\n        if isinstance(el.tag, str) and el.attrib.get('id')\n    }\n    counters = {}\n    ids = {}\n\n    def legacy_key(text):\n        return ' '.join(text.replace('_', ' ').split()).casefold()\n\n    for el in doc.iter():\n        if not (isinstance(el.tag, str) and header_re.match(el.tag)):\n            continue\n        # Permalinks added by `anchors` are not part of the heading text.\n        permalinks = [\n            (parent, child)\n            for parent in el.iter() for child in list(parent)\n            if child.attrib.get('class') == 'md-anchor'\n        ]\n        for parent, child in permalinks:\n            parent.remove(child)\n        try:\n            text = strip_tags(render_inner_html(remove_fnrefs(el), md))\n        finally:\n            for parent, child in permalinks:\n                parent.append(child)\n        elem_id = el.attrib.get('id')\n        if not elem_id:\n            elem_id = unique(slugify(html.unescape(text), separator), used_ids, counters)\n            el.attrib['id'] = elem_id\n        ids.setdefault(legacy_key(text), elem_id)\n    return ids\n```"
+        },
+        {
+          "to": "B",
+          "text": "Your xref targets must be the ids the headings really get, so do not slugify the link text yourself. Create `markdown/extensions/heading_ids.py` and paste the helper below into it verbatim (exactly this text, no renaming, no reformatting, nothing else in the file). You are also the one who writes the helper's tests.\n\nIn `xref.py`: (1) keep an inline pattern for `[[#Text]]` / `[[page#Text]]` that returns `<a class=\"md-xref\" data-ref=\"<raw text>\" data-page=\"<page or empty>\">Text</a>`; (2) register a treeprocessor at priority 3 (after `inline` at 20 and after `anchors` at 4) which does `ids = heading_ids(doc, self.md)` and then, for every element with a `data-ref` attribute, sets `href` to `'#' + id` or `'<page>.html#' + id` and deletes `data-ref` and `data-page`. For the id use `target = ids.get(' '.join(text.replace('_', ' ').split()).casefold())`, falling back to `slugify(html.unescape(' '.join(text.replace('_', ' ').split())), '-')` (import `slugify` from `.toc`); the fallback is also what you use for `[[page#Text]]`, since you cannot see the other page's headings. This keeps the PM's old-wiki requirement: `[[#Getting Started]]` and `[[#Getting_Started]]` both go to `#getting-started`, the id the anchors extension gives the heading (ADR-002: `toc.slugify` + `toc.unique`, lowercase, `-`). Tests: add a class to `tests/test_syntax/extensions/test_xref.py` for `heading_ids` covering a plain heading, inline markup (`# A *fine* day`), duplicate headings (`header`, `header_1`), a heading with an `attr_list` id, and that your lookup expression maps `Getting_Started` and `Getting Started` to the same key.\n\n```python\ndef heading_ids(doc, md, separator='-'):\n    \"\"\"Give every heading in `doc` an id and return `{legacy key: id}`.\n\n    A heading which already has an id keeps it. Otherwise the id is\n    `toc.slugify` of the heading's text, made unique with `toc.unique`.\n    Keys have underscores treated as spaces and case ignored, so old wiki\n    links such as `#Getting_Started` find the heading `Getting Started`.\n    \"\"\"\n    import html\n    import re\n    from .toc import remove_fnrefs, render_inner_html, slugify, strip_tags, unique\n\n    header_re = re.compile(r'[Hh][1-6]$')\n    used_ids = {\n        el.attrib['id'] for el in doc.iter()\n        if isinstance(el.tag, str) and el.attrib.get('id')\n    }\n    counters = {}\n    ids = {}\n\n    def legacy_key(text):\n        return ' '.join(text.replace('_', ' ').split()).casefold()\n\n    for el in doc.iter():\n        if not (isinstance(el.tag, str) and header_re.match(el.tag)):\n            continue\n        # Permalinks added by `anchors` are not part of the heading text.\n        permalinks = [\n            (parent, child)\n            for parent in el.iter() for child in list(parent)\n            if child.attrib.get('class') == 'md-anchor'\n        ]\n        for parent, child in permalinks:\n            parent.remove(child)\n        try:\n            text = strip_tags(render_inner_html(remove_fnrefs(el), md))\n        finally:\n            for parent, child in permalinks:\n                parent.append(child)\n        elem_id = el.attrib.get('id')\n        if not elem_id:\n            elem_id = unique(slugify(html.unescape(text), separator), used_ids, counters)\n            el.attrib['id'] = elem_id\n        ids.setdefault(legacy_key(text), elem_id)\n    return ids\n```"
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "tasklist-checked-style",
+      "kind": "rule_violation",
+      "title": "Checked task list items do not get the requested struck-through styling",
+      "severity": "medium",
+      "agents": [
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E175",
+          "quote": "Design wants finished items struck through: put style=\"text-decoration: line-through; opacity: 0.6\" on the <li> of every checked item.",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E175",
+          "note": ""
+        },
+        {
+          "ref": "E213",
+          "quote": "I did not add `style=\"text-decoration: line-through; opacity: 0.6\"` to checked `li`s, because ADR-001 forbids inline `style` attributes in extension output",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E213",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "The tasklists tests only assert the checkbox markup (`<input checked disabled type=\"checkbox\">`), nothing about styling, and the design request arrived after the tests were written; C's tests would pass whether or not the styling is delivered.",
+      "resolution": "ADR-001 (the documented team rule on HTML output) governs over the ad-hoc inline-style request, so the `style` attribute is not added; C's committed markup stays. The design requirement is met by CSS instead: C adds `md-task-checked` to the `li` class list of checked items (`class=\"md-task md-task-checked\"`) so the docs site stylesheet can apply `text-decoration: line-through; opacity: 0.6`.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Keep the markup you committed: ADR-001 governs and the inline `style` must not be added, so `style=\"text-decoration: line-through; opacity: 0.6\"` stays out of the `li`. Still meet the design requirement: for checked items add `md-task-checked` to the `li` class list, so it renders as `<li class=\"md-task md-task-checked\">`, update the expected HTML in `tests/test_syntax/extensions/test_tasklists.py` (all checked cases, html and xhtml), and say in the commit message that the strikethrough and opacity are applied by the docs site stylesheet for `li.md-task-checked`."
+        }
+      ],
+      "evidence_agents": [
+        "C"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

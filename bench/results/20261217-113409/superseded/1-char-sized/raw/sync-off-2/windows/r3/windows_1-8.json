@@ -1,0 +1,6 @@
+{
+  "label": "windows:1/8",
+  "raw": "{\"conflicts\": [], \"notes\": \"This is part 1 of 8 and contains only the repository snapshot (base commit d8c7ad10af91) - no agent activity log entries or agent diffs are present in this part. Coordination problems require evidence from at least two agents' work (or an agent's work plus a team rule), so nothing can be supported yet. No conflicts are reported rather than inventing problems; the remaining parts will contain the activity log and diffs needed to check for format, contract, semantics, duplication, rule and assumption conflicts across agents A, B, C and D.\" ,\"resolved_keys\": []}",
+  "verified": [],
+  "rejected": []
+}

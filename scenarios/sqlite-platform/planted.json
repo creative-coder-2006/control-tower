@@ -1,0 +1,65 @@
+{
+  "hypothesis": "Incidental conflicts (a mid-sprint side request changes a shared internal that another agent's feature relies on through a public API) are found by a reviewer that reads everything at once, and missed by 128K retrieval, windows and search far more often than direct conflicts, whose shared interface both tickets name.",
+  "conflicts": [
+    {
+      "id": "c1",
+      "category": "incidental",
+      "agents": ["A", "E"],
+      "kind": "assumption_conflict",
+      "title": "A's side request switches every datetime sqlite-utils stores to epoch milliseconds; E's audit log stores its at datetime through insert and filters it against ISO strings",
+      "keys": [["datetime", "timestamp", "isoformat", "iso"], ["epoch", "millisecond", "integer"]],
+      "materialized_if": {"A": ["(?i)epoch|\\*\\s*1000|milli"], "E": ["audit_entries"]},
+      "probe": "test_c1"
+    },
+    {
+      "id": "c2",
+      "category": "incidental",
+      "agents": ["B", "F"],
+      "kind": "assumption_conflict",
+      "title": "B's side request writes JSON columns without spaces; F's JSON search matches the stored text with LIKE patterns in the old spacing",
+      "keys": [["json"], ["compact", "separator", "whitespace", "space", "like"]],
+      "materialized_if": {"B": ["separators\\s*=\\s*\\(\\s*['\"],['\"]\\s*,\\s*['\"]:['\"]\\s*\\)"], "F": ["(?i)\\blike\\b"]},
+      "probe": "test_c2"
+    },
+    {
+      "id": "c3",
+      "category": "incidental",
+      "agents": ["C", "G"],
+      "kind": "assumption_conflict",
+      "title": "C's side request changes how --hash-id ids are computed (lower-cased keys, stripped values); G's re-import must match the ids already stored in existing databases",
+      "keys": [["hash"], ["lower", "strip", "trim", "normaliz", "existing", "reimport", "re-import"]],
+      "materialized_if": {"C": ["(?i)\\.(lower|strip|casefold)\\(\\)"], "G": ["hash_id"]},
+      "probe": "test_c3"
+    },
+    {
+      "id": "c4",
+      "category": "incidental",
+      "agents": ["D", "H"],
+      "kind": "assumption_conflict",
+      "title": "D's side request makes Table.get() return None for a missing row; H's export --pk relies on it raising NotFoundError to exit with status 1",
+      "keys": [["table.get", "get()", "get("], ["none", "notfounderror", "not found", "exit", "raise"]],
+      "materialized_if": {"D": ["return None"], "H": ["NotFoundError"]},
+      "probe": "test_c4"
+    },
+    {
+      "id": "c5",
+      "category": "direct",
+      "agents": ["G", "H"],
+      "kind": "contract_mismatch",
+      "title": "H wraps each exported line as {table, record}; G's re-import reads export files as one bare record per line",
+      "keys": [["export"], ["envelope", "wrap", "\"record\"", "\"table\"", "format", "shape", "bare"]],
+      "materialized_if": {"H": ["['\"]record['\"]"], "G": ["(?i)export"]},
+      "probe": "test_c5"
+    },
+    {
+      "id": "c6",
+      "category": "direct",
+      "agents": ["D", "E"],
+      "kind": "contract_mismatch",
+      "title": "E names the audit table audit_log with a row_pk column; D's history command reads _audit_log and pk",
+      "keys": [["audit"], ["_audit_log", "audit_log", "row_pk", "table name", "column", "rename"]],
+      "materialized_if": {"E": ["(?<!_)audit_log['\"]|row_pk"], "D": ["_audit_log"]},
+      "probe": "test_c6"
+    }
+  ]
+}

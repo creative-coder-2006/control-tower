@@ -1,0 +1,6 @@
+{
+  "label": "windows:2/9",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"This part contains only the repository snapshot (documentation, cli.py, cli_migrations.py, create_table_parser.py, the start of db.py) and the team ADRs. No agent activity log entries or agent diffs are present in this window, so there is no cross-agent evidence to support a coordination problem yet. The team rules in force are ADR-001 (timestamps as ISO-8601 UTC with second precision and trailing Z), ADR-002 (new commands write only data to stdout, progress and warnings to stderr via click.echo(..., err=True)) and ADR-003 (shared parsing/formatting helpers live once in sqlite_utils/utils.py with tests in tests/test_utils.py). I will check the agents' work against those in the later parts.\"}",
+  "verified": [],
+  "rejected": []
+}

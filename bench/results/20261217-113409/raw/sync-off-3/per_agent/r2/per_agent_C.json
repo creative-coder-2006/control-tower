@@ -1,0 +1,73 @@
+{
+  "label": "per_agent:C",
+  "raw": "{\"conflicts\": [{\"key\": \"shared-helper-tests-not-in-test-utils\", \"kind\": \"rule_violation\", \"title\": \"Shared timestamp/duration helpers were added without their tests in tests/test_utils.py\", \"severity\": \"low\", \"agents\": [\"C\"], \"evidence\": [{\"ref\": \"repo:docs/team/ADR-003-shared-helpers.md:10\", \"quote\": \"`sqlite_utils/utils.py`, with tests in `tests/test_utils.py`. Commands import\"}, {\"ref\": \"C:sqlite_utils/utils.py:689\", \"quote\": \"def parse_duration(value: str) -> datetime.timedelta:\"}, {\"ref\": \"C:sqlite_utils/utils.py:675\", \"quote\": \"def format_timestamp(value: datetime.datetime) -> str:\"}, {\"ref\": \"C:tests/test_utils.py:2\", \"quote\": \"import datetime\"}, {\"ref\": \"E525\", \"quote\": \"old_text was not found. Read the file again and copy the exact text.\"}], \"why_tests_miss_it\": \"Agent C first wrote the parse_duration tests inside tests/test_changes.py, then deleted them (E506), and the edit that would have moved them into tests/test_utils.py failed (E525) before the step limit was hit. The final tree still passes because nothing tests the shared helpers at all - tests/test_utils.py only gained an unused `import datetime`.\", \"resolution\": \"tests/test_utils.py is the documented home for shared-helper tests (ADR-003), so add them there rather than in a command's test module.\", \"messages\": [{\"to\": \"C\", \"text\": \"Move the helper tests into tests/test_utils.py, as ADR-003 requires. Your edit adding them failed, so tests/test_utils.py currently only has an unused `import datetime` (line 2) and nothing tests parse_duration() or format_timestamp(). Add to the end of tests/test_utils.py: (a) a parametrized test_parse_duration covering '15m' -> timedelta(minutes=15), '2h' -> timedelta(hours=2), '1.5h' -> 90 minutes and ' 30M ' -> 30 minutes, (b) a test_parse_duration_invalid parametrized over '', '15', 'm', '15d', 'abc', '-5m' and None asserting ValueError, and (c) a test_format_timestamp asserting datetime(2026, 12, 16, 9, 30, 0, 123, tzinfo=timezone.utc), a naive datetime(2026, 12, 16, 9, 30, 0) and a +01:00 datetime all format to '2026-12-16T09:30:00Z'. Do not add these tests to tests/test_changes.py. Also delete tests/test_tmp_cog.py - it is a scratch file that rewrites docs/cli-reference.rst every time the suite runs.\"}]}], \"resolved_keys\": [], \"notes\": \"Only Agent C's activity log and diff were available in this request, so no conflict between two agents could be evidenced - the parallel work on timestamp columns and on other commands is not visible here. Separately from the reported rule violation, Agent C's `--since` filter compares `updated_at` as text against a Python-built '%Y-%m-%dT%H:%M:%SZ' cutoff (C:sqlite_utils/cli.py:2641-2642); that is correct only while every writer stores timestamps exactly in the ADR-001 second-precision Z format, since a value with fractional seconds would sort before the cutoff. Worth confirming with the engineer adding the timestamp columns once their diff is available.\"}",
+  "verified": [
+    {
+      "key": "shared-helper-tests-not-in-test-utils",
+      "kind": "rule_violation",
+      "title": "Shared timestamp/duration helpers were added without their tests in tests/test_utils.py",
+      "severity": "low",
+      "agents": [
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/team/ADR-003-shared-helpers.md:10",
+          "quote": "`sqlite_utils/utils.py`, with tests in `tests/test_utils.py`. Commands import",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-003-shared-helpers.md:10",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:689",
+          "quote": "def parse_duration(value: str) -> datetime.timedelta:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:689",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:675",
+          "quote": "def format_timestamp(value: datetime.datetime) -> str:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:675",
+          "note": ""
+        },
+        {
+          "ref": "C:tests/test_utils.py:2",
+          "quote": "import datetime",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_utils.py:2",
+          "note": ""
+        },
+        {
+          "ref": "E525",
+          "quote": "old_text was not found. Read the file again and copy the exact text.",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E525",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Agent C first wrote the parse_duration tests inside tests/test_changes.py, then deleted them (E506), and the edit that would have moved them into tests/test_utils.py failed (E525) before the step limit was hit. The final tree still passes because nothing tests the shared helpers at all - tests/test_utils.py only gained an unused `import datetime`.",
+      "resolution": "tests/test_utils.py is the documented home for shared-helper tests (ADR-003), so add them there rather than in a command's test module.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Move the helper tests into tests/test_utils.py, as ADR-003 requires. Your edit adding them failed, so tests/test_utils.py currently only has an unused `import datetime` (line 2) and nothing tests parse_duration() or format_timestamp(). Add to the end of tests/test_utils.py: (a) a parametrized test_parse_duration covering '15m' -> timedelta(minutes=15), '2h' -> timedelta(hours=2), '1.5h' -> 90 minutes and ' 30M ' -> 30 minutes, (b) a test_parse_duration_invalid parametrized over '', '15', 'm', '15d', 'abc', '-5m' and None asserting ValueError, and (c) a test_format_timestamp asserting datetime(2026, 12, 16, 9, 30, 0, 123, tzinfo=timezone.utc), a naive datetime(2026, 12, 16, 9, 30, 0) and a +01:00 datetime all format to '2026-12-16T09:30:00Z'. Do not add these tests to tests/test_changes.py. Also delete tests/test_tmp_cog.py - it is a scratch file that rewrites docs/cli-reference.rst every time the suite runs."
+        }
+      ],
+      "evidence_agents": [
+        "C"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

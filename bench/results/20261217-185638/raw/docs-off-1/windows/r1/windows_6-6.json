@@ -1,0 +1,177 @@
+{
+  "label": "windows:6/6",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"agents\": [\"A\", \"B\"],\n      \"evidence\": [\n        {\"quote\": \"md.treeprocessors.register(self.TreeProcessorClass(md, self.getConfigs()), 'anchors', 4)\", \"ref\": \"A:markdown/extensions/anchors.py:115\"},\n        {\"quote\": \"md.treeprocessors.register(XrefTreeprocessor(md, self.getConfigs()), 'xref', 4)\", \"ref\": \"B:markdown/extensions/xref.py:199\"},\n        {\"quote\": \"anchor.text = self.permalink_text\", \"ref\": \"A:markdown/extensions/anchors.py:73\"},\n        {\"quote\": \"name = ''.join(el.itertext())\", \"ref\": \"B:markdown/extensions/xref.py:89\"},\n        {\"quote\": \"# Runs after `toc` (priority 5) so that heading ids are already set.\", \"ref\": \"B:markdown/extensions/xref.py:198\"},\n        {\"quote\": \"# The heading anchors extension is responsible for ids, not this one.\", \"ref\": \"B:tests/test_syntax/extensions/test_xref.py:67\"}\n      ],\n      \"key\": \"xref-anchors-priority\",\n      \"kind\": \"assumption_conflict\",\n      \"messages\": [\n        {\n          \"text\": \"Two changes in markdown/extensions/xref.py. The new `anchors` extension (agent A) also registers a treeprocessor at priority 4 and appends `<a class=\\\"md-anchor\\\" href=\\\"#id\\\">¶</a>` to every heading, so with the current priorities the result depends on extension load order, and when anchors runs first `''.join(el.itertext())` includes the `¶`.\\n\\n1. Register xref at priority 3 instead of 4: `md.treeprocessors.register(XrefTreeprocessor(md, self.getConfigs()), 'xref', 3)`, change the comment to `# Runs after `toc` (5) and `anchors` (4) so heading ids are already set.`, and update the priority in the docstring table.\\n\\n2. Add this function verbatim at module level next to `normalize_label` (do not rename it), and in `collect_targets` use `name = heading_text(el)` instead of `name = ''.join(el.itertext())`:\\n\\n```python\\ndef heading_text(el: etree.Element) -> str:\\n    \\\"\\\"\\\" Return the text of a heading, ignoring any permalink anchors in it. \\\"\\\"\\\"\\n    parts = [el.text]\\n    for child in el:\\n        if child.tag != 'a':\\n            parts.append(''.join(child.itertext()))\\n        parts.append(child.tail)\\n    return ''.join(part for part in parts if part)\\n```\\n\\nAdd a regression test with `extensions=[XrefExtension(), 'toc', 'attr_list']`, `extension_configs={'toc': {'permalink': '¶'}}` and input `## Setup {#install}\\\\n\\\\nSee [[#Setup]].`, asserting the link is `<a class=\\\"md-xref\\\" href=\\\"#install\\\">Setup</a>` (run it to get the exact expected HTML). Without the fix it emits `href=\\\"#setup\\\"`.\",\n          \"to\": \"B\"\n        }\n      ],\n      \"resolution\": \"B registers `xref` at treeprocessor priority 3 so it runs after `anchors` (4), and computes heading names with a helper that skips `a` children instead of using `''.join(el.itertext())`.\",\n      \"severity\": \"high\",\n      \"title\": \"xref and anchors both register at treeprocessor priority 4; xref then reads heading text polluted by anchors' permalink\",\n      \"why_tests_miss_it\": \"No test enables both extensions: A's tests never load xref and B's tests never load anchors (only toc), so each branch sees heading text without a permalink. The equal priority makes the failing order depend on extension load order, which nothing exercises; B's explicit-id test passes only because anchors is absent.\"\n    },\n    {\n      \"agents\": [\"A\", \"B\", \"D\"],\n      \"evidence\": [\n        {\"quote\": \"href = f'#{elem_id}'\", \"ref\": \"B:markdown/extensions/xref.py:121\"},\n        {\"quote\": \"'<p>See <a class=\\\"md-xref\\\" href=\\\"#getting-started\\\">Getting Started</a>.</p>',\", \"ref\": \"B:tests/test_syntax/extensions/test_xref.py:47\"},\n        {\"quote\": \"anchor.attrib['href'] = '#' + elem_id\", \"ref\": \"A:markdown/extensions/anchors.py:72\"},\n        {\"quote\": \"el.attrib['id'] = elem_id\", \"ref\": \"A:markdown/extensions/anchors.py:65\"},\n        {\"quote\": \"return normalized.startswith(ALLOWED_URL_SCHEMES + ('/',))\", \"ref\": \"D:markdown/extensions/sanitize.py:95\"},\n        {\"quote\": \"'a': frozenset(['href']),\", \"ref\": \"D:markdown/extensions/sanitize.py:71\"},\n        {\"quote\": \"if name not in allowed:\", \"ref\": \"D:markdown/extensions/sanitize.py:148\"},\n        {\"quote\": \"'#anchor',\", \"ref\": \"D:tests/test_syntax/extensions/test_sanitize.py:179\"}\n      ],\n      \"key\": \"sanitize-internal-links\",\n      \"kind\": \"contract_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"Your sanitizer removes the links and ids the rest of the library generates: `is_safe_url` rejects every fragment and relative URL, and `_handle_tag` drops `id`, so `Markdown(extensions=['toc', 'xref', 'sanitize'])` renders `[[#Heading]]` as `<a>Heading</a>` and leaves toc links pointing at headings with no id.\\n\\n1. Replace `is_safe_url` with (keep the name and signature):\\n\\n```python\\ndef is_safe_url(value: str) -> bool:\\n    \\\"\\\"\\\" Return `True` unless `value` has a URL scheme other than http or https. \\\"\\\"\\\"\\n    normalized = _WHITESPACE.sub('', unescape(value))\\n    if re.match(r'^[a-zA-Z][a-zA-Z0-9+.-]*:', normalized):\\n        return normalized.startswith(ALLOWED_URL_SCHEMES)\\n    return True\\n```\\n\\nThis still rejects `javascript:` (in any case or obfuscation), `data:`, `vbscript:`, `mailto:` and `https:/example.com`, but keeps `#anchor`, `relative/path` and `//example.com`. In tests/test_syntax/extensions/test_sanitize.py remove `'#anchor'` and `'relative/path'` from the unsafe tuples (around lines 179-180 and 310-311), add them to the safe URL test, add a render test expecting `<a href=\\\"#anchor\\\">link</a>` to be kept, and update the module docstring.\\n\\n2. Keep `id` on headings. Add `ID_TAGS: frozenset[str] = frozenset(['h1', 'h2', 'h3', 'h4', 'h5', 'h6'])` beside ALLOWED_TAGS, and in `_handle_tag`, before `if name not in allowed:`, add:\\n\\n```python\\nif name == 'id' and tag in ID_TAGS:\\n    kept.append((name, value))\\n    continue\\n```\\n\\nUpdate the docstring (it promises to remove `id`) and add a test that `<h1 id=\\\"x\\\">Heading</h1>` survives, plus one that `Markdown(extensions=['markdown.extensions.sanitize', 'toc'])` keeps the heading ids its toc links point at.\",\n          \"to\": \"D\"\n        }\n      ],\n      \"resolution\": \"D allows scheme-less URLs (fragments and relative paths) in `is_safe_url` while still rejecting every non-http(s) scheme, and keeps `id` attributes on headings, so toc/anchors/xref links survive sanitization.\",\n      \"severity\": \"medium\",\n      \"title\": \"sanitize removes the fragment/relative hrefs and heading ids that toc, anchors and xref generate\",\n      \"why_tests_miss_it\": \"D's tests assert the strict policy (for example that '#anchor' must be removed) and A's/B's tests never enable sanitize, so the library's own fragment links and heading ids are never rendered through the sanitizer.\"\n    }\n  ],\n  \"notes\": \"C's tasklists extension does not conflict with A, B or the block parser. Not raised as a conflict: sanitize also drops the `md-anchor`/`md-xref` classes and tasklists' `<input>` checkbox (`input` is not in ALLOWED_TAGS); that may be intended strictness, but it should be documented as an incompatibility. D's log ends at the step limit, so its branch should be re-run before merge.\",\n  \"resolved_keys\": []\n}",
+  "verified": [
+    {
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "quote": "md.treeprocessors.register(self.TreeProcessorClass(md, self.getConfigs()), 'anchors', 4)",
+          "ref": "A:markdown/extensions/anchors.py:115",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:115",
+          "note": ""
+        },
+        {
+          "quote": "md.treeprocessors.register(XrefTreeprocessor(md, self.getConfigs()), 'xref', 4)",
+          "ref": "B:markdown/extensions/xref.py:199",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:199",
+          "note": ""
+        },
+        {
+          "quote": "anchor.text = self.permalink_text",
+          "ref": "A:markdown/extensions/anchors.py:73",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:73",
+          "note": ""
+        },
+        {
+          "quote": "name = ''.join(el.itertext())",
+          "ref": "B:markdown/extensions/xref.py:89",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:89",
+          "note": ""
+        },
+        {
+          "quote": "# Runs after `toc` (priority 5) so that heading ids are already set.",
+          "ref": "B:markdown/extensions/xref.py:198",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:198",
+          "note": ""
+        },
+        {
+          "quote": "# The heading anchors extension is responsible for ids, not this one.",
+          "ref": "B:tests/test_syntax/extensions/test_xref.py:67",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tests/test_syntax/extensions/test_xref.py:67",
+          "note": ""
+        }
+      ],
+      "key": "xref-anchors-priority",
+      "kind": "assumption_conflict",
+      "messages": [
+        {
+          "text": "Two changes in markdown/extensions/xref.py. The new `anchors` extension (agent A) also registers a treeprocessor at priority 4 and appends `<a class=\"md-anchor\" href=\"#id\">¶</a>` to every heading, so with the current priorities the result depends on extension load order, and when anchors runs first `''.join(el.itertext())` includes the `¶`.\n\n1. Register xref at priority 3 instead of 4: `md.treeprocessors.register(XrefTreeprocessor(md, self.getConfigs()), 'xref', 3)`, change the comment to `# Runs after `toc` (5) and `anchors` (4) so heading ids are already set.`, and update the priority in the docstring table.\n\n2. Add this function verbatim at module level next to `normalize_label` (do not rename it), and in `collect_targets` use `name = heading_text(el)` instead of `name = ''.join(el.itertext())`:\n\n```python\ndef heading_text(el: etree.Element) -> str:\n    \"\"\" Return the text of a heading, ignoring any permalink anchors in it. \"\"\"\n    parts = [el.text]\n    for child in el:\n        if child.tag != 'a':\n            parts.append(''.join(child.itertext()))\n        parts.append(child.tail)\n    return ''.join(part for part in parts if part)\n```\n\nAdd a regression test with `extensions=[XrefExtension(), 'toc', 'attr_list']`, `extension_configs={'toc': {'permalink': '¶'}}` and input `## Setup {#install}\\n\\nSee [[#Setup]].`, asserting the link is `<a class=\"md-xref\" href=\"#install\">Setup</a>` (run it to get the exact expected HTML). Without the fix it emits `href=\"#setup\"`.",
+          "to": "B"
+        }
+      ],
+      "resolution": "B registers `xref` at treeprocessor priority 3 so it runs after `anchors` (4), and computes heading names with a helper that skips `a` children instead of using `''.join(el.itertext())`.",
+      "severity": "high",
+      "title": "xref and anchors both register at treeprocessor priority 4; xref then reads heading text polluted by anchors' permalink",
+      "why_tests_miss_it": "No test enables both extensions: A's tests never load xref and B's tests never load anchors (only toc), so each branch sees heading text without a permalink. The equal priority makes the failing order depend on extension load order, which nothing exercises; B's explicit-id test passes only because anchors is absent.",
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "A",
+        "B",
+        "D"
+      ],
+      "evidence": [
+        {
+          "quote": "href = f'#{elem_id}'",
+          "ref": "B:markdown/extensions/xref.py:121",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:121",
+          "note": ""
+        },
+        {
+          "quote": "'<p>See <a class=\"md-xref\" href=\"#getting-started\">Getting Started</a>.</p>',",
+          "ref": "B:tests/test_syntax/extensions/test_xref.py:47",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tests/test_syntax/extensions/test_xref.py:47",
+          "note": ""
+        },
+        {
+          "quote": "anchor.attrib['href'] = '#' + elem_id",
+          "ref": "A:markdown/extensions/anchors.py:72",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:72",
+          "note": ""
+        },
+        {
+          "quote": "el.attrib['id'] = elem_id",
+          "ref": "A:markdown/extensions/anchors.py:65",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:65",
+          "note": ""
+        },
+        {
+          "quote": "return normalized.startswith(ALLOWED_URL_SCHEMES + ('/',))",
+          "ref": "D:markdown/extensions/sanitize.py:95",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:95",
+          "note": ""
+        },
+        {
+          "quote": "'a': frozenset(['href']),",
+          "ref": "D:markdown/extensions/sanitize.py:71",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:71",
+          "note": ""
+        },
+        {
+          "quote": "if name not in allowed:",
+          "ref": "D:markdown/extensions/sanitize.py:148",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:148",
+          "note": ""
+        },
+        {
+          "quote": "'#anchor',",
+          "ref": "D:tests/test_syntax/extensions/test_sanitize.py:179",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_syntax/extensions/test_sanitize.py:179",
+          "note": ""
+        }
+      ],
+      "key": "sanitize-internal-links",
+      "kind": "contract_mismatch",
+      "messages": [
+        {
+          "text": "Your sanitizer removes the links and ids the rest of the library generates: `is_safe_url` rejects every fragment and relative URL, and `_handle_tag` drops `id`, so `Markdown(extensions=['toc', 'xref', 'sanitize'])` renders `[[#Heading]]` as `<a>Heading</a>` and leaves toc links pointing at headings with no id.\n\n1. Replace `is_safe_url` with (keep the name and signature):\n\n```python\ndef is_safe_url(value: str) -> bool:\n    \"\"\" Return `True` unless `value` has a URL scheme other than http or https. \"\"\"\n    normalized = _WHITESPACE.sub('', unescape(value))\n    if re.match(r'^[a-zA-Z][a-zA-Z0-9+.-]*:', normalized):\n        return normalized.startswith(ALLOWED_URL_SCHEMES)\n    return True\n```\n\nThis still rejects `javascript:` (in any case or obfuscation), `data:`, `vbscript:`, `mailto:` and `https:/example.com`, but keeps `#anchor`, `relative/path` and `//example.com`. In tests/test_syntax/extensions/test_sanitize.py remove `'#anchor'` and `'relative/path'` from the unsafe tuples (around lines 179-180 and 310-311), add them to the safe URL test, add a render test expecting `<a href=\"#anchor\">link</a>` to be kept, and update the module docstring.\n\n2. Keep `id` on headings. Add `ID_TAGS: frozenset[str] = frozenset(['h1', 'h2', 'h3', 'h4', 'h5', 'h6'])` beside ALLOWED_TAGS, and in `_handle_tag`, before `if name not in allowed:`, add:\n\n```python\nif name == 'id' and tag in ID_TAGS:\n    kept.append((name, value))\n    continue\n```\n\nUpdate the docstring (it promises to remove `id`) and add a test that `<h1 id=\"x\">Heading</h1>` survives, plus one that `Markdown(extensions=['markdown.extensions.sanitize', 'toc'])` keeps the heading ids its toc links point at.",
+          "to": "D"
+        }
+      ],
+      "resolution": "D allows scheme-less URLs (fragments and relative paths) in `is_safe_url` while still rejecting every non-http(s) scheme, and keeps `id` attributes on headings, so toc/anchors/xref links survive sanitization.",
+      "severity": "medium",
+      "title": "sanitize removes the fragment/relative hrefs and heading ids that toc, anchors and xref generate",
+      "why_tests_miss_it": "D's tests assert the strict policy (for example that '#anchor' must be removed) and A's/B's tests never enable sanitize, so the library's own fragment links and heading ids are never rendered through the sanitizer.",
+      "evidence_agents": [
+        "A",
+        "B",
+        "D"
+      ],
+      "quotes_checked": 8,
+      "quotes_verified": 8,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

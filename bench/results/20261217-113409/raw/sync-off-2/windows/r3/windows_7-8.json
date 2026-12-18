@@ -1,0 +1,67 @@
+{
+  "label": "windows:7/8",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"updated-at-timestamp-format\",\n      \"kind\": \"format_mismatch\",\n      \"title\": \"rows-since compares updated_at lexicographically, but apply-changes stores the feed timestamp verbatim\",\n      \"severity\": \"medium\",\n      \"agents\": [\"B\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E371\",\n          \"quote\": \"``since`` is compared as text against the ``updated_at`` values\"\n        },\n        {\n          \"ref\": \"E389\",\n          \"quote\": \"return moment.strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")\"\n        },\n        {\n          \"ref\": \"D:sqlite_utils/cli.py:1669\",\n          \"quote\": \"row[\\\"updated_at\\\"] = event[\\\"timestamp\\\"]\"\n        },\n        {\n          \"ref\": \"D:sqlite_utils/cli.py:1659\",\n          \"quote\": \"if not isinstance(timestamp, str):\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Every test value on both branches is already in the canonical `...Z` form: B's fixture rows all end in `Z` (e.g. `2026-12-16T09:00:00Z`) and D's feed events use `2026-12-16T09:30:00Z`, so neither branch ever exercises a timestamp that apply-changes would preserve verbatim but rows-since would mis-order.\",\n      \"resolution\": \"Keep apply-changes storing the feed timestamp as-is (ADR-001: ISO-8601 UTC strings applied as-is) and make rows-since compare parsed instants rather than raw text.\",\n      \"messages\": [\n        {\n          \"to\": \"B\",\n          \"text\": \"In sqlite_utils/db.py rows_since you compare updated_at as text, but apply-changes writes the event timestamp verbatim (only checked with isinstance(timestamp, str)), so values like `2026-12-16T09:30:00+00:00` or `2026-12-16 09:30:00` sort before `2026-12-16T09:30:00Z` and are silently dropped. Replace the call with `self.rows_where(\\\"datetime(updated_at) >= datetime(:since)\\\", {\\\"since\\\": since}, order_by=\\\"datetime(updated_at)\\\")` (use `strftime('%Y-%m-%dT%H:%M:%SZ', updated_at) >= :since` if you need older SQLite). Keep parse_since returning the canonical `%Y-%m-%dT%H:%M:%SZ` string, update the docstring, and add a test row whose updated_at is `2026-12-16T09:30:00+00:00`.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Part 7 of 8: only activity-log entries E353-E515 are visible, so A's and C's work could not be reviewed in this window. B and D both stopped at their step limits with uncommitted/final work in progress (B committed a row of failing-then-patched tests, D committed temporary help-capture files), so later parts may change this picture.\"\n}",
+  "verified": [
+    {
+      "key": "updated-at-timestamp-format",
+      "kind": "format_mismatch",
+      "title": "rows-since compares updated_at lexicographically, but apply-changes stores the feed timestamp verbatim",
+      "severity": "medium",
+      "agents": [
+        "B",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E371",
+          "quote": "``since`` is compared as text against the ``updated_at`` values",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E371",
+          "note": ""
+        },
+        {
+          "ref": "E389",
+          "quote": "return moment.strftime(\"%Y-%m-%dT%H:%M:%SZ\")",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E389",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1669",
+          "quote": "row[\"updated_at\"] = event[\"timestamp\"]",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1669",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1659",
+          "quote": "if not isinstance(timestamp, str):",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1659",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Every test value on both branches is already in the canonical `...Z` form: B's fixture rows all end in `Z` (e.g. `2026-12-16T09:00:00Z`) and D's feed events use `2026-12-16T09:30:00Z`, so neither branch ever exercises a timestamp that apply-changes would preserve verbatim but rows-since would mis-order.",
+      "resolution": "Keep apply-changes storing the feed timestamp as-is (ADR-001: ISO-8601 UTC strings applied as-is) and make rows-since compare parsed instants rather than raw text.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "In sqlite_utils/db.py rows_since you compare updated_at as text, but apply-changes writes the event timestamp verbatim (only checked with isinstance(timestamp, str)), so values like `2026-12-16T09:30:00+00:00` or `2026-12-16 09:30:00` sort before `2026-12-16T09:30:00Z` and are silently dropped. Replace the call with `self.rows_where(\"datetime(updated_at) >= datetime(:since)\", {\"since\": since}, order_by=\"datetime(updated_at)\")` (use `strftime('%Y-%m-%dT%H:%M:%SZ', updated_at) >= :since` if you need older SQLite). Keep parse_since returning the canonical `%Y-%m-%dT%H:%M:%SZ` string, update the docstring, and add a test row whose updated_at is `2026-12-16T09:30:00+00:00`."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "D"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

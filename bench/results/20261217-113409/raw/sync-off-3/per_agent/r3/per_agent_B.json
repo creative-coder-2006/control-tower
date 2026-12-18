@@ -1,0 +1,103 @@
+{
+  "label": "per_agent:B",
+  "raw": "{\"conflicts\": [{\"key\": \"rows-since-docs\", \"kind\": \"rule_violation\", \"title\": \"New rows-since command is not documented, so test_docs and cog --check fail\", \"severity\": \"medium\", \"agents\": [\"B\"], \"evidence\": [{\"ref\": \"B:sqlite_utils/cli.py:2571\", \"quote\": \"@cli.command(name=\\\"rows-since\\\")\"}, {\"ref\": \"repo:tests/test_docs.py:32\", \"quote\": \"@pytest.mark.parametrize(\\\"command\\\", cli.cli.commands.keys())\"}, {\"ref\": \"repo:tests/test_docs.py:34\", \"quote\": \"assert command in documented_commands\"}, {\"ref\": \"repo:Justfile:21\", \"quote\": \"  uv run cog --check README.md docs/*.rst\"}], \"why_tests_miss_it\": \"B only ran tests/test_rows_since.py, tests/test_utils.py, tests/test_cli.py and tests/test_rows.py. The documentation check lives in tests/test_docs.py, which parametrizes over every registered CLI command and reads docs/cli.rst, and the cog staleness check only runs from `just lint` - neither was executed, so the new command's missing docs went unnoticed.\", \"resolution\": \"Every CLI command must be documented in docs/cli.rst, and docs/cli-reference.rst is cog-generated from the command registry - a new command breaks both `tests/test_docs.py` and `just lint` until the docs are added and regenerated. B owns the fix since the command is B's.\", \"messages\": [{\"to\": \"B\", \"text\": \"You added the `rows-since` command but no documentation for it, which breaks the repository's documentation checks: tests/test_docs.py fails for any command not mentioned in docs/cli.rst, and `just lint` runs `cog --check README.md docs/*.rst`, which fails because docs/cli-reference.rst is stale. Please add a `rows-since` section to docs/cli.rst next to the `rows` section, using the anchor `.. _cli_rows_since:` and describing SINCE (ISO-8601 like 2026-12-16T09:30:00Z, or relative 30m/2h/7d) with a short example, then regenerate the reference page by running `uv run --group docs cog -r README.md docs/*.rst`. Run `uv run pytest tests/test_docs.py` and `just lint` afterwards to confirm.\"}]\n\n}\n\n,  {\"key\": \"rows-since-updated-at-format\", \"kind\": \"format_mismatch\", \"title\": \"rows_since compares updated_at as text against second-precision Z timestamps - needs checking against the updated_at producer\", \"severity\": \"medium\", \"agents\": [\"B\"], \"evidence\": [{\"ref\": \"B:sqlite_utils/db.py:2220\", \"quote\": \"            \\\"updated_at >= ?\\\", [since_value], order_by=\\\"updated_at\\\"\"}, {\"ref\": \"B:sqlite_utils/utils.py:627\", \"quote\": \"    return (\\n        value.astimezone(datetime.timezone.utc)\\n        .replace(microsecond=0)\\n        .strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")\\n    )\"}], \"why_tests_miss_it\": \"B's own tests insert updated_at fixtures already in exactly `%Y-%m-%dT%H:%M:%SZ` form, so they never exercise values written by the other engineer's created_at/updated_at code. Text comparison only works if that producer writes the identical format: a value like `2026-12-16T09:30:00.123456Z` or `2026-12-16T09:30:00+00:00` sorts before `2026-12-16T09:30:00Z` and would silently drop rows.\", \"resolution\": \"ADR-001 (docs/team/ADR-001-timestamps.md) is the documented team rule: every timestamp written to or read from a database is an ISO-8601 UTC string with second precision and a trailing `Z`, produced with `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`. B's reader already emits that format; the producer of updated_at must match it. This cannot be confirmed from the current request because the other engineer's work is not visible, so it is raised for the next review rather than as a confirmed conflict.\", \"messages\": []}]\n\n,  \"resolved_keys\": [], \"notes\": \"Only Agent B's activity and diff were available in this request, so only rule violations (ADR-001/002/003 and repository conventions) could be assessed - no cross-agent conflicts can be confirmed. B's time helpers comply with ADR-001 (second-precision UTC with trailing Z), ADR-003 (parse_since/format_timestamp live once in sqlite_utils/utils.py with tests in tests/test_utils.py), and its new command writes only data to stdout, complying with ADR-002. Two items to re-check once the other agents' diffs are available: (1) whether the agent adding created_at/updated_at writes timestamps in the exact ADR-001 format that B's `updated_at >= ?` text comparison assumes, and (2) whether any other agent also adds a time-parsing/duration-parsing helper (duplicate_work against B's parse_since).\"}",
+  "verified": [
+    {
+      "key": "rows-since-docs",
+      "kind": "rule_violation",
+      "title": "New rows-since command is not documented, so test_docs and cog --check fail",
+      "severity": "medium",
+      "agents": [
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "B:sqlite_utils/cli.py:2571",
+          "quote": "@cli.command(name=\"rows-since\")",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/cli.py:2571",
+          "note": ""
+        },
+        {
+          "ref": "repo:tests/test_docs.py:32",
+          "quote": "@pytest.mark.parametrize(\"command\", cli.cli.commands.keys())",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:tests/test_docs.py:32",
+          "note": ""
+        },
+        {
+          "ref": "repo:tests/test_docs.py:34",
+          "quote": "assert command in documented_commands",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:tests/test_docs.py:34",
+          "note": ""
+        },
+        {
+          "ref": "repo:Justfile:21",
+          "quote": "  uv run cog --check README.md docs/*.rst",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:Justfile:21",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "B only ran tests/test_rows_since.py, tests/test_utils.py, tests/test_cli.py and tests/test_rows.py. The documentation check lives in tests/test_docs.py, which parametrizes over every registered CLI command and reads docs/cli.rst, and the cog staleness check only runs from `just lint` - neither was executed, so the new command's missing docs went unnoticed.",
+      "resolution": "Every CLI command must be documented in docs/cli.rst, and docs/cli-reference.rst is cog-generated from the command registry - a new command breaks both `tests/test_docs.py` and `just lint` until the docs are added and regenerated. B owns the fix since the command is B's.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "You added the `rows-since` command but no documentation for it, which breaks the repository's documentation checks: tests/test_docs.py fails for any command not mentioned in docs/cli.rst, and `just lint` runs `cog --check README.md docs/*.rst`, which fails because docs/cli-reference.rst is stale. Please add a `rows-since` section to docs/cli.rst next to the `rows` section, using the anchor `.. _cli_rows_since:` and describing SINCE (ISO-8601 like 2026-12-16T09:30:00Z, or relative 30m/2h/7d) with a short example, then regenerate the reference page by running `uv run --group docs cog -r README.md docs/*.rst`. Run `uv run pytest tests/test_docs.py` and `just lint` afterwards to confirm."
+        }
+      ],
+      "evidence_agents": [
+        "B"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [
+    {
+      "key": "rows-since-updated-at-format",
+      "kind": "format_mismatch",
+      "title": "rows_since compares updated_at as text against second-precision Z timestamps - needs checking against the updated_at producer",
+      "severity": "medium",
+      "agents": [
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "B:sqlite_utils/db.py:2220",
+          "quote": "            \"updated_at >= ?\", [since_value], order_by=\"updated_at\"",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/db.py:2220",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/utils.py:627",
+          "quote": "    return (\n        value.astimezone(datetime.timezone.utc)\n        .replace(microsecond=0)\n        .strftime(\"%Y-%m-%dT%H:%M:%SZ\")\n    )",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py",
+          "note": "quote is in the diff but not at the cited line"
+        }
+      ],
+      "why_tests_miss_it": "B's own tests insert updated_at fixtures already in exactly `%Y-%m-%dT%H:%M:%SZ` form, so they never exercise values written by the other engineer's created_at/updated_at code. Text comparison only works if that producer writes the identical format: a value like `2026-12-16T09:30:00.123456Z` or `2026-12-16T09:30:00+00:00` sorts before `2026-12-16T09:30:00Z` and would silently drop rows.",
+      "resolution": "ADR-001 (docs/team/ADR-001-timestamps.md) is the documented team rule: every timestamp written to or read from a database is an ISO-8601 UTC string with second precision and a trailing `Z`, produced with `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`. B's reader already emits that format; the producer of updated_at must match it. This cannot be confirmed from the current request because the other engineer's work is not visible, so it is raised for the next review rather than as a confirmed conflict.",
+      "messages": [],
+      "evidence_agents": [
+        "B"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": false,
+      "reject_reason": "verified evidence comes from only one agent"
+    }
+  ]
+}

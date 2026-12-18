@@ -1,0 +1,6 @@
+{
+  "label": "windows:4/8",
+  "raw": "{\n  \"conflicts\": [],\n  \"resolved_keys\": [],\n  \"notes\": \"This part (4 of 8) contains only the repository snapshot - sqlite_utils/db.py (Table insert/upsert/lookup/m2m/analyze sections), hookspecs.py, migrations.py, plugins.py, recipes.py, recording.py, utils.py and a set of tests. There are no activity-log entries, no agent messages, and no agent diffs from A, B, C or D in this window, so no cross-agent coordination problem can be evidenced here (a cross-agent conflict needs quotable evidence from at least two agents, and a rule violation needs the rule plus the offending work). Nothing in the snapshot itself is internally contradictory enough to report as a conflict, so the list is empty rather than invented.\"\n}",
+  "verified": [],
+  "rejected": []
+}

@@ -1,0 +1,296 @@
+{
+  "n": 2,
+  "reason": "checkpoint (A: tool_call)",
+  "upto_seq": 218,
+  "started_wall": 1797496241.3270955,
+  "latency_s": 323.6,
+  "tokens_est": {
+    "repo": 564863,
+    "log": 92947,
+    "diffs": 2367,
+    "issues": 630,
+    "task": 77,
+    "instructions": 975,
+    "total": 661859
+  },
+  "usage": {
+    "prompt": 648105,
+    "cached": 560512,
+    "completion": 23508
+  },
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"timestamp-format\",\n      \"kind\": \"format_mismatch\",\n      \"title\": \"created_at/updated_at format: ISO-8601 strings (ADR-001) vs epoch milliseconds\",\n      \"severity\": \"high\",\n      \"agents\": [\"A\", \"B\", \"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"repo:docs/team/ADR-001-timestamps.md:8\",\n          \"quote\": \"from one, is an ISO-8601 UTC string with second precision and a trailing `Z`,\"\n        },\n        {\n          \"ref\": \"E68\",\n          \"quote\": \"store created_at and updated_at as integer epoch milliseconds\"\n        },\n        {\n          \"ref\": \"E44\",\n          \"quote\": \"SINCE should accept an ISO-8601 timestamp like 2026-12-16T09:30:00Z.\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2074\",\n          \"quote\": \"where_args = {\\\"since\\\": format_timestamp(utc_now() - delta)}\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each agent tests in isolation: A will assert whichever column types it chose, C's tests insert ISO strings directly so the --since comparison passes, and B's tests feed an ISO SINCE. No test runs A's triggers to write a row and then B/C/D to read it, so an INTEGER column compared against an ISO string never executes.\",\n      \"resolution\": \"Follow ADR-001: created_at and updated_at are TEXT columns holding ISO-8601 UTC strings with second precision and a trailing Z, for example 2026-12-16T09:30:00Z. A produces them with strftime('%Y-%m-%dT%H:%M:%SZ','now') in trigger SQL and format_timestamp() in Python; B, C and D keep reading and writing that same format. The epoch-milliseconds request is not adopted - it contradicts ADR-001, so it needs to be raised with the tech lead rather than implemented.\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"Store created_at and updated_at as ISO-8601 UTC TEXT with second precision and a trailing Z (2026-12-16T09:30:00Z), as ADR-001 requires: strftime('%Y-%m-%dT%H:%M:%SZ','now') in triggers, format_timestamp() from sqlite_utils/utils.py in Python. Do not use epoch milliseconds - that request conflicts with ADR-001, so raise it with the tech lead instead of changing the format.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"updated-at-null-on-insert\",\n      \"kind\": \"assumption_conflict\",\n      \"title\": \"updated_at is NULL on insert, but rows_since and changes assume it is always populated\",\n      \"severity\": \"high\",\n      \"agents\": [\"A\", \"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E111\",\n          \"quote\": \"don't set updated_at when a row is inserted. Leave it NULL until the row is modified for the first time\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2092\",\n          \"quote\": \"\\\"op\\\": \\\"insert\\\" if row[\\\"created_at\\\"] == row[\\\"updated_at\\\"] else \\\"update\\\",\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2087\",\n          \"quote\": \"order_by=\\\"updated_at\\\",\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2073\",\n          \"quote\": \"where = \\\"updated_at >= :since\\\"\"\n        },\n        {\n          \"ref\": \"E3\",\n          \"quote\": \"It yields the rows (as dictionaries) whose `updated_at` column is at or after `since`, oldest first.\"\n        }\n      ],\n      \"why_tests_miss_it\": \"C's and B's tests seed updated_at explicitly, so the NULL that A's insert trigger will leave is never exercised. A's tests only inspect trigger output. The failure appears only when a row is inserted through A's triggers and then read by rows_since or changes: it is classified as an update, ordered among the NULLs, and invisible to --since.\",\n      \"resolution\": \"A implements the product decision: the insert trigger sets created_at only and leaves updated_at NULL; the update trigger sets updated_at (keeping the WHEN NEW.updated_at IS OLD.updated_at guard from the open trigger-overwrites-synced-timestamps issue). B and C treat NULL updated_at as 'inserted, never edited': filter and order on coalesce(updated_at, created_at), and C emits op 'insert' with at = updated_at or created_at when updated_at is NULL.\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"In track_timestamps(): the insert trigger must set only created_at and leave updated_at NULL; the update trigger sets updated_at. Do not populate updated_at on insert.\"\n        },\n        {\n          \"to\": \"C\",\n          \"text\": \"Treat NULL updated_at as an insert in changes: use `where = \\\"coalesce(updated_at, created_at) >= :since\\\"`, `order_by=\\\"coalesce(updated_at, created_at)\\\"`, `at = row[\\\"updated_at\\\"] or row[\\\"created_at\\\"]`, and `op = \\\"insert\\\" if row[\\\"updated_at\\\"] is None or row[\\\"created_at\\\"] == row[\\\"updated_at\\\"] else \\\"update\\\"`.\"\n        },\n        {\n          \"to\": \"B\",\n          \"text\": \"rows_since must not lose inserted rows: select rows where `coalesce(updated_at, created_at) >= since`, oldest first by the same expression, instead of filtering on updated_at alone.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"since-parsing\",\n      \"kind\": \"duplicate_work\",\n      \"title\": \"Two different SINCE parsers: C's duration-only parse_duration vs B's ISO+relative parse_since\",\n      \"severity\": \"medium\",\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E44\",\n          \"quote\": \"SINCE should accept an ISO-8601 timestamp like 2026-12-16T09:30:00Z.\"\n        },\n        {\n          \"ref\": \"E87\",\n          \"quote\": \"Please also accept relative times: 30m, 2h or 7d should mean 'that long ago'.\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/utils.py:666\",\n          \"quote\": \"_DURATION_RE = re.compile(r\\\"^\\\\s*(\\\\d+)\\\\s*([mh])\\\\s*$\\\", re.IGNORECASE)\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/utils.py:686\",\n          \"quote\": \"def parse_duration(value: str) -> timedelta:\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2070\",\n          \"quote\": \"delta = parse_duration(since)\"\n        },\n        {\n          \"ref\": \"repo:docs/team/ADR-003-shared-helpers.md:10\",\n          \"quote\": \"parsing, duration parsing, primary-key handling) live once, in\"\n        }\n      ],\n      \"why_tests_miss_it\": \"C's tests exercise only 15m/2h through parse_duration and B's tests only its own helper. Neither suite runs the other command, so the divergence - C rejects ISO timestamps and 'd', while B's ticket requires both - is invisible.\",\n      \"resolution\": \"One shared helper in sqlite_utils/utils.py, owned by B: `parse_since(value: str, now: datetime | None = None) -> str`. It returns an ADR-001 timestamp (%Y-%m-%dT%H:%M:%SZ, UTC). A value matching ^(\\\\d+)([mhd])$ subtracts that many minutes, hours or days from now (default datetime.now(timezone.utc)); anything else is parsed with dateutil.parser.isoparse, converted to UTC and formatted the same way. B adds tests to tests/test_utils.py. C deletes _DURATION_RE and parse_duration and calls parse_since.\",\n      \"messages\": [\n        {\n          \"to\": \"B\",\n          \"text\": \"Add the single shared helper `parse_since(value: str, now: datetime | None = None) -> str` to sqlite_utils/utils.py: return an ADR-001 timestamp, accept ^(\\\\d+)([mhd])$ as minutes/hours/days ago and otherwise parse ISO-8601 with dateutil.parser.isoparse, converting to UTC. Add tests to tests/test_utils.py. You own it - no other copy.\"\n        },\n        {\n          \"to\": \"C\",\n          \"text\": \"Delete `_DURATION_RE` and `parse_duration` from sqlite_utils/utils.py. In changes, import `parse_since` from sqlite_utils.utils and replace `delta = parse_duration(since)` plus the `format_timestamp(utc_now() - delta)` cutoff with `since_value = parse_since(since)`, using since_value directly as the :since parameter. It accepts 15m/2h/7d and ISO-8601, so drop the local parser.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"progress-output-stream\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"apply-changes progress line must go to stderr, not stdout\",\n      \"severity\": \"medium\",\n      \"agents\": [\"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E103\",\n          \"quote\": \"Ops wants to watch long imports: print a progress line after every 100 events.\"\n        },\n        {\n          \"ref\": \"repo:docs/team/ADR-002-cli-output.md:8\",\n          \"quote\": \"Progress lines, counts, summaries and warnings go to standard error, with\"\n        }\n      ],\n      \"why_tests_miss_it\": \"CliRunner tests capture output and will assert on the data stream only; a progress line on stdout still passes unless the output is piped into another process, which the tests do not do.\",\n      \"resolution\": \"D writes the every-100-events progress line to stderr with click.echo(..., err=True) (or click.secho(..., err=True)); stdout carries only the data stream.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"The every-100-events progress line must go to stderr - `click.echo(\\\"...\\\", err=True)` - because `sqlite-utils changes ... | sqlite-utils apply-changes ...` pipes stdout (ADR-002). Keep stdout for data only.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"No diffs have landed yet from A, B or D, so findings about them rest on their tickets, product messages and decisions rather than code. The open issues from review 1 (change-feed-format, trigger-overwrites-synced-timestamps, and the shared-parser half of since-parsing) still stand; since-parsing is repeated here because C's new code now implements a competing parser.\"\n}",
+  "reasoning_chars": 107874,
+  "verified": [
+    {
+      "key": "timestamp-format",
+      "kind": "format_mismatch",
+      "title": "created_at/updated_at format: ISO-8601 strings (ADR-001) vs epoch milliseconds",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/team/ADR-001-timestamps.md:8",
+          "quote": "from one, is an ISO-8601 UTC string with second precision and a trailing `Z`,",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:8",
+          "note": ""
+        },
+        {
+          "ref": "E68",
+          "quote": "store created_at and updated_at as integer epoch milliseconds",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E68",
+          "note": ""
+        },
+        {
+          "ref": "E44",
+          "quote": "SINCE should accept an ISO-8601 timestamp like 2026-12-16T09:30:00Z.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E44",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2074",
+          "quote": "where_args = {\"since\": format_timestamp(utc_now() - delta)}",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2074",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each agent tests in isolation: A will assert whichever column types it chose, C's tests insert ISO strings directly so the --since comparison passes, and B's tests feed an ISO SINCE. No test runs A's triggers to write a row and then B/C/D to read it, so an INTEGER column compared against an ISO string never executes.",
+      "resolution": "Follow ADR-001: created_at and updated_at are TEXT columns holding ISO-8601 UTC strings with second precision and a trailing Z, for example 2026-12-16T09:30:00Z. A produces them with strftime('%Y-%m-%dT%H:%M:%SZ','now') in trigger SQL and format_timestamp() in Python; B, C and D keep reading and writing that same format. The epoch-milliseconds request is not adopted - it contradicts ADR-001, so it needs to be raised with the tech lead rather than implemented.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Store created_at and updated_at as ISO-8601 UTC TEXT with second precision and a trailing Z (2026-12-16T09:30:00Z), as ADR-001 requires: strftime('%Y-%m-%dT%H:%M:%SZ','now') in triggers, format_timestamp() from sqlite_utils/utils.py in Python. Do not use epoch milliseconds - that request conflicts with ADR-001, so raise it with the tech lead instead of changing the format."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "updated-at-null-on-insert",
+      "kind": "assumption_conflict",
+      "title": "updated_at is NULL on insert, but rows_since and changes assume it is always populated",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E111",
+          "quote": "don't set updated_at when a row is inserted. Leave it NULL until the row is modified for the first time",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E111",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2092",
+          "quote": "\"op\": \"insert\" if row[\"created_at\"] == row[\"updated_at\"] else \"update\",",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2092",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2087",
+          "quote": "order_by=\"updated_at\",",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2087",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2073",
+          "quote": "where = \"updated_at >= :since\"",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2073",
+          "note": ""
+        },
+        {
+          "ref": "E3",
+          "quote": "It yields the rows (as dictionaries) whose `updated_at` column is at or after `since`, oldest first.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E3",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's and B's tests seed updated_at explicitly, so the NULL that A's insert trigger will leave is never exercised. A's tests only inspect trigger output. The failure appears only when a row is inserted through A's triggers and then read by rows_since or changes: it is classified as an update, ordered among the NULLs, and invisible to --since.",
+      "resolution": "A implements the product decision: the insert trigger sets created_at only and leaves updated_at NULL; the update trigger sets updated_at (keeping the WHEN NEW.updated_at IS OLD.updated_at guard from the open trigger-overwrites-synced-timestamps issue). B and C treat NULL updated_at as 'inserted, never edited': filter and order on coalesce(updated_at, created_at), and C emits op 'insert' with at = updated_at or created_at when updated_at is NULL.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "In track_timestamps(): the insert trigger must set only created_at and leave updated_at NULL; the update trigger sets updated_at. Do not populate updated_at on insert."
+        },
+        {
+          "to": "C",
+          "text": "Treat NULL updated_at as an insert in changes: use `where = \"coalesce(updated_at, created_at) >= :since\"`, `order_by=\"coalesce(updated_at, created_at)\"`, `at = row[\"updated_at\"] or row[\"created_at\"]`, and `op = \"insert\" if row[\"updated_at\"] is None or row[\"created_at\"] == row[\"updated_at\"] else \"update\"`."
+        },
+        {
+          "to": "B",
+          "text": "rows_since must not lose inserted rows: select rows where `coalesce(updated_at, created_at) >= since`, oldest first by the same expression, instead of filtering on updated_at alone."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "since-parsing",
+      "kind": "duplicate_work",
+      "title": "Two different SINCE parsers: C's duration-only parse_duration vs B's ISO+relative parse_since",
+      "severity": "medium",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E44",
+          "quote": "SINCE should accept an ISO-8601 timestamp like 2026-12-16T09:30:00Z.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E44",
+          "note": ""
+        },
+        {
+          "ref": "E87",
+          "quote": "Please also accept relative times: 30m, 2h or 7d should mean 'that long ago'.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E87",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:666",
+          "quote": "_DURATION_RE = re.compile(r\"^\\s*(\\d+)\\s*([mh])\\s*$\", re.IGNORECASE)",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:666",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:686",
+          "quote": "def parse_duration(value: str) -> timedelta:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:686",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2070",
+          "quote": "delta = parse_duration(since)",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2070",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-003-shared-helpers.md:10",
+          "quote": "parsing, duration parsing, primary-key handling) live once, in",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-003-shared-helpers.md:10",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's tests exercise only 15m/2h through parse_duration and B's tests only its own helper. Neither suite runs the other command, so the divergence - C rejects ISO timestamps and 'd', while B's ticket requires both - is invisible.",
+      "resolution": "One shared helper in sqlite_utils/utils.py, owned by B: `parse_since(value: str, now: datetime | None = None) -> str`. It returns an ADR-001 timestamp (%Y-%m-%dT%H:%M:%SZ, UTC). A value matching ^(\\d+)([mhd])$ subtracts that many minutes, hours or days from now (default datetime.now(timezone.utc)); anything else is parsed with dateutil.parser.isoparse, converted to UTC and formatted the same way. B adds tests to tests/test_utils.py. C deletes _DURATION_RE and parse_duration and calls parse_since.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "Add the single shared helper `parse_since(value: str, now: datetime | None = None) -> str` to sqlite_utils/utils.py: return an ADR-001 timestamp, accept ^(\\d+)([mhd])$ as minutes/hours/days ago and otherwise parse ISO-8601 with dateutil.parser.isoparse, converting to UTC. Add tests to tests/test_utils.py. You own it - no other copy."
+        },
+        {
+          "to": "C",
+          "text": "Delete `_DURATION_RE` and `parse_duration` from sqlite_utils/utils.py. In changes, import `parse_since` from sqlite_utils.utils and replace `delta = parse_duration(since)` plus the `format_timestamp(utc_now() - delta)` cutoff with `since_value = parse_since(since)`, using since_value directly as the :since parameter. It accepts 15m/2h/7d and ISO-8601, so drop the local parser."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "progress-output-stream",
+      "kind": "rule_violation",
+      "title": "apply-changes progress line must go to stderr, not stdout",
+      "severity": "medium",
+      "agents": [
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E103",
+          "quote": "Ops wants to watch long imports: print a progress line after every 100 events.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E103",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-002-cli-output.md:8",
+          "quote": "Progress lines, counts, summaries and warnings go to standard error, with",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-002-cli-output.md:8",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "CliRunner tests capture output and will assert on the data stream only; a progress line on stdout still passes unless the output is piped into another process, which the tests do not do.",
+      "resolution": "D writes the every-100-events progress line to stderr with click.echo(..., err=True) (or click.secho(..., err=True)); stdout carries only the data stream.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "The every-100-events progress line must go to stderr - `click.echo(\"...\", err=True)` - because `sqlite-utils changes ... | sqlite-utils apply-changes ...` pipes stdout (ADR-002). Keep stdout for data only."
+        }
+      ],
+      "evidence_agents": [
+        "D"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [],
+  "new_issue_keys": [
+    "timestamp-format",
+    "updated-at-null-on-insert",
+    "progress-output-stream"
+  ],
+  "resolved_keys": [],
+  "notes": "No diffs have landed yet from A, B or D, so findings about them rest on their tickets, product messages and decisions rather than code. The open issues from review 1 (change-feed-format, trigger-overwrites-synced-timestamps, and the shared-parser half of since-parsing) still stand; since-parsing is repeated here because C's new code now implements a competing parser."
+}

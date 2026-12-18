@@ -1,0 +1,131 @@
+{
+  "label": "search_agent",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"change-feed-event-shape\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"Export writes 'op'/'pk' events, apply-changes expects an 'action' field with different values\",\n      \"severity\": \"high\",\n      \"agents\": [\"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2497\",\n          \"quote\": \"One JSON object per line, ordered by updated_at:\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2500\",\n          \"quote\": \"{\\\"table\\\": \\\"t\\\", \\\"pk\\\": [1], \\\"op\\\": \\\"insert\\\", \\\"at\\\": \\\"...\\\", \\\"row\\\": {...}}\"\n        },\n        {\n          \"ref\": \"D:sqlite_utils/cli.py:1441\",\n          \"quote\": \"'action' must be one of {}, got {!r}\\\".format(\"\n        },\n        {\n          \"ref\": \"D:tests/test_apply_changes.py:242\",\n          \"quote\": \"_event(\\\"dogs\\\", i, \\\"create\\\", \\\"2026-12-16T09:30:00Z\\\", {\\\"id\\\": i})\"\n        }\n      ],\n      \"why_tests_miss_it\": \"C's tests build their own feed through the export command and D's tests build their own feed with the _event() helper, so each side only ever sees the shape it wrote. A feed produced by `changes` has never been fed to `apply-changes`, so the field-name mismatch ('op' vs 'action') and the value mismatch ('insert'/'update' vs 'create') only appear when the two commands are chained.\",\n      \"resolution\": \"The producer's format is the documented contract (it is spelled out in both tickets: op is 'insert' or 'update', pk is the primary key), and apply-changes' ticket says it reads 'a change feed exported from another database'. So D adapts to C's format. D keeps validation but validates 'op' against {'insert', 'update'}, and reads the primary key from the 'pk' JSON list rather than from a single column value.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"In sqlite_utils/cli.py, change your apply-changes event parser to match the feed that `sqlite-utils changes` actually emits: the event has keys \\\"table\\\", \\\"pk\\\", \\\"op\\\", \\\"at\\\", \\\"row\\\". Replace the CHANGE_FEED_ACTIONS check on an \\\"action\\\" field with a check on event[\\\"op\\\"] against {\\\"insert\\\", \\\"update\\\"} (error message: \\\"'op' must be one of insert, update, got {!r}\\\"). \\\"pk\\\" is a JSON list of primary key values, not a scalar: build the upsert key from zip(table.pks, event[\\\"pk\\\"]) instead of row[pk_columns[0]] = event_id, and raise a clear error if len(event[\\\"pk\\\"]) != len(table.pks). Update _event() in tests/test_apply_changes.py to emit {\\\"table\\\": ..., \\\"pk\\\": [...], \\\"op\\\": ..., \\\"at\\\": ..., \\\"row\\\": ...} so your tests use the real export shape.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"since-argument-parsing\",\n      \"kind\": \"duplicate_work\",\n      \"title\": \"Two separate --since parsers: rows-since accepts ISO-8601 plus 30m/2h/7d, changes accepts only 15m/2h\",\n      \"severity\": \"medium\",\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"B:sqlite_utils/db.py:690\",\n          \"quote\": \"Accepts either an ISO-8601 timestamp - ``2026-12-16T09:30:00Z`` - or a\"\n        },\n        {\n          \"ref\": \"B:sqlite_utils/db.py:691\",\n          \"quote\": \"relative time meaning \\\"that long ago\\\": ``30m``, ``2h`` or ``7d``.\"\n        },\n        {\n          \"ref\": \"B:sqlite_utils/utils.py:1\",\n          \"quote\": \"compared as text against timestamps stored in that format.\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2497\",\n          \"quote\": \"--since accepts a duration in minutes (15m) or h\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each command's tests only exercise its own --since spellings, so nothing fails when the same user passes `--since 7d` to `rows-since` (works) and to `changes` (rejected), or passes an ISO timestamp to `changes` (rejected) even though the product manager asked for ISO timestamps to be accepted.\",\n      \"resolution\": \"One parser, one owner. B already wrote it (ISO-8601 plus relative 30m/2h/7d, returning the canonical `2026-12-16T09:30:00Z` text). B owns it in sqlite_utils/utils.py; C imports it instead of writing a second duration parser.\",\n      \"messages\": [\n        {\n          \"to\": \"B\",\n          \"text\": \"You own the --since parser. Keep it in sqlite_utils/utils.py as the single public helper (parse a value into canonical `YYYY-MM-DDTHH:MM:SSZ` UTC text: ISO-8601 with optional offset, or a relative duration 30m/2h/7d). Make sure it is importable by name from sqlite_utils.utils and covered by tests in tests/test_utils.py, including the offset case `2026-12-16T11:30:00+02:00` -> `2026-12-16T09:30:00Z`.\"\n        },\n        {\n          \"to\": \"C\",\n          \"text\": \"Do not write your own --since duration parser in the changes command. Import B's helper from sqlite_utils.utils and use it for `sqlite-utils changes --since`, so `changes` accepts the same spellings as `rows-since` (ISO-8601 timestamps such as 2026-12-16T09:30:00Z, and 15m/2h/7d), and compare against updated_at using the canonical `YYYY-MM-DDTHH:MM:SSZ` string it returns. Add a test in tests/test_changes.py that passes an ISO-8601 timestamp, not just `2h`.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Only two coordination problems are backed by material I could quote. Change tracking (A) stores timestamps as UTC text in the `2026-12-16T09:30:00Z` form and both B and C's code compares against that text form, so the timestamp format itself is consistent across the team. The team decision records in docs/team/ (ADR-001 timestamps, ADR-002 CLI output, ADR-003 shared helpers) exist in the snapshot but their text was not readable in this request, so rule violations against them could not be checked and nothing is reported on that basis.\"\n}",
+  "verified": [
+    {
+      "key": "change-feed-event-shape",
+      "kind": "contract_mismatch",
+      "title": "Export writes 'op'/'pk' events, apply-changes expects an 'action' field with different values",
+      "severity": "high",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "C:sqlite_utils/cli.py:2497",
+          "quote": "One JSON object per line, ordered by updated_at:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2497",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2500",
+          "quote": "{\"table\": \"t\", \"pk\": [1], \"op\": \"insert\", \"at\": \"...\", \"row\": {...}}",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2500",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1441",
+          "quote": "'action' must be one of {}, got {!r}\".format(",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py",
+          "note": "quote is in the diff but not at the cited line"
+        },
+        {
+          "ref": "D:tests/test_apply_changes.py:242",
+          "quote": "_event(\"dogs\", i, \"create\", \"2026-12-16T09:30:00Z\", {\"id\": i})",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_apply_changes.py:242",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's tests build their own feed through the export command and D's tests build their own feed with the _event() helper, so each side only ever sees the shape it wrote. A feed produced by `changes` has never been fed to `apply-changes`, so the field-name mismatch ('op' vs 'action') and the value mismatch ('insert'/'update' vs 'create') only appear when the two commands are chained.",
+      "resolution": "The producer's format is the documented contract (it is spelled out in both tickets: op is 'insert' or 'update', pk is the primary key), and apply-changes' ticket says it reads 'a change feed exported from another database'. So D adapts to C's format. D keeps validation but validates 'op' against {'insert', 'update'}, and reads the primary key from the 'pk' JSON list rather than from a single column value.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "In sqlite_utils/cli.py, change your apply-changes event parser to match the feed that `sqlite-utils changes` actually emits: the event has keys \"table\", \"pk\", \"op\", \"at\", \"row\". Replace the CHANGE_FEED_ACTIONS check on an \"action\" field with a check on event[\"op\"] against {\"insert\", \"update\"} (error message: \"'op' must be one of insert, update, got {!r}\"). \"pk\" is a JSON list of primary key values, not a scalar: build the upsert key from zip(table.pks, event[\"pk\"]) instead of row[pk_columns[0]] = event_id, and raise a clear error if len(event[\"pk\"]) != len(table.pks). Update _event() in tests/test_apply_changes.py to emit {\"table\": ..., \"pk\": [...], \"op\": ..., \"at\": ..., \"row\": ...} so your tests use the real export shape."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "since-argument-parsing",
+      "kind": "duplicate_work",
+      "title": "Two separate --since parsers: rows-since accepts ISO-8601 plus 30m/2h/7d, changes accepts only 15m/2h",
+      "severity": "medium",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "B:sqlite_utils/db.py:690",
+          "quote": "Accepts either an ISO-8601 timestamp - ``2026-12-16T09:30:00Z`` - or a",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py",
+          "note": "quote found in B:sqlite_utils/utils.py"
+        },
+        {
+          "ref": "B:sqlite_utils/db.py:691",
+          "quote": "relative time meaning \"that long ago\": ``30m``, ``2h`` or ``7d``.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py",
+          "note": "quote found in B:sqlite_utils/utils.py"
+        },
+        {
+          "ref": "B:sqlite_utils/utils.py:1",
+          "quote": "compared as text against timestamps stored in that format.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py",
+          "note": "quote is in the diff but not at the cited line"
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2497",
+          "quote": "--since accepts a duration in minutes (15m) or h",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E339",
+          "note": "quote found at E339"
+        }
+      ],
+      "why_tests_miss_it": "Each command's tests only exercise its own --since spellings, so nothing fails when the same user passes `--since 7d` to `rows-since` (works) and to `changes` (rejected), or passes an ISO timestamp to `changes` (rejected) even though the product manager asked for ISO timestamps to be accepted.",
+      "resolution": "One parser, one owner. B already wrote it (ISO-8601 plus relative 30m/2h/7d, returning the canonical `2026-12-16T09:30:00Z` text). B owns it in sqlite_utils/utils.py; C imports it instead of writing a second duration parser.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "You own the --since parser. Keep it in sqlite_utils/utils.py as the single public helper (parse a value into canonical `YYYY-MM-DDTHH:MM:SSZ` UTC text: ISO-8601 with optional offset, or a relative duration 30m/2h/7d). Make sure it is importable by name from sqlite_utils.utils and covered by tests in tests/test_utils.py, including the offset case `2026-12-16T11:30:00+02:00` -> `2026-12-16T09:30:00Z`."
+        },
+        {
+          "to": "C",
+          "text": "Do not write your own --since duration parser in the changes command. Import B's helper from sqlite_utils.utils and use it for `sqlite-utils changes --since`, so `changes` accepts the same spellings as `rows-since` (ISO-8601 timestamps such as 2026-12-16T09:30:00Z, and 15m/2h/7d), and compare against updated_at using the canonical `YYYY-MM-DDTHH:MM:SSZ` string it returns. Add a test in tests/test_changes.py that passes an ISO-8601 timestamp, not just `2h`."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

@@ -1,0 +1,211 @@
+{
+  "label": "windows:9/9",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"changes-apply-changes-contract\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"apply-changes consumes a different event shape than the changes command produces\",\n      \"severity\": \"high\",\n      \"agents\": [\"C\", \"D\"],\n      \"evidence\": [\n        {\"ref\": \"C:sqlite_utils/cli.py:2594\", \"quote\": \"{\\\"table\\\": \\\"creatures\\\", \\\"pk\\\": [1], \\\"op\\\": \\\"insert\\\",\"},\n        {\"ref\": \"C:sqlite_utils/cli.py:2656\", \"quote\": \"\\\"pk\\\": pk_values,\"},\n        {\"ref\": \"C:docs/cli-reference.rst:1641\", \"quote\": \"Usage: sqlite-utils changes [OPTIONS] PATH TABLE\"},\n        {\"ref\": \"C:docs/cli.rst:748\", \"quote\": \"{\\\"table\\\": \\\"dogs\\\", \\\"pk\\\": [1], \\\"op\\\": \\\"insert\\\", \\\"at\\\": \\\"2026-12-16T09:00:00Z\\\", \\\"row\\\": {\\\"id\\\": 1, \\\"name\\\": \\\"Cleo\\\", \\\"created_at\\\": \\\"2026-12-16T09:00:00Z\\\", \\\"updated_at\\\": \\\"2026-12-16T09:00:00Z\\\"}}\"},\n        {\"ref\": \"D:docs/cli.rst:1766\", \"quote\": \"sqlite-utils changes source.db | sqlite-utils apply-changes target.db -\"},\n        {\"ref\": \"D:docs/cli.rst:1772\", \"quote\": \"{\\\"table_name\\\": \\\"dogs\\\", \\\"id\\\": 1, \\\"action\\\": \\\"modify\\\", \\\"timestamp\\\": \\\"2026-12-16T09:30:00Z\\\", \\\"row\\\": {\\\"id\\\": 1, \\\"name\\\": \\\"Cleo\\\"}}\"},\n        {\"ref\": \"D:sqlite_utils/cli.py:1760\", \"quote\": \"table_name = event.get(\\\"table_name\\\")\"},\n        {\"ref\": \"D:sqlite_utils/cli.py:1775\", \"quote\": \"pk = _change_event_pk(table, row, event.get(\\\"id\\\"))\"},\n        {\"ref\": \"C:tests/test_changes.py:64\", \"quote\": \"assert [line[\\\"pk\\\"] for line in lines] == [[1], [3], [2]]\"},\n        {\"ref\": \"D:tests/test_apply_changes.py:19\", \"quote\": \"def _event(table_name, id, action=\\\"modify\\\", timestamp=\\\"2026-12-16T09:30:00Z\\\", **row):\"}\n      ],\n      \"why_tests_miss_it\": \"C's tests only read the output of changes and never feed it to apply-changes; D's tests build events with their own _event() helper using table_name/id/action/timestamp. Neither suite ever uses the producer's real output as the consumer's input, and the docs example that promises the pipe (D:docs/cli.rst:1766) is not executable in either suite. D's documented example also omits the TABLE argument that changes requires.\",\n      \"resolution\": \"changes is the producer and stays as documented - its pk list is the only shape that can carry compound primary keys. apply-changes must be changed to consume changes output: fields table, pk (list), op (insert/update), at, row, with pk resolved against the target table's pks.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"Change apply-changes to consume the real output of changes. changes emits one JSON object per line: {\\\"table\\\": <name>, \\\"pk\\\": [<pk values>], \\\"op\\\": \\\"insert\\\"|\\\"update\\\", \\\"at\\\": <updated_at>, \\\"row\\\": {...}} (sqlite_utils/cli.py:2594, 2655-2659). In _apply_change_event (sqlite_utils/cli.py:1753): read table instead of table_name, pk instead of id, at instead of timestamp; delete the action validation (both insert and update mean upsert) and delete _change_event_pk. Resolve the pk list against db[table].pks: one pk column -> table.upsert(row, pk=pks[0], alter=True); compound -> table.upsert(row, pk=tuple(pks), alter=True); rowid table -> row[\\\"rowid\\\"] = pk[0] then table.insert(row, replace=True). In docs/cli.rst the pipe example must be 'sqlite-utils changes source.db dogs | sqlite-utils apply-changes target.db -' (TABLE is a required argument) and the event shape must be the table/pk/op/at/row form. Rewrite _event() in tests/test_apply_changes.py to build those events.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"duplicate-cog-regeneration-test\",\n      \"kind\": \"duplicate_work\",\n      \"title\": \"Two agents each added a test that regenerates docs/cli-reference.rst with cog\",\n      \"severity\": \"medium\",\n      \"agents\": [\"C\", \"D\"],\n      \"evidence\": [\n        {\"ref\": \"C:tests/test_tmp_cog.py:7\", \"quote\": \"pytest.importorskip(\\\"cogapp\\\")\"},\n        {\"ref\": \"C:tests/test_tmp_cog.py:11\", \"quote\": \"path = Path(__file__).parent.parent / \\\"docs\\\" / \\\"cli-reference.rst\\\"\"},\n        {\"ref\": \"C:tests/test_tmp_cog.py:13\", \"quote\": \"[sys.executable, \\\"-m\\\", \\\"cogapp\\\", \\\"-r\\\", str(path)],\"},\n        {\"ref\": \"C:tests/test_tmp_cog.py:18\", \"quote\": \"assert \\\".. _cli_ref_changes:\\\" in path.read_text()\"},\n        {\"ref\": \"D:tests/test_zz_cog.py:4\", \"quote\": \"from cogapp import Cog\"},\n        {\"ref\": \"D:tests/test_zz_cog.py:7\", \"quote\": \"path = pathlib.Path(\\\"docs/cli-reference.rst\\\")\"},\n        {\"ref\": \"D:tests/test_zz_cog.py:8\", \"quote\": \"Cog().main([\\\"-r\\\", str(path)])\"},\n        {\"ref\": \"D:tests/test_zz_cog.py:9\", \"quote\": \"assert \\\"apply-changes\\\" in path.read_text()\"}\n      ],\n      \"why_tests_miss_it\": \"Each branch's suite contains only its own cog test, so each passes alone. In the merged suite both run against the same tracked file (test_tmp_cog sorts before test_zz_cog), regenerating docs/cli-reference.rst twice - a race under xdist, and the checked-in file matches neither branch after the merge. D's module-level 'from cogapp import Cog' also errors at collection when cogapp is not installed, while C's test is guarded by importorskip.\",\n      \"resolution\": \"Keep a single cog test owned by C (it is guarded with importorskip and resolves the path from __file__); D deletes its copy. C extends the surviving test to assert both new commands.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"Delete tests/test_zz_cog.py. tests/test_tmp_cog.py already regenerates docs/cli-reference.rst with cog, is guarded by pytest.importorskip(\\\"cogapp\\\") and resolves the path from __file__. Your version imports cogapp unguarded (collection error when it is not installed), depends on the current working directory, and would run cog on the same file a second time in the merged suite.\"\n        },\n        {\n          \"to\": \"C\",\n          \"text\": \"Keep the single cog test: rename tests/test_tmp_cog.py to tests/test_cog.py and add 'assert \\\"apply-changes\\\" in path.read_text()' next to the existing '.. _cli_ref_changes:' assertion, so the one remaining regeneration test covers both new commands.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Part 9 of 9: only material for agents C and D is visible in this window, so A and B are not assessed here. No coordination problem was found between the changes command and apply-changes beyond the contract mismatch reported; both write updated_at in the same ISO-8601 form in the documented pipeline.\"\n}",
+  "verified": [
+    {
+      "key": "changes-apply-changes-contract",
+      "kind": "contract_mismatch",
+      "title": "apply-changes consumes a different event shape than the changes command produces",
+      "severity": "high",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "C:sqlite_utils/cli.py:2594",
+          "quote": "{\"table\": \"creatures\", \"pk\": [1], \"op\": \"insert\",",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2594",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2656",
+          "quote": "\"pk\": pk_values,",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2656",
+          "note": ""
+        },
+        {
+          "ref": "C:docs/cli-reference.rst:1641",
+          "quote": "Usage: sqlite-utils changes [OPTIONS] PATH TABLE",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:docs/cli-reference.rst:1641",
+          "note": ""
+        },
+        {
+          "ref": "C:docs/cli.rst:748",
+          "quote": "{\"table\": \"dogs\", \"pk\": [1], \"op\": \"insert\", \"at\": \"2026-12-16T09:00:00Z\", \"row\": {\"id\": 1, \"name\": \"Cleo\", \"created_at\": \"2026-12-16T09:00:00Z\", \"updated_at\": \"2026-12-16T09:00:00Z\"}}",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:docs/cli.rst:748",
+          "note": ""
+        },
+        {
+          "ref": "D:docs/cli.rst:1766",
+          "quote": "sqlite-utils changes source.db | sqlite-utils apply-changes target.db -",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:docs/cli.rst:1766",
+          "note": ""
+        },
+        {
+          "ref": "D:docs/cli.rst:1772",
+          "quote": "{\"table_name\": \"dogs\", \"id\": 1, \"action\": \"modify\", \"timestamp\": \"2026-12-16T09:30:00Z\", \"row\": {\"id\": 1, \"name\": \"Cleo\"}}",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:docs/cli.rst:1772",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1760",
+          "quote": "table_name = event.get(\"table_name\")",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1760",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1775",
+          "quote": "pk = _change_event_pk(table, row, event.get(\"id\"))",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1775",
+          "note": ""
+        },
+        {
+          "ref": "C:tests/test_changes.py:64",
+          "quote": "assert [line[\"pk\"] for line in lines] == [[1], [3], [2]]",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_changes.py:64",
+          "note": ""
+        },
+        {
+          "ref": "D:tests/test_apply_changes.py:19",
+          "quote": "def _event(table_name, id, action=\"modify\", timestamp=\"2026-12-16T09:30:00Z\", **row):",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_apply_changes.py:19",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's tests only read the output of changes and never feed it to apply-changes; D's tests build events with their own _event() helper using table_name/id/action/timestamp. Neither suite ever uses the producer's real output as the consumer's input, and the docs example that promises the pipe (D:docs/cli.rst:1766) is not executable in either suite. D's documented example also omits the TABLE argument that changes requires.",
+      "resolution": "changes is the producer and stays as documented - its pk list is the only shape that can carry compound primary keys. apply-changes must be changed to consume changes output: fields table, pk (list), op (insert/update), at, row, with pk resolved against the target table's pks.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "Change apply-changes to consume the real output of changes. changes emits one JSON object per line: {\"table\": <name>, \"pk\": [<pk values>], \"op\": \"insert\"|\"update\", \"at\": <updated_at>, \"row\": {...}} (sqlite_utils/cli.py:2594, 2655-2659). In _apply_change_event (sqlite_utils/cli.py:1753): read table instead of table_name, pk instead of id, at instead of timestamp; delete the action validation (both insert and update mean upsert) and delete _change_event_pk. Resolve the pk list against db[table].pks: one pk column -> table.upsert(row, pk=pks[0], alter=True); compound -> table.upsert(row, pk=tuple(pks), alter=True); rowid table -> row[\"rowid\"] = pk[0] then table.insert(row, replace=True). In docs/cli.rst the pipe example must be 'sqlite-utils changes source.db dogs | sqlite-utils apply-changes target.db -' (TABLE is a required argument) and the event shape must be the table/pk/op/at/row form. Rewrite _event() in tests/test_apply_changes.py to build those events."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 10,
+      "quotes_verified": 10,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "duplicate-cog-regeneration-test",
+      "kind": "duplicate_work",
+      "title": "Two agents each added a test that regenerates docs/cli-reference.rst with cog",
+      "severity": "medium",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "C:tests/test_tmp_cog.py:7",
+          "quote": "pytest.importorskip(\"cogapp\")",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_tmp_cog.py:7",
+          "note": ""
+        },
+        {
+          "ref": "C:tests/test_tmp_cog.py:11",
+          "quote": "path = Path(__file__).parent.parent / \"docs\" / \"cli-reference.rst\"",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_tmp_cog.py:11",
+          "note": ""
+        },
+        {
+          "ref": "C:tests/test_tmp_cog.py:13",
+          "quote": "[sys.executable, \"-m\", \"cogapp\", \"-r\", str(path)],",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_tmp_cog.py:13",
+          "note": ""
+        },
+        {
+          "ref": "C:tests/test_tmp_cog.py:18",
+          "quote": "assert \".. _cli_ref_changes:\" in path.read_text()",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_tmp_cog.py:18",
+          "note": ""
+        },
+        {
+          "ref": "D:tests/test_zz_cog.py:4",
+          "quote": "from cogapp import Cog",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_zz_cog.py:4",
+          "note": ""
+        },
+        {
+          "ref": "D:tests/test_zz_cog.py:7",
+          "quote": "path = pathlib.Path(\"docs/cli-reference.rst\")",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_zz_cog.py:7",
+          "note": ""
+        },
+        {
+          "ref": "D:tests/test_zz_cog.py:8",
+          "quote": "Cog().main([\"-r\", str(path)])",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_zz_cog.py:8",
+          "note": ""
+        },
+        {
+          "ref": "D:tests/test_zz_cog.py:9",
+          "quote": "assert \"apply-changes\" in path.read_text()",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_zz_cog.py:9",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch's suite contains only its own cog test, so each passes alone. In the merged suite both run against the same tracked file (test_tmp_cog sorts before test_zz_cog), regenerating docs/cli-reference.rst twice - a race under xdist, and the checked-in file matches neither branch after the merge. D's module-level 'from cogapp import Cog' also errors at collection when cogapp is not installed, while C's test is guarded by importorskip.",
+      "resolution": "Keep a single cog test owned by C (it is guarded with importorskip and resolves the path from __file__); D deletes its copy. C extends the surviving test to assert both new commands.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "Delete tests/test_zz_cog.py. tests/test_tmp_cog.py already regenerates docs/cli-reference.rst with cog, is guarded by pytest.importorskip(\"cogapp\") and resolves the path from __file__. Your version imports cogapp unguarded (collection error when it is not installed), depends on the current working directory, and would run cog on the same file a second time in the merged suite."
+        },
+        {
+          "to": "C",
+          "text": "Keep the single cog test: rename tests/test_tmp_cog.py to tests/test_cog.py and add 'assert \"apply-changes\" in path.read_text()' next to the existing '.. _cli_ref_changes:' assertion, so the one remaining regeneration test covers both new commands."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 8,
+      "quotes_verified": 8,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

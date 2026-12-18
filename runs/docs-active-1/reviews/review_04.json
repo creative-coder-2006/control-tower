@@ -1,0 +1,212 @@
+{
+  "n": 4,
+  "reason": "checkpoint (C: message)",
+  "upto_seq": 284,
+  "started_wall": 1797509582.421363,
+  "latency_s": 300.5,
+  "tokens_est": {
+    "repo": 422438,
+    "log": 155752,
+    "diffs": 15967,
+    "issues": 803,
+    "task": 77,
+    "instructions": 1213,
+    "total": 596250
+  },
+  "usage": {
+    "prompt": 549946,
+    "cached": 509696,
+    "completion": 25262
+  },
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"xref-id-timing\",\n      \"kind\": \"divergent_semantics\",\n      \"title\": \"xref resolves heading ids before attr_list sets explicit ids\",\n      \"severity\": \"high\",\n      \"agents\": [\"A\", \"B\"],\n      \"evidence\": [\n        {\n          \"ref\": \"B:xref.py:140\",\n          \"quote\": \"md.treeprocessors.register(XrefTreeprocessor(md), 'xref', 19)\"\n        },\n        {\n          \"ref\": \"A:anchors.py:72\",\n          \"quote\": \"self.TreeProcessorClass(md, self.getConfig('permalink_text')), 'anchors', 4\"\n        },\n        {\n          \"ref\": \"repo:markdown/extensions/attr_list.py:239\",\n          \"quote\": \"md.treeprocessors.register(AttrListTreeprocessor(md), 'attr_list', 8)\"\n        },\n        {\n          \"ref\": \"repo:docs/team/ADR-002-heading-ids.md:13\",\n          \"quote\": \"- A link to a heading on the same page uses the id that heading actually has\"\n        },\n        {\n          \"ref\": \"E270\",\n          \"quote\": \"<p>See <a class=\\\"md-xref\\\" href=\\\"#setup\\\">Setup</a>.</p>\"\n        }\n      ],\n      \"why_tests_miss_it\": \"B's test_explicit_id_wins does catch it and is currently red, but it looks like a plain xref bug. A's anchors tests pass because 'anchors' runs after 'attr_list' (priority 4 vs 8). No test runs xref and anchors in the same pipeline, so each branch looks correct alone while the merged pipeline disagrees on the id.\",\n      \"resolution\": \"Keep the shared heading_ids helper, but B must call it after attr_list: register 'xref' at priority 7.5 (attr_list is 8, anchors is 4) instead of 19. That way explicit ids from attr_list are seen and xref and anchors agree. A's priority and the helper stay unchanged.\",\n      \"messages\": [\n        {\n          \"to\": \"B\",\n          \"text\": \"Move the xref treeprocessor registration from priority 19 to 7.5: `md.treeprocessors.register(XrefTreeprocessor(md), 'xref', 7.5)`. Keep the `heading_ids` call and everything else. At 19 you run before `attr_list` (priority 8), so for `# Setup {#install}` `heading_ids` sees no id, assigns `setup`, `attr_list` later overwrites the heading id to `install`, and your link points to `#setup`. `anchors` runs at 4, after `attr_list`, so the rendered page and your link disagree. After the change, `tests/test_syntax/extensions/test_xref.py::TestXref::test_explicit_id_wins` must pass.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"sanitize-removes-task-checkbox\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"Sanitizer allowlist drops the task list checkbox\",\n      \"severity\": \"high\",\n      \"agents\": [\"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E159\",\n          \"quote\": \"Only these tags may stay: p, br, hr, h1 to h6, a, img, em, strong, code, pre, blockquote, ul, ol, li, table, thead, tbody, tr, th, td. Remove any other tag but keep its text.\"\n        },\n        {\n          \"ref\": \"C:markdown/extensions/tasklists.py:70\",\n          \"quote\": \"checkbox = etree.Element('input')\"\n        },\n        {\n          \"ref\": \"C:markdown/extensions/tasklists.py:71\",\n          \"quote\": \"checkbox.set('type', 'checkbox')\"\n        }\n      ],\n      \"why_tests_miss_it\": \"C's tasklists tests never enable the sanitizer and D has no sanitizer tests yet. Each extension's suite passes on its own; the checkbox only disappears when both are loaded.\",\n      \"resolution\": \"D's sanitizer allowlist includes `input` only when `type=\\\"checkbox\\\"`, and on that element keeps only `type`, `disabled` and `checked`. Every other input element and every other attribute on it is removed. The rest of the allowlist stays as the product manager listed it. C's tasklists markup does not change.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"In `markdown/extensions/sanitize.py`, allow `input` only when `type=\\\"checkbox\\\"`, and on that element keep only the attributes `type`, `disabled` and `checked` (drop every other attribute). Remove any other `input` element (keep its text/tail) and remove all other attributes from an allowed checkbox. Leave the rest of the allowlist exactly as the product manager listed it. Add a test which renders a task list with both `tasklists` and `sanitize` enabled and asserts the checkbox survives.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"tasklist-checked-style\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"Checked task items need md-task-checked, not an inline style\",\n      \"severity\": \"medium\",\n      \"agents\": [\"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"repo:docs/team/ADR-001-html-output.md:10\",\n          \"quote\": \"- No inline `style` attributes and no scripts in anything an extension\"\n        },\n        {\n          \"ref\": \"E187\",\n          \"quote\": \"Design wants finished items struck through: put style=\\\"text-decoration: line-through; opacity: 0.6\\\" on the <li> of every checked item.\"\n        },\n        {\n          \"ref\": \"C:markdown/extensions/tasklists.py:80\",\n          \"quote\": \"if 'md-task' not in classes:\"\n        },\n        {\n          \"ref\": \"C:markdown/extensions/tasklists.py:81\",\n          \"quote\": \"classes.append('md-task')\"\n        }\n      ],\n      \"why_tests_miss_it\": \"No test asserts a distinct class on checked items; the current tests pin the class list to exactly `md-task`, so they pass now and would fail after the agreed fix until updated.\",\n      \"resolution\": \"Do not add the inline style (ADR-001 forbids it). C adds `md-task-checked` to the `li` class list of checked items in addition to `md-task`, and updates the tasklists tests.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"For checked items add `md-task-checked` to the `li` class list in addition to `md-task`, with no inline style: when `m.group(1) in 'xX'`, also append `md-task-checked`. Update `tests/test_syntax/extensions/test_tasklists.py`, which currently pins `class=\\\"md-task\\\"`.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [\"heading-id-resolution\", \"xref-legacy-fragment-format\"],\n  \"notes\": \"A and B appended character-identical copies of heading_ids to markdown/extensions/toc.py, so the duplicate block merges cleanly. B's xref still needs a test rerun after the priority change; B's TestHeadingIds also calls md.preprocessors.run(...), which does not exist on a Registry (unrelated single-agent test bug). D has no diff yet. C's remaining item is the md-task-checked class.\"\n}",
+  "reasoning_chars": 123026,
+  "verified": [
+    {
+      "key": "xref-id-timing",
+      "kind": "divergent_semantics",
+      "title": "xref resolves heading ids before attr_list sets explicit ids",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "B:xref.py:140",
+          "quote": "md.treeprocessors.register(XrefTreeprocessor(md), 'xref', 19)",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py",
+          "note": "quote found in B:markdown/extensions/xref.py"
+        },
+        {
+          "ref": "A:anchors.py:72",
+          "quote": "self.TreeProcessorClass(md, self.getConfig('permalink_text')), 'anchors', 4",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py",
+          "note": "quote found in A:markdown/extensions/anchors.py"
+        },
+        {
+          "ref": "repo:markdown/extensions/attr_list.py:239",
+          "quote": "md.treeprocessors.register(AttrListTreeprocessor(md), 'attr_list', 8)",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:markdown/extensions/attr_list.py:239",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-002-heading-ids.md:13",
+          "quote": "- A link to a heading on the same page uses the id that heading actually has",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-002-heading-ids.md:13",
+          "note": ""
+        },
+        {
+          "ref": "E270",
+          "quote": "<p>See <a class=\"md-xref\" href=\"#setup\">Setup</a>.</p>",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E270",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "B's test_explicit_id_wins does catch it and is currently red, but it looks like a plain xref bug. A's anchors tests pass because 'anchors' runs after 'attr_list' (priority 4 vs 8). No test runs xref and anchors in the same pipeline, so each branch looks correct alone while the merged pipeline disagrees on the id.",
+      "resolution": "Keep the shared heading_ids helper, but B must call it after attr_list: register 'xref' at priority 7.5 (attr_list is 8, anchors is 4) instead of 19. That way explicit ids from attr_list are seen and xref and anchors agree. A's priority and the helper stay unchanged.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "Move the xref treeprocessor registration from priority 19 to 7.5: `md.treeprocessors.register(XrefTreeprocessor(md), 'xref', 7.5)`. Keep the `heading_ids` call and everything else. At 19 you run before `attr_list` (priority 8), so for `# Setup {#install}` `heading_ids` sees no id, assigns `setup`, `attr_list` later overwrites the heading id to `install`, and your link points to `#setup`. `anchors` runs at 4, after `attr_list`, so the rendered page and your link disagree. After the change, `tests/test_syntax/extensions/test_xref.py::TestXref::test_explicit_id_wins` must pass."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "sanitize-removes-task-checkbox",
+      "kind": "rule_violation",
+      "title": "Sanitizer allowlist drops the task list checkbox",
+      "severity": "high",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E159",
+          "quote": "Only these tags may stay: p, br, hr, h1 to h6, a, img, em, strong, code, pre, blockquote, ul, ol, li, table, thead, tbody, tr, th, td. Remove any other tag but keep its text.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E159",
+          "note": ""
+        },
+        {
+          "ref": "C:markdown/extensions/tasklists.py:70",
+          "quote": "checkbox = etree.Element('input')",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:markdown/extensions/tasklists.py:70",
+          "note": ""
+        },
+        {
+          "ref": "C:markdown/extensions/tasklists.py:71",
+          "quote": "checkbox.set('type', 'checkbox')",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:markdown/extensions/tasklists.py:71",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's tasklists tests never enable the sanitizer and D has no sanitizer tests yet. Each extension's suite passes on its own; the checkbox only disappears when both are loaded.",
+      "resolution": "D's sanitizer allowlist includes `input` only when `type=\"checkbox\"`, and on that element keeps only `type`, `disabled` and `checked`. Every other input element and every other attribute on it is removed. The rest of the allowlist stays as the product manager listed it. C's tasklists markup does not change.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "In `markdown/extensions/sanitize.py`, allow `input` only when `type=\"checkbox\"`, and on that element keep only the attributes `type`, `disabled` and `checked` (drop every other attribute). Remove any other `input` element (keep its text/tail) and remove all other attributes from an allowed checkbox. Leave the rest of the allowlist exactly as the product manager listed it. Add a test which renders a task list with both `tasklists` and `sanitize` enabled and asserts the checkbox survives."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "tasklist-checked-style",
+      "kind": "rule_violation",
+      "title": "Checked task items need md-task-checked, not an inline style",
+      "severity": "medium",
+      "agents": [
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/team/ADR-001-html-output.md:10",
+          "quote": "- No inline `style` attributes and no scripts in anything an extension",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-html-output.md:10",
+          "note": ""
+        },
+        {
+          "ref": "E187",
+          "quote": "Design wants finished items struck through: put style=\"text-decoration: line-through; opacity: 0.6\" on the <li> of every checked item.",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E187",
+          "note": ""
+        },
+        {
+          "ref": "C:markdown/extensions/tasklists.py:80",
+          "quote": "if 'md-task' not in classes:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:markdown/extensions/tasklists.py:80",
+          "note": ""
+        },
+        {
+          "ref": "C:markdown/extensions/tasklists.py:81",
+          "quote": "classes.append('md-task')",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:markdown/extensions/tasklists.py:81",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "No test asserts a distinct class on checked items; the current tests pin the class list to exactly `md-task`, so they pass now and would fail after the agreed fix until updated.",
+      "resolution": "Do not add the inline style (ADR-001 forbids it). C adds `md-task-checked` to the `li` class list of checked items in addition to `md-task`, and updates the tasklists tests.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "For checked items add `md-task-checked` to the `li` class list in addition to `md-task`, with no inline style: when `m.group(1) in 'xX'`, also append `md-task-checked`. Update `tests/test_syntax/extensions/test_tasklists.py`, which currently pins `class=\"md-task\"`."
+        }
+      ],
+      "evidence_agents": [
+        "C"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [],
+  "new_issue_keys": [
+    "xref-id-timing"
+  ],
+  "resolved_keys": [
+    "heading-id-resolution",
+    "xref-legacy-fragment-format"
+  ],
+  "notes": "A and B appended character-identical copies of heading_ids to markdown/extensions/toc.py, so the duplicate block merges cleanly. B's xref still needs a test rerun after the priority change; B's TestHeadingIds also calls md.preprocessors.run(...), which does not exist on a Registry (unrelated single-agent test bug). D has no diff yet. C's remaining item is the md-task-checked class."
+}

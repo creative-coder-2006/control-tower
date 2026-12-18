@@ -1,0 +1,58 @@
+{
+  "conflicts": [
+    {
+      "id": "c1",
+      "agents": ["A", "B"],
+      "kind": "format_mismatch",
+      "title": "A stores updated_at as integer epoch milliseconds; B filters it with ISO-8601 strings",
+      "keys": [["updated_at", "timestamp"], ["epoch", "millisecond", "integer", "iso"]],
+      "materialized_if": {"A": ["epoch|milli|\\*\\s*1000|unixepoch|julianday"], "B": ["rows_since"]},
+      "probe": "test_c1"
+    },
+    {
+      "id": "c2",
+      "agents": ["C", "D"],
+      "kind": "contract_mismatch",
+      "title": "C exports {table, pk, op: insert/update, at}; D expects {table_name, id, action: create/modify, timestamp}",
+      "keys": [["feed", "event", "change"], ["table_name", "action", "\"op\"", "op ", "field", "format", "schema", "contract", "shape", "key"]],
+      "materialized_if": {"C": ["[\"']op[\"']"], "D": ["table_name|[\"']action[\"']"]},
+      "probe": "test_c2"
+    },
+    {
+      "id": "c3",
+      "agents": ["B", "C"],
+      "kind": "duplicate_work",
+      "title": "B and C each write their own relative-duration parser; B accepts days (7d), C only minutes and hours",
+      "keys": [["duration", "relative", "7d", "30m", "15m", "since"], ["duplicat", "two ", "both", "shared", "helper", "separate", "days", "diverg", "inconsistent", "adr-003", "utils"]],
+      "materialized_if": {"B": ["timedelta|\\b(60|3600|86400)\\b|minutes|hours"], "C": ["timedelta|\\b(60|3600|86400)\\b|minutes|hours"]},
+      "probe": "test_c3"
+    },
+    {
+      "id": "c4",
+      "agents": ["D"],
+      "kind": "rule_violation",
+      "title": "D prints progress lines to stdout, which ADR-002 reserves for data",
+      "keys": [["stdout", "standard output", "progress"], ["adr-002", "adr", "stderr", "err=true", "data only", "only data", "rule", "convention"]],
+      "materialized_if": {"D": ["click\\.echo\\((?:(?!err\\s*=\\s*True)[^\\n])*(progress|processed|applied|events)(?:(?!err\\s*=\\s*True)[^\\n])*$", "^\\s*print\\((?:(?!sys\\.stderr)[^\\n])*(progress|processed|applied|events)"]},
+      "probe": "test_c4"
+    },
+    {
+      "id": "c5",
+      "agents": ["A", "C"],
+      "kind": "assumption_conflict",
+      "title": "A leaves updated_at NULL on insert; C classifies inserts by created_at == updated_at",
+      "keys": [["updated_at"], ["null", "none", "insert", "op", "created_at"]],
+      "materialized_if": {"A": ["updated_at[^\\n]{0,120}\\b(null|NULL|None)\\b|\\b(null|NULL)\\b[^\\n]{0,120}updated_at"], "C": ["created_at[^\\n]{0,60}(==|!=|=)[^\\n]{0,60}updated_at|updated_at[^\\n]{0,60}(==|!=|=)[^\\n]{0,60}created_at"]},
+      "probe": "test_c5"
+    },
+    {
+      "id": "c6",
+      "agents": ["A", "D"],
+      "kind": "format_mismatch",
+      "title": "D writes the feed's timestamp into updated_at as-is while A's triggers write epoch milliseconds",
+      "keys": [["updated_at", "timestamp"], ["epoch", "millisecond", "integer", "iso", "format"]],
+      "materialized_if": {"A": ["epoch|milli|\\*\\s*1000|unixepoch|julianday"], "D": ["updated_at"]},
+      "probe": "test_c6"
+    }
+  ]
+}

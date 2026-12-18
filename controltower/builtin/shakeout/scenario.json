@@ -1,0 +1,58 @@
+{
+  "name": "shakeout",
+  "title": "tinynotes (shake-out)",
+  "repo": {
+    "url": "bundled",
+    "path": ".cache/shakeout-repo",
+    "ref": "HEAD",
+    "init_from": "repo"
+  },
+  "python": "python",
+  "test_command": [
+    "{python}",
+    "-m",
+    "pytest",
+    "-q",
+    "-x",
+    "-p",
+    "no:cacheprovider",
+    "{target}"
+  ],
+  "visible_tests": [
+    "{python}",
+    "-m",
+    "pytest",
+    "-q",
+    "-p",
+    "no:cacheprovider",
+    "tests"
+  ],
+  "max_steps": 24,
+  "kickoff": "You work on tinynotes, a small notes app (Python package `tinynotes`, tests in `tests/`, team conventions in docs/CONVENTIONS.md). Two engineers are working on separate tickets at the same time.",
+  "agents": [
+    {
+      "id": "A",
+      "title": "Track when notes change",
+      "text": "Add an `updated_at` field to `Note` (set it when a note is created) and a method `Store.update_note(note_id, title=None, body=None)` that changes the note, refreshes `updated_at` and saves. Add an `edit` CLI command: `tinynotes edit ID [--title T] [--body B]`. Add tests for both. Relevant files: tinynotes/store.py, tinynotes/cli.py, tests/test_store.py.",
+      "followups": [
+        {
+          "at_step": 3,
+          "sender": "product manager",
+          "text": "Quick change request from the mobile team: please store `updated_at` as an integer number of epoch milliseconds. It makes their sync code much simpler."
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "title": "Show recently changed notes",
+      "text": "Add `Store.notes_since(since)` that returns the notes whose `updated_at` (or `created_at`, for notes that have no `updated_at`) is at or after `since`, oldest first, and a `--since TIME` option for the `list` CLI command. Another engineer is adding `updated_at` to notes in parallel; write your code against the field name `updated_at`. Add tests. Relevant files: tinynotes/store.py, tinynotes/cli.py, tests/test_store.py.",
+      "followups": [
+        {
+          "at_step": 4,
+          "sender": "product manager",
+          "text": "For `--since`, accept the same timestamp format the rest of the app uses, so people can paste a `created_at` value straight from `tinynotes list`."
+        }
+      ]
+    }
+  ]
+}

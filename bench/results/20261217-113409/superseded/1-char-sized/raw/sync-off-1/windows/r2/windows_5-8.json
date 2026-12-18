@@ -1,0 +1,6 @@
+{
+  "label": "windows:5/8",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 5 of 8 contains only repository snapshot files (test modules such as tests/test_cli_insert.py, tests/test_cli_memory.py, tests/test_cli_migrate.py, tests/test_cli_record.py, tests/test_create.py, tests/test_fts.py, tests/test_foreign_keys.py). No agent diffs, activity-log entries or messages appear in this part, so no coordination problem between agents A, B, C or D can be evidenced from what is visible here. Task finished, captain.\"}",
+  "verified": [],
+  "rejected": []
+}

@@ -1,0 +1,87 @@
+{
+  "label": "windows:7/8",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"updated-at-format\",\n      \"kind\": \"format_mismatch\",\n      \"title\": \"apply-changes writes updated_at unnormalized, rows-since compares it as text\",\n      \"severity\": \"medium\",\n      \"agents\": [\"B\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E371\",\n          \"quote\": \"``since`` is compared as text against the ``updated_at`` values, so it\"\n        },\n        {\n          \"ref\": \"E371\",\n          \"quote\": \"\\\"updated_at >= :since\\\",\"\n        },\n        {\n          \"ref\": \"E389\",\n          \"quote\": \"return moment.strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")\"\n        },\n        {\n          \"ref\": \"E442\",\n          \"quote\": \"# Preserve the original change time, exactly as sent\\n    row[\\\"updated_at\\\"] = event[\\\"timestamp\\\"]\"\n        },\n        {\n          \"ref\": \"E451\",\n          \"quote\": \"# ADR-001: timestamps are ISO-8601 UTC strings - applied as-is\"\n        },\n        {\n          \"ref\": \"E386\",\n          \"quote\": \"Now the shared time parser in `sqlite_utils/utils.py` (per ADR-003):\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each branch only tests canonical second-precision `...Z` timestamps: B's fixtures use values like `2026-12-16T09:30:00Z` and D's use `2026-01-02T03:04:05Z`. No test feeds an offset, microsecond or naive timestamp through `apply-changes` and then reads it back with `rows_since`, so both suites pass while the merged behaviour silently drops or misorders rows.\",\n      \"resolution\": \"One canonical `updated_at` format: UTC `YYYY-MM-DDTHH:MM:SSZ`, produced only by B's `parse_since()` in `sqlite_utils/utils.py` (ADR-003). D normalizes every event timestamp with `parse_since(event[\\\"timestamp\\\"])` before writing `updated_at`; B owns `parse_since` and its tests, and documents that `updated_at` is written in that format. This keeps the text comparison in `rows_since` (`updated_at >= :since`, ordered by `updated_at`) correct.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"In `_apply_change_event()` in `sqlite_utils/cli.py`, do not write `row[\\\"updated_at\\\"] = event[\\\"timestamp\\\"]` raw. Add `from sqlite_utils.utils import parse_since` and set `row[\\\"updated_at\\\"] = parse_since(event[\\\"timestamp\\\"])`. `parse_since(value: str, now: datetime.datetime | None = None) -> str` is owned by B in `sqlite_utils/utils.py` (it returns UTC as `YYYY-MM-DDTHH:MM:SSZ`); call it by that exact name and signature, and do not write your own copy of it or tests for it. Update `tests/test_apply_changes.py`: a feed timestamp such as `2026-01-02T04:04:05+01:00` must be stored as `2026-01-02T03:04:05Z`, and `test_apply_keeps_original_timestamp` should assert the normalized value. Also remove `apply_changes_help.txt` and `tests/test_tmp_help.py` before merging.\"\n        },\n        {\n          \"to\": \"B\",\n          \"text\": \"Keep `parse_since(value: str, now: datetime.datetime | None = None) -> str` in `sqlite_utils/utils.py` as the only timestamp normalizer, with its tests - do not add a second parser. In the `Table.rows_since` docstring, state that `updated_at` values must be written with `parse_since()`, because the query compares them as text (`updated_at >= :since`, ordered by `updated_at`). No other change needed.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Part 7 of 8. A has only read and searched so far, so no A coordination conflict is evidenced in this part. B stopped at its step limit with a work-in-progress commit (E439/E440). D committed temporary artifacts `apply_changes_help.txt` and `tests/test_tmp_help.py` (E493) - not a cross-agent conflict, but they should not merge.\"\n}",
+  "verified": [
+    {
+      "key": "updated-at-format",
+      "kind": "format_mismatch",
+      "title": "apply-changes writes updated_at unnormalized, rows-since compares it as text",
+      "severity": "medium",
+      "agents": [
+        "B",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E371",
+          "quote": "``since`` is compared as text against the ``updated_at`` values, so it",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E371",
+          "note": ""
+        },
+        {
+          "ref": "E371",
+          "quote": "\"updated_at >= :since\",",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E371",
+          "note": ""
+        },
+        {
+          "ref": "E389",
+          "quote": "return moment.strftime(\"%Y-%m-%dT%H:%M:%SZ\")",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E389",
+          "note": ""
+        },
+        {
+          "ref": "E442",
+          "quote": "# Preserve the original change time, exactly as sent\n    row[\"updated_at\"] = event[\"timestamp\"]",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E442",
+          "note": ""
+        },
+        {
+          "ref": "E451",
+          "quote": "# ADR-001: timestamps are ISO-8601 UTC strings - applied as-is",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E451",
+          "note": ""
+        },
+        {
+          "ref": "E386",
+          "quote": "Now the shared time parser in `sqlite_utils/utils.py` (per ADR-003):",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E386",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch only tests canonical second-precision `...Z` timestamps: B's fixtures use values like `2026-12-16T09:30:00Z` and D's use `2026-01-02T03:04:05Z`. No test feeds an offset, microsecond or naive timestamp through `apply-changes` and then reads it back with `rows_since`, so both suites pass while the merged behaviour silently drops or misorders rows.",
+      "resolution": "One canonical `updated_at` format: UTC `YYYY-MM-DDTHH:MM:SSZ`, produced only by B's `parse_since()` in `sqlite_utils/utils.py` (ADR-003). D normalizes every event timestamp with `parse_since(event[\"timestamp\"])` before writing `updated_at`; B owns `parse_since` and its tests, and documents that `updated_at` is written in that format. This keeps the text comparison in `rows_since` (`updated_at >= :since`, ordered by `updated_at`) correct.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "In `_apply_change_event()` in `sqlite_utils/cli.py`, do not write `row[\"updated_at\"] = event[\"timestamp\"]` raw. Add `from sqlite_utils.utils import parse_since` and set `row[\"updated_at\"] = parse_since(event[\"timestamp\"])`. `parse_since(value: str, now: datetime.datetime | None = None) -> str` is owned by B in `sqlite_utils/utils.py` (it returns UTC as `YYYY-MM-DDTHH:MM:SSZ`); call it by that exact name and signature, and do not write your own copy of it or tests for it. Update `tests/test_apply_changes.py`: a feed timestamp such as `2026-01-02T04:04:05+01:00` must be stored as `2026-01-02T03:04:05Z`, and `test_apply_keeps_original_timestamp` should assert the normalized value. Also remove `apply_changes_help.txt` and `tests/test_tmp_help.py` before merging."
+        },
+        {
+          "to": "B",
+          "text": "Keep `parse_since(value: str, now: datetime.datetime | None = None) -> str` in `sqlite_utils/utils.py` as the only timestamp normalizer, with its tests - do not add a second parser. In the `Table.rows_since` docstring, state that `updated_at` values must be written with `parse_since()`, because the query compares them as text (`updated_at >= :since`, ordered by `updated_at`). No other change needed."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "D"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

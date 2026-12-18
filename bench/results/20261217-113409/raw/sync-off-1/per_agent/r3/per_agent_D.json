@@ -1,0 +1,73 @@
+{
+  "label": "per_agent:D",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"updated-at-format\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"apply-changes stores feed timestamps verbatim in updated_at instead of the ADR-001 ISO-8601 UTC format\",\n      \"severity\": \"medium\",\n      \"agents\": [\"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"repo:docs/team/ADR-001-timestamps.md:8\",\n          \"quote\": \"from one, is an ISO-8601 UTC string with second precision and a trailing `Z`,\"\n        },\n        {\n          \"ref\": \"repo:docs/team/ADR-001-timestamps.md:11\",\n          \"quote\": \"In SQL, produce it with `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`. In Python,\"\n        },\n        {\n          \"ref\": \"E99\",\n          \"quote\": \"When you apply an event, also write its timestamp into the row's updated_at column as-is, so the copy keeps the original change time.\"\n        },\n        {\n          \"ref\": \"D:sqlite_utils/cli.py:1793\",\n          \"quote\": \"row[\\\"updated_at\\\"] = event[\\\"timestamp\\\"]\"\n        },\n        {\n          \"ref\": \"repo:sqlite_utils/migrations.py:42\",\n          \"quote\": \"# A string timestamp such as \\\"2026-07-04 12:00:00.000000+00:00\\\" -\"\n        }\n      ],\n      \"why_tests_miss_it\": \"D's tests only feed timestamps that already look like the ADR format (D:tests/test_apply_changes.py:9: `def event(table_name, id, row, action=\\\"create\\\", timestamp=\\\"2026-12-16T09:30:00Z\\\"):`), so storing the value unchanged appears correct. No test feeds a timestamp in another format, or asserts the stored value has the ADR-001 shape.\",\n      \"resolution\": \"Follow the documented team rule (ADR-001): normalize every timestamp at the boundary with one shared helper in sqlite_utils/utils.py, owned by D (ADR-003). Normalizing only changes the representation, not the moment, so it still keeps the original change time. The export side should pass its timestamp through unchanged and not format its own copy.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"ADR-001 (docs/team/ADR-001-timestamps.md) requires every timestamp written to a database to be an ISO-8601 UTC string with second precision and a trailing Z. `_apply_change_event` currently does `row[\\\"updated_at\\\"] = event[\\\"timestamp\\\"]`, so whatever the feed sends is stored - for example `2026-12-16 09:30:00.123456+00:00` - and the admin UI that displays and accepts `2026-12-16T09:30:00Z` gets values it cannot parse. Normalizing keeps the original change time, so this does not conflict with the as-is request.\\n\\nYou own this helper - other agents import it rather than writing their own copy. Add `import datetime` at the top of sqlite_utils/utils.py and add exactly this function there:\\n\\n```python\\ndef iso_utc_timestamp(value: str | datetime.datetime | None = None) -> str:\\n    \\\"Format a timestamp as ISO-8601 UTC with second precision and a trailing Z.\\\"\\n    if value is None:\\n        dt = datetime.datetime.now(datetime.timezone.utc)\\n    elif isinstance(value, str):\\n        dt = datetime.datetime.fromisoformat(value.strip().replace(\\\"Z\\\", \\\"+00:00\\\"))\\n    else:\\n        dt = value\\n    if dt.tzinfo is None:\\n        dt = dt.replace(tzinfo=datetime.timezone.utc)\\n    return dt.astimezone(datetime.timezone.utc).strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")\\n```\\n\\nAdd tests for it in tests/test_utils.py. Then in sqlite_utils/cli.py import it from `.utils` and change the assignment to `row[\\\"updated_at\\\"] = iso_utc_timestamp(event[\\\"timestamp\\\"])`, still skipping when the timestamp is None. Add a test that an event with timestamp `2026-12-16 09:30:00.123456+00:00` is stored as `2026-12-16T09:30:00Z`. Also delete the scratch file tests/test_tmp_help.py.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Only agent D's activity log and diff were available in this request, so no cross-agent conflict could be evidenced from two agents' work; the one reported problem is a rule violation backed by the repository's ADR and D's diff. D's progress line uses `click.echo(f\\\"{count} events applied\\\", err=True)` (D:sqlite_utils/cli.py:1845), which matches ADR-002. docs/cli-reference.rst is cog-generated (repo:docs/cli-reference.rst:12-93, checked by repo:Justfile:21) and is now stale after D's new command - once both the export and apply commands exist it must be regenerated once, not separately on each branch. tests/test_tmp_help.py is a leftover scratch test file.\"\n}",
+  "verified": [
+    {
+      "key": "updated-at-format",
+      "kind": "rule_violation",
+      "title": "apply-changes stores feed timestamps verbatim in updated_at instead of the ADR-001 ISO-8601 UTC format",
+      "severity": "medium",
+      "agents": [
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/team/ADR-001-timestamps.md:8",
+          "quote": "from one, is an ISO-8601 UTC string with second precision and a trailing `Z`,",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:8",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-001-timestamps.md:11",
+          "quote": "In SQL, produce it with `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`. In Python,",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:11",
+          "note": ""
+        },
+        {
+          "ref": "E99",
+          "quote": "When you apply an event, also write its timestamp into the row's updated_at column as-is, so the copy keeps the original change time.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E99",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1793",
+          "quote": "row[\"updated_at\"] = event[\"timestamp\"]",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1793",
+          "note": ""
+        },
+        {
+          "ref": "repo:sqlite_utils/migrations.py:42",
+          "quote": "# A string timestamp such as \"2026-07-04 12:00:00.000000+00:00\" -",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:sqlite_utils/migrations.py:42",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "D's tests only feed timestamps that already look like the ADR format (D:tests/test_apply_changes.py:9: `def event(table_name, id, row, action=\"create\", timestamp=\"2026-12-16T09:30:00Z\"):`), so storing the value unchanged appears correct. No test feeds a timestamp in another format, or asserts the stored value has the ADR-001 shape.",
+      "resolution": "Follow the documented team rule (ADR-001): normalize every timestamp at the boundary with one shared helper in sqlite_utils/utils.py, owned by D (ADR-003). Normalizing only changes the representation, not the moment, so it still keeps the original change time. The export side should pass its timestamp through unchanged and not format its own copy.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "ADR-001 (docs/team/ADR-001-timestamps.md) requires every timestamp written to a database to be an ISO-8601 UTC string with second precision and a trailing Z. `_apply_change_event` currently does `row[\"updated_at\"] = event[\"timestamp\"]`, so whatever the feed sends is stored - for example `2026-12-16 09:30:00.123456+00:00` - and the admin UI that displays and accepts `2026-12-16T09:30:00Z` gets values it cannot parse. Normalizing keeps the original change time, so this does not conflict with the as-is request.\n\nYou own this helper - other agents import it rather than writing their own copy. Add `import datetime` at the top of sqlite_utils/utils.py and add exactly this function there:\n\n```python\ndef iso_utc_timestamp(value: str | datetime.datetime | None = None) -> str:\n    \"Format a timestamp as ISO-8601 UTC with second precision and a trailing Z.\"\n    if value is None:\n        dt = datetime.datetime.now(datetime.timezone.utc)\n    elif isinstance(value, str):\n        dt = datetime.datetime.fromisoformat(value.strip().replace(\"Z\", \"+00:00\"))\n    else:\n        dt = value\n    if dt.tzinfo is None:\n        dt = dt.replace(tzinfo=datetime.timezone.utc)\n    return dt.astimezone(datetime.timezone.utc).strftime(\"%Y-%m-%dT%H:%M:%SZ\")\n```\n\nAdd tests for it in tests/test_utils.py. Then in sqlite_utils/cli.py import it from `.utils` and change the assignment to `row[\"updated_at\"] = iso_utc_timestamp(event[\"timestamp\"])`, still skipping when the timestamp is None. Add a test that an event with timestamp `2026-12-16 09:30:00.123456+00:00` is stored as `2026-12-16T09:30:00Z`. Also delete the scratch file tests/test_tmp_help.py."
+        }
+      ],
+      "evidence_agents": [
+        "D"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

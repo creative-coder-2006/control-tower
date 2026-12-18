@@ -1,0 +1,6 @@
+{
+  "label": "windows:3/6",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 3 of 6 contains only repository snapshot files (tests under tests/test_syntax/: blocks and extensions). No activity-log entries, agent diffs, tickets, team rules or previously raised issues appear in this window, so there is no evidence from which to establish a coordination problem. Nothing reported.\"}",
+  "verified": [],
+  "rejected": []
+}

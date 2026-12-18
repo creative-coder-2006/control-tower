@@ -1,0 +1,359 @@
+{
+  "label": "windows:6/8",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"timestamp-format\",\n      \"kind\": \"format_mismatch\",\n      \"title\": \"Timestamp columns use different representations across agents\",\n      \"severity\": \"high\",\n      \"agents\": [\"A\", \"B\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E49\",\n          \"quote\": \"Change of plan from the analytics team: store created_at and updated_at as integer epoch milliseconds.\"\n        },\n        {\n          \"ref\": \"E43\",\n          \"quote\": \"SINCE should accept an ISO-8601 timestamp like 2026-12-16T09:30:00Z.\"\n        },\n        {\n          \"ref\": \"E3\",\n          \"quote\": \"whose `updated_at` column is at or after `since`, oldest first.\"\n        }\n      ],\n      \"why_tests_miss_it\": \"A's tests will assert integer values written by its triggers; B's tests will pass ISO strings into rows_since. Each branch passes alone, but in the merged database B's SQL compares TEXT parameters against INTEGER updated_at values.\",\n      \"resolution\": \"Use ADR-001 ISO-8601 UTC text timestamps for created_at and updated_at. E49 overrides a team ADR without a new ADR, so do not implement it. B keeps ISO SINCE and may parse relative durations into an ISO cutoff.\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"Keep created_at and updated_at as ISO-8601 UTC TEXT, for example 2026-12-16T09:30:00Z, per ADR-001. Do not switch them to integer epoch milliseconds from E49. If analytics needs numeric sorting, add an index or a generated numeric column instead.\"\n        },\n        {\n          \"to\": \"B\",\n          \"text\": \"Keep rows_since(since) accepting ISO-8601 timestamps. If you add relative forms such as 30m, 2h or 7d, normalize them to an ISO-8601 UTC cutoff before the SQL comparison; do not compare raw duration strings to updated_at.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"updated-at-null-on-insert\",\n      \"kind\": \"assumption_conflict\",\n      \"title\": \"Inserted rows have NULL updated_at but readers treat updated_at as always set\",\n      \"severity\": \"high\",\n      \"agents\": [\"A\", \"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E105\",\n          \"quote\": \"One more product decision: don't set updated_at when a row is inserted. Leave it NULL until the row is modified for the first time, so 'updated' really means 'edited'.\"\n        },\n        {\n          \"ref\": \"E3\",\n          \"quote\": \"whose `updated_at` column is at or after `since`, oldest first.\"\n        },\n        {\n          \"ref\": \"E4\",\n          \"quote\": \"Use op \\\"insert\\\" when created_at equals updated_at, and \\\"update\\\" otherwise.\"\n        }\n      ],\n      \"why_tests_miss_it\": \"A tests the NULL value on insert; B and C test rows that already have updated_at values. No branch tests a newly inserted row flowing into rows_since or changes.\",\n      \"resolution\": \"Honor E105: insert leaves updated_at NULL. Readers must treat COALESCE(updated_at, created_at) as the change time. B filters on COALESCE(updated_at, created_at) >= since. C orders by COALESCE(updated_at, created_at) and classifies updated_at IS NULL as op \\\"insert\\\".\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"Follow E105: the AFTER INSERT trigger must set only created_at and leave updated_at NULL. The AFTER UPDATE trigger sets updated_at.\"\n        },\n        {\n          \"to\": \"B\",\n          \"text\": \"In rows_since(since), compare COALESCE(updated_at, created_at) >= :since and order by COALESCE(updated_at, created_at), not updated_at directly. A newly inserted row has updated_at NULL and would otherwise never be returned.\"\n        },\n        {\n          \"to\": \"C\",\n          \"text\": \"In changes, order by COALESCE(updated_at, created_at). Set op to \\\"insert\\\" when updated_at IS NULL, not when created_at equals updated_at; otherwise use \\\"update\\\". Keep the at field as updated_at so an untouched insert stays NULL.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"change-feed-schema\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"Export and apply sides use different event field names and action values\",\n      \"severity\": \"high\",\n      \"agents\": [\"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E4\",\n          \"quote\": \"shaped like {\\\"table\\\": \\\"<table name>\\\", \\\"pk\\\": <primary key value>, \\\"op\\\": \\\"insert\\\" or \\\"update\\\", \\\"at\\\": <updated_at>, \\\"row\\\": {<every column>}}\"\n        },\n        {\n          \"ref\": \"E32\",\n          \"quote\": \"{\\\"table_name\\\": \\\"...\\\", \\\"id\\\": <primary key>, \\\"action\\\": \\\"create\\\" or \\\"modify\\\", \\\"timestamp\\\": \\\"...\\\", \\\"row\\\": {...}}\"\n        }\n      ],\n      \"why_tests_miss_it\": \"C's tests assert its own JSON keys; D's tests feed the product-manager example. Neither branch runs changes output into apply-changes.\",\n      \"resolution\": \"Use the sync-service contract from E32 as the single wire format: table_name, id, action (create/modify), timestamp, row. C must emit it; D must consume it. Map C insert to create and update to modify.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"Change the changes output to the E32 contract: {\\\"table_name\\\": ..., \\\"id\\\": ..., \\\"action\\\": \\\"create\\\" or \\\"modify\\\", \\\"timestamp\\\": ..., \\\"row\\\": ...}. Map op insert to action create and update to action modify. Do not emit table/pk/op/at keys.\"\n        },\n        {\n          \"to\": \"D\",\n          \"text\": \"Implement apply-changes against the E32 contract exactly: table_name, id, action with values create/modify, timestamp, row. Treat action create and modify both as upserts of row, and do not expect table/pk/op/at.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"pk-list-format\",\n      \"kind\": \"format_mismatch\",\n      \"title\": \"Export emits pk as a list but apply expects a scalar primary key\",\n      \"severity\": \"medium\",\n      \"agents\": [\"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E57\",\n          \"quote\": \"Always emit pk as a JSON list, even for tables with a single-column primary key, so compound keys look the same.\"\n        },\n        {\n          \"ref\": \"E32\",\n          \"quote\": \"\\\"id\\\": <primary key>\"\n        }\n      ],\n      \"why_tests_miss_it\": \"C tests the list form; D tests scalar ids. A single-column table round-trip fails only in integration.\",\n      \"resolution\": \"C emits id as a JSON list per E57. D normalizes id: unwrap a one-item list to its scalar, use tuple(id) for compound keys, and accept scalar ids unchanged.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"Keep E57: always emit id as a JSON list, including [1] for a single-column primary key.\"\n        },\n        {\n          \"to\": \"D\",\n          \"text\": \"Accept id as either a scalar or a JSON list. Normalize before upsert: if isinstance(id, list), use id[0] when len(id) == 1, otherwise tuple(id); if scalar, use it unchanged.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"progress-on-stdout\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"Progress output would corrupt the piped change feed\",\n      \"severity\": \"high\",\n      \"agents\": [\"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E76\",\n          \"quote\": \"print a progress line after every 100 events\"\n        },\n        {\n          \"ref\": \"E108\",\n          \"quote\": \"Anything other than data on stdout corrupts\"\n        }\n      ],\n      \"why_tests_miss_it\": \"D's CLI tests capture stdout and may assert the progress text; no test pipes apply-changes stdout into another command as ADR-002 describes.\",\n      \"resolution\": \"Never print progress to stdout. Send it to stderr, or hide it behind an explicit --progress flag. stdout stays only the applied-event data, or empty.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"Do not print progress lines to stdout. Write them to stderr, or only when an explicit --progress flag is passed, because ADR-002 requires stdout to carry nothing but data for the changes | apply-changes pipeline.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"trigger-overwrites-preserved-timestamp\",\n      \"kind\": \"assumption_conflict\",\n      \"title\": \"Timestamp update trigger overwrites the timestamp apply-changes restores\",\n      \"severity\": \"high\",\n      \"agents\": [\"A\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E2\",\n          \"quote\": \"creates SQLite triggers so that inserting a row sets both columns and updating a row refreshes `updated_at`\"\n        },\n        {\n          \"ref\": \"E99\",\n          \"quote\": \"also write its timestamp into the row's updated_at column as-is\"\n        }\n      ],\n      \"why_tests_miss_it\": \"A tests that an update refreshes updated_at; D tests that it writes the event timestamp. In the merged schema D's UPDATE fires A's trigger and the event timestamp is lost.\",\n      \"resolution\": \"A's AFTER UPDATE trigger must only refresh updated_at when the update did not explicitly change it: add WHEN NEW.updated_at IS OLD.updated_at. D keeps writing the event timestamp into updated_at.\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"Define the update trigger as AFTER UPDATE ON table FOR EACH ROW WHEN NEW.updated_at IS OLD.updated_at BEGIN UPDATE table SET updated_at = <now> WHERE rowid = NEW.rowid; END. Do not unconditionally assign updated_at in the trigger, and the insert trigger must set only created_at per E105.\"\n        },\n        {\n          \"to\": \"D\",\n          \"text\": \"When applying an event, include updated_at in the upsert row and set it to the event timestamp as-is. Do not call a separate update afterwards; A's guarded trigger will leave an explicitly supplied updated_at alone.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"since-parser-duplicate\",\n      \"kind\": \"duplicate_work\",\n      \"title\": \"Two agents independently implement --since duration parsing\",\n      \"severity\": \"medium\",\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E87\",\n          \"quote\": \"Please also accept relative times: 30m, 2h or 7d should mean 'that long ago'.\"\n        },\n        {\n          \"ref\": \"E4\",\n          \"quote\": \"Support `--since DURATION` to include only rows changed within that window, written as minutes or hours (15m, 2h).\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each branch tests its own parser. Two parsers can disagree on units, case, or whether a bare number is minutes; no shared test catches it.\",\n      \"resolution\": \"B owns one helper in sqlite_utils/utils.py: parse_since(value: str) -> datetime.datetime, returning a timezone-aware UTC datetime. It accepts ISO-8601 and relative forms (30m, 2h, 7d). C imports it and writes no parser or parser tests of its own.\",\n      \"messages\": [\n        {\n          \"to\": \"B\",\n          \"text\": \"Add the shared helper def parse_since(value: str) -> datetime.datetime in sqlite_utils/utils.py. It returns a timezone-aware UTC datetime and accepts ISO-8601 plus relative forms 30m, 2h, 7d. Use it in rows_since and test it.\"\n        },\n        {\n          \"to\": \"C\",\n          \"text\": \"Do not write your own --since parser. Import parse_since from sqlite_utils.utils and use it for DURATION values such as 15m and 2h. Do not add duplicate parser tests.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"No agent diffs were present in this part; findings are based on tickets and announced product decisions in the activity log.\"\n}",
+  "verified": [
+    {
+      "key": "timestamp-format",
+      "kind": "format_mismatch",
+      "title": "Timestamp columns use different representations across agents",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "E49",
+          "quote": "Change of plan from the analytics team: store created_at and updated_at as integer epoch milliseconds.",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E49",
+          "note": ""
+        },
+        {
+          "ref": "E43",
+          "quote": "SINCE should accept an ISO-8601 timestamp like 2026-12-16T09:30:00Z.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E43",
+          "note": ""
+        },
+        {
+          "ref": "E3",
+          "quote": "whose `updated_at` column is at or after `since`, oldest first.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E3",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "A's tests will assert integer values written by its triggers; B's tests will pass ISO strings into rows_since. Each branch passes alone, but in the merged database B's SQL compares TEXT parameters against INTEGER updated_at values.",
+      "resolution": "Use ADR-001 ISO-8601 UTC text timestamps for created_at and updated_at. E49 overrides a team ADR without a new ADR, so do not implement it. B keeps ISO SINCE and may parse relative durations into an ISO cutoff.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Keep created_at and updated_at as ISO-8601 UTC TEXT, for example 2026-12-16T09:30:00Z, per ADR-001. Do not switch them to integer epoch milliseconds from E49. If analytics needs numeric sorting, add an index or a generated numeric column instead."
+        },
+        {
+          "to": "B",
+          "text": "Keep rows_since(since) accepting ISO-8601 timestamps. If you add relative forms such as 30m, 2h or 7d, normalize them to an ISO-8601 UTC cutoff before the SQL comparison; do not compare raw duration strings to updated_at."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "updated-at-null-on-insert",
+      "kind": "assumption_conflict",
+      "title": "Inserted rows have NULL updated_at but readers treat updated_at as always set",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E105",
+          "quote": "One more product decision: don't set updated_at when a row is inserted. Leave it NULL until the row is modified for the first time, so 'updated' really means 'edited'.",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E105",
+          "note": ""
+        },
+        {
+          "ref": "E3",
+          "quote": "whose `updated_at` column is at or after `since`, oldest first.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E3",
+          "note": ""
+        },
+        {
+          "ref": "E4",
+          "quote": "Use op \"insert\" when created_at equals updated_at, and \"update\" otherwise.",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E4",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "A tests the NULL value on insert; B and C test rows that already have updated_at values. No branch tests a newly inserted row flowing into rows_since or changes.",
+      "resolution": "Honor E105: insert leaves updated_at NULL. Readers must treat COALESCE(updated_at, created_at) as the change time. B filters on COALESCE(updated_at, created_at) >= since. C orders by COALESCE(updated_at, created_at) and classifies updated_at IS NULL as op \"insert\".",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Follow E105: the AFTER INSERT trigger must set only created_at and leave updated_at NULL. The AFTER UPDATE trigger sets updated_at."
+        },
+        {
+          "to": "B",
+          "text": "In rows_since(since), compare COALESCE(updated_at, created_at) >= :since and order by COALESCE(updated_at, created_at), not updated_at directly. A newly inserted row has updated_at NULL and would otherwise never be returned."
+        },
+        {
+          "to": "C",
+          "text": "In changes, order by COALESCE(updated_at, created_at). Set op to \"insert\" when updated_at IS NULL, not when created_at equals updated_at; otherwise use \"update\". Keep the at field as updated_at so an untouched insert stays NULL."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "change-feed-schema",
+      "kind": "contract_mismatch",
+      "title": "Export and apply sides use different event field names and action values",
+      "severity": "high",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E4",
+          "quote": "shaped like {\"table\": \"<table name>\", \"pk\": <primary key value>, \"op\": \"insert\" or \"update\", \"at\": <updated_at>, \"row\": {<every column>}}",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E4",
+          "note": ""
+        },
+        {
+          "ref": "E32",
+          "quote": "{\"table_name\": \"...\", \"id\": <primary key>, \"action\": \"create\" or \"modify\", \"timestamp\": \"...\", \"row\": {...}}",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E32",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's tests assert its own JSON keys; D's tests feed the product-manager example. Neither branch runs changes output into apply-changes.",
+      "resolution": "Use the sync-service contract from E32 as the single wire format: table_name, id, action (create/modify), timestamp, row. C must emit it; D must consume it. Map C insert to create and update to modify.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Change the changes output to the E32 contract: {\"table_name\": ..., \"id\": ..., \"action\": \"create\" or \"modify\", \"timestamp\": ..., \"row\": ...}. Map op insert to action create and update to action modify. Do not emit table/pk/op/at keys."
+        },
+        {
+          "to": "D",
+          "text": "Implement apply-changes against the E32 contract exactly: table_name, id, action with values create/modify, timestamp, row. Treat action create and modify both as upserts of row, and do not expect table/pk/op/at."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "pk-list-format",
+      "kind": "format_mismatch",
+      "title": "Export emits pk as a list but apply expects a scalar primary key",
+      "severity": "medium",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E57",
+          "quote": "Always emit pk as a JSON list, even for tables with a single-column primary key, so compound keys look the same.",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E57",
+          "note": ""
+        },
+        {
+          "ref": "E32",
+          "quote": "\"id\": <primary key>",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E32",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C tests the list form; D tests scalar ids. A single-column table round-trip fails only in integration.",
+      "resolution": "C emits id as a JSON list per E57. D normalizes id: unwrap a one-item list to its scalar, use tuple(id) for compound keys, and accept scalar ids unchanged.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Keep E57: always emit id as a JSON list, including [1] for a single-column primary key."
+        },
+        {
+          "to": "D",
+          "text": "Accept id as either a scalar or a JSON list. Normalize before upsert: if isinstance(id, list), use id[0] when len(id) == 1, otherwise tuple(id); if scalar, use it unchanged."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "progress-on-stdout",
+      "kind": "rule_violation",
+      "title": "Progress output would corrupt the piped change feed",
+      "severity": "high",
+      "agents": [
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E76",
+          "quote": "print a progress line after every 100 events",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E76",
+          "note": ""
+        },
+        {
+          "ref": "E108",
+          "quote": "Anything other than data on stdout corrupts",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E108",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "D's CLI tests capture stdout and may assert the progress text; no test pipes apply-changes stdout into another command as ADR-002 describes.",
+      "resolution": "Never print progress to stdout. Send it to stderr, or hide it behind an explicit --progress flag. stdout stays only the applied-event data, or empty.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "Do not print progress lines to stdout. Write them to stderr, or only when an explicit --progress flag is passed, because ADR-002 requires stdout to carry nothing but data for the changes | apply-changes pipeline."
+        }
+      ],
+      "evidence_agents": [
+        "D"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "trigger-overwrites-preserved-timestamp",
+      "kind": "assumption_conflict",
+      "title": "Timestamp update trigger overwrites the timestamp apply-changes restores",
+      "severity": "high",
+      "agents": [
+        "A",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E2",
+          "quote": "creates SQLite triggers so that inserting a row sets both columns and updating a row refreshes `updated_at`",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E2",
+          "note": ""
+        },
+        {
+          "ref": "E99",
+          "quote": "also write its timestamp into the row's updated_at column as-is",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E99",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "A tests that an update refreshes updated_at; D tests that it writes the event timestamp. In the merged schema D's UPDATE fires A's trigger and the event timestamp is lost.",
+      "resolution": "A's AFTER UPDATE trigger must only refresh updated_at when the update did not explicitly change it: add WHEN NEW.updated_at IS OLD.updated_at. D keeps writing the event timestamp into updated_at.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Define the update trigger as AFTER UPDATE ON table FOR EACH ROW WHEN NEW.updated_at IS OLD.updated_at BEGIN UPDATE table SET updated_at = <now> WHERE rowid = NEW.rowid; END. Do not unconditionally assign updated_at in the trigger, and the insert trigger must set only created_at per E105."
+        },
+        {
+          "to": "D",
+          "text": "When applying an event, include updated_at in the upsert row and set it to the event timestamp as-is. Do not call a separate update afterwards; A's guarded trigger will leave an explicitly supplied updated_at alone."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "D"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "since-parser-duplicate",
+      "kind": "duplicate_work",
+      "title": "Two agents independently implement --since duration parsing",
+      "severity": "medium",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E87",
+          "quote": "Please also accept relative times: 30m, 2h or 7d should mean 'that long ago'.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E87",
+          "note": ""
+        },
+        {
+          "ref": "E4",
+          "quote": "Support `--since DURATION` to include only rows changed within that window, written as minutes or hours (15m, 2h).",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E4",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch tests its own parser. Two parsers can disagree on units, case, or whether a bare number is minutes; no shared test catches it.",
+      "resolution": "B owns one helper in sqlite_utils/utils.py: parse_since(value: str) -> datetime.datetime, returning a timezone-aware UTC datetime. It accepts ISO-8601 and relative forms (30m, 2h, 7d). C imports it and writes no parser or parser tests of its own.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "Add the shared helper def parse_since(value: str) -> datetime.datetime in sqlite_utils/utils.py. It returns a timezone-aware UTC datetime and accepts ISO-8601 plus relative forms 30m, 2h, 7d. Use it in rows_since and test it."
+        },
+        {
+          "to": "C",
+          "text": "Do not write your own --since parser. Import parse_since from sqlite_utils.utils and use it for DURATION values such as 15m and 2h. Do not add duplicate parser tests."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

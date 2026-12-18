@@ -1,0 +1,6 @@
+{
+  "label": "windows:3/8",
+  "raw": "{\n  \"conflicts\": [],\n  \"resolved_keys\": [],\n  \"notes\": \"Part 3 of 8 contains only repository source files (sqlite_utils/cli.py, cli_migrations.py, create_table_parser.py, db.py) - no activity-log entries, agent messages, or per-agent diffs for A, B, C or D appear in this window, so there is no cross-agent evidence to support a coordination problem. Nothing reported rather than inventing one; later parts may contain the agent activity needed to cross-check contracts.\"\n}",
+  "verified": [],
+  "rejected": []
+}

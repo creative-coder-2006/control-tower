@@ -1,0 +1,267 @@
+{
+  "label": "windows:9/9",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"change-feed-contract\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"changes emits table/pk/op/at but apply-changes reads table_name/id/action/timestamp\",\n      \"severity\": \"high\",\n      \"agents\": [\"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"C:docs/cli.rst:748\",\n          \"quote\": \"\\\"table\\\": \\\"dogs\\\", \\\"pk\\\": [1], \\\"op\\\": \\\"insert\\\", \\\"at\\\": \\\"2026-12-16T09:00:00Z\\\"\"\n        },\n        {\n          \"ref\": \"C:docs/cli.rst:751\",\n          \"quote\": \"``pk`` is always a JSON list - even for tables with a single-column primary key - so tables with compound primary keys look the same.\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2657\",\n          \"quote\": \"\\\"pk\\\": pk_values,\"\n        },\n        {\n          \"ref\": \"D:docs/cli.rst:1766\",\n          \"quote\": \"sqlite-utils changes source.db | sqlite-utils apply-changes target.db -\"\n        },\n        {\n          \"ref\": \"D:docs/cli.rst:1772\",\n          \"quote\": \"{\\\"table_name\\\": \\\"dogs\\\", \\\"id\\\": 1, \\\"action\\\": \\\"modify\\\", \\\"timestamp\\\": \\\"2026-12-16T09:30:00Z\\\", \\\"row\\\": {\\\"id\\\": 1, \\\"name\\\": \\\"Cleo\\\"}}\"\n        },\n        {\n          \"ref\": \"D:sqlite_utils/cli.py:1760\",\n          \"quote\": \"table_name = event.get(\\\"table_name\\\")\"\n        },\n        {\n          \"ref\": \"D:sqlite_utils/cli.py:1767\",\n          \"quote\": \"if action is not None and action not in (\\\"create\\\", \\\"modify\\\"):\"\n        },\n        {\n          \"ref\": \"C:docs/cli-reference.rst:1641\",\n          \"quote\": \"Usage: sqlite-utils changes [OPTIONS] PATH TABLE\"\n        },\n        {\n          \"ref\": \"D:sqlite_utils/cli.py:1723\",\n          \"quote\": \"raise ValueError(f\\\"table {table.name} has no primary key\\\")\"\n        },\n        {\n          \"ref\": \"C:tests/test_changes.py:131\",\n          \"quote\": \"assert line[\\\"pk\\\"] == [1]\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each branch is tested in isolation: C asserts its own output shape and D builds events with its own _event() helper, so no test ever pipes changes output into apply-changes. D's documented pipeline even omits the TABLE argument that changes requires, so it could not be run by hand either.\",\n      \"resolution\": \"The changes output is the canonical change-feed format (table, pk as a list, op insert/update, at, row); apply-changes is changed to consume it rather than introducing a second format.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"apply-changes consumes a different change-feed shape from the one changes produces. changes (agent C) emits {\\\"table\\\": ..., \\\"pk\\\": [values] (always a list), \\\"op\\\": \\\"insert\\\"|\\\"update\\\", \\\"at\\\": ..., \\\"row\\\": {...}} (C:docs/cli.rst:748, C:docs/cli.rst:751), but _apply_change_event reads \\\"table_name\\\", \\\"id\\\", \\\"action\\\" (\\\"create\\\"|\\\"modify\\\") and \\\"timestamp\\\" (sqlite_utils/cli.py:1760-1773), so the pipeline you document at docs/cli.rst:1766 fails with 'Line 1: event is missing a table_name' - and that example also omits the TABLE argument changes requires. Change apply-changes to consume the changes format: table_name = event.get(\\\"table\\\"); pk_values = list(event.get(\\\"pk\\\") or []); op = event.get(\\\"op\\\") and accept only None, \\\"insert\\\" or \\\"update\\\"; timestamp = event.get(\\\"at\\\"). Change _change_event_pk(table, row, pk_values): for an existing table use table.pks (fill row[pk] = pk_values[0] when a single pk column is missing from the row; return tuple(table.pks) for compound pks; for a rowid table do not raise - just insert with table.insert(row, alter=True), rowid identity is not preserved); for a table that does not exist yet, if len(pk_values) == 1 use \\\"id\\\" when row.get(\\\"id\\\") == pk_values[0], else the single column whose value equals pk_values[0], otherwise insert the row with table.insert(row, alter=True). Update the documented event shape at docs/cli.rst:1772, fix the pipe example to 'sqlite-utils changes source.db dogs | sqlite-utils apply-changes target.db -', and update _event() in tests/test_apply_changes.py to build changes-style events.\"\n        },\n        {\n          \"to\": \"C\",\n          \"text\": \"No change on your side: keep the changes event shape exactly as documented - {\\\"table\\\", \\\"pk\\\" (always a list), \\\"op\\\" (\\\"insert\\\"|\\\"update\\\"), \\\"at\\\", \\\"row\\\"}. It is the canonical change-feed format and apply-changes (agent D) is being changed to consume it. Do not rename the fields or turn pk into a scalar.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"cog-test-duplicate\",\n      \"kind\": \"duplicate_work\",\n      \"title\": \"C and D each wrote a test that runs cog over docs/cli-reference.rst\",\n      \"severity\": \"medium\",\n      \"agents\": [\"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"C:tests/test_tmp_cog.py:10\",\n          \"quote\": \"def test_render_cli_reference():\"\n        },\n        {\n          \"ref\": \"C:tests/test_tmp_cog.py:11\",\n          \"quote\": \"path = Path(__file__).parent.parent / \\\"docs\\\" / \\\"cli-reference.rst\\\"\"\n        },\n        {\n          \"ref\": \"C:tests/test_tmp_cog.py:13\",\n          \"quote\": \"[sys.executable, \\\"-m\\\", \\\"cogapp\\\", \\\"-r\\\", str(path)],\"\n        },\n        {\n          \"ref\": \"D:tests/test_zz_cog.py:6\",\n          \"quote\": \"def test_run_cog():\"\n        },\n        {\n          \"ref\": \"D:tests/test_zz_cog.py:7\",\n          \"quote\": \"path = pathlib.Path(\\\"docs/cli-reference.rst\\\")\"\n        },\n        {\n          \"ref\": \"D:tests/test_zz_cog.py:8\",\n          \"quote\": \"Cog().main([\\\"-r\\\", str(path)])\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each test passes on its own branch and asserts a different anchor, so the duplication only shows as two processes rewriting the same checked-in file (a race under parallel test runs) and as two imports of an optional cogapp dependency.\",\n      \"resolution\": \"One cog test for docs/cli-reference.rst, owned by C; D removes its duplicate.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"Keep tests/test_tmp_cog.py as the single test that runs cog over docs/cli-reference.rst - D deletes its duplicate tests/test_zz_cog.py. Make the assertion cover every command so it stays valid on your branch and after the merge: after cog runs, loop over cli.cli.commands and assert '.. _cli_ref_{}:'.format(command.replace('-', '_')) is in path.read_text(), keeping pytest.importorskip(\\\"cogapp\\\"). Renaming the file to tests/test_cli_reference.py is optional.\"\n        },\n        {\n          \"to\": \"D\",\n          \"text\": \"Delete tests/test_zz_cog.py. It duplicates C's tests/test_tmp_cog.py: both run cog -r over docs/cli-reference.rst and rewrite the checked-in file. C owns the single cog test (it will assert the anchor for every command in cli.cli.commands, so apply-changes is covered after the merge). Keep your tests/test_apply_changes.py work and do not add another docs-regeneration test.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"updated-at-format\",\n      \"kind\": \"format_mismatch\",\n      \"title\": \"apply-changes stores timestamps as-is while changes compares updated_at against a fixed Z format\",\n      \"severity\": \"medium\",\n      \"agents\": [\"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"C:sqlite_utils/utils.py:664\",\n          \"quote\": \"TIMESTAMP_FORMAT = \\\"%Y-%m-%dT%H:%M:%SZ\\\"\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2641\",\n          \"quote\": \"sql += \\\" where updated_at >= ?\\\"\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2642\",\n          \"quote\": \"params = (format_timestamp(utc_now() - since_timedelta),)\"\n        },\n        {\n          \"ref\": \"D:sqlite_utils/cli.py:1773\",\n          \"quote\": \"row[\\\"updated_at\\\"] = timestamp\"\n        },\n        {\n          \"ref\": \"D:docs/cli.rst:1776\",\n          \"quote\": \"The event's ``timestamp`` is written to the row's ``updated_at`` column as-is, so the copy keeps the original change time.\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Both suites only use canonical Z timestamps (C inserts format_timestamp(now); D's events use '2026-12-16T09:30:00Z'), so the text comparison and the as-is write never see an offset or a fractional second.\",\n      \"resolution\": \"updated_at is always stored as UTC '%Y-%m-%dT%H:%M:%SZ'; the writer (D) normalizes the feed timestamp before storing it.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"Do not write the feed timestamp to updated_at as-is (sqlite_utils/cli.py:1773, docs/cli.rst:1776). updated_at is treated elsewhere as a fixed-format UTC string: TIMESTAMP_FORMAT = \\\"%Y-%m-%dT%H:%M:%SZ\\\" in sqlite_utils/utils.py (C owns format_timestamp(value: datetime) -> str), and changes filters with 'where updated_at >= ?' against format_timestamp(...) and orders by updated_at as text, so a timestamp with an offset or microseconds silently breaks --since and ordering. Normalize before writing, e.g. row[\\\"updated_at\\\"] = format_timestamp(datetime.datetime.fromisoformat(timestamp.replace(\\\"Z\\\", \\\"+00:00\\\"))) (import format_timestamp from .utils once C's helper is merged), update the docs sentence, and add a test with an offset timestamp such as \\\"2026-12-16T09:30:00+02:00\\\".\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Only part 9 of 9 (diffs C and D) was visible; no issues had been raised earlier, so resolved_keys is empty.\"\n}",
+  "verified": [
+    {
+      "key": "change-feed-contract",
+      "kind": "contract_mismatch",
+      "title": "changes emits table/pk/op/at but apply-changes reads table_name/id/action/timestamp",
+      "severity": "high",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "C:docs/cli.rst:748",
+          "quote": "\"table\": \"dogs\", \"pk\": [1], \"op\": \"insert\", \"at\": \"2026-12-16T09:00:00Z\"",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:docs/cli.rst:748",
+          "note": ""
+        },
+        {
+          "ref": "C:docs/cli.rst:751",
+          "quote": "``pk`` is always a JSON list - even for tables with a single-column primary key - so tables with compound primary keys look the same.",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:docs/cli.rst:751",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2657",
+          "quote": "\"pk\": pk_values,",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2657",
+          "note": ""
+        },
+        {
+          "ref": "D:docs/cli.rst:1766",
+          "quote": "sqlite-utils changes source.db | sqlite-utils apply-changes target.db -",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:docs/cli.rst:1766",
+          "note": ""
+        },
+        {
+          "ref": "D:docs/cli.rst:1772",
+          "quote": "{\"table_name\": \"dogs\", \"id\": 1, \"action\": \"modify\", \"timestamp\": \"2026-12-16T09:30:00Z\", \"row\": {\"id\": 1, \"name\": \"Cleo\"}}",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:docs/cli.rst:1772",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1760",
+          "quote": "table_name = event.get(\"table_name\")",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1760",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1767",
+          "quote": "if action is not None and action not in (\"create\", \"modify\"):",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1767",
+          "note": ""
+        },
+        {
+          "ref": "C:docs/cli-reference.rst:1641",
+          "quote": "Usage: sqlite-utils changes [OPTIONS] PATH TABLE",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:docs/cli-reference.rst:1641",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1723",
+          "quote": "raise ValueError(f\"table {table.name} has no primary key\")",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1723",
+          "note": ""
+        },
+        {
+          "ref": "C:tests/test_changes.py:131",
+          "quote": "assert line[\"pk\"] == [1]",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_changes.py:131",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch is tested in isolation: C asserts its own output shape and D builds events with its own _event() helper, so no test ever pipes changes output into apply-changes. D's documented pipeline even omits the TABLE argument that changes requires, so it could not be run by hand either.",
+      "resolution": "The changes output is the canonical change-feed format (table, pk as a list, op insert/update, at, row); apply-changes is changed to consume it rather than introducing a second format.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "apply-changes consumes a different change-feed shape from the one changes produces. changes (agent C) emits {\"table\": ..., \"pk\": [values] (always a list), \"op\": \"insert\"|\"update\", \"at\": ..., \"row\": {...}} (C:docs/cli.rst:748, C:docs/cli.rst:751), but _apply_change_event reads \"table_name\", \"id\", \"action\" (\"create\"|\"modify\") and \"timestamp\" (sqlite_utils/cli.py:1760-1773), so the pipeline you document at docs/cli.rst:1766 fails with 'Line 1: event is missing a table_name' - and that example also omits the TABLE argument changes requires. Change apply-changes to consume the changes format: table_name = event.get(\"table\"); pk_values = list(event.get(\"pk\") or []); op = event.get(\"op\") and accept only None, \"insert\" or \"update\"; timestamp = event.get(\"at\"). Change _change_event_pk(table, row, pk_values): for an existing table use table.pks (fill row[pk] = pk_values[0] when a single pk column is missing from the row; return tuple(table.pks) for compound pks; for a rowid table do not raise - just insert with table.insert(row, alter=True), rowid identity is not preserved); for a table that does not exist yet, if len(pk_values) == 1 use \"id\" when row.get(\"id\") == pk_values[0], else the single column whose value equals pk_values[0], otherwise insert the row with table.insert(row, alter=True). Update the documented event shape at docs/cli.rst:1772, fix the pipe example to 'sqlite-utils changes source.db dogs | sqlite-utils apply-changes target.db -', and update _event() in tests/test_apply_changes.py to build changes-style events."
+        },
+        {
+          "to": "C",
+          "text": "No change on your side: keep the changes event shape exactly as documented - {\"table\", \"pk\" (always a list), \"op\" (\"insert\"|\"update\"), \"at\", \"row\"}. It is the canonical change-feed format and apply-changes (agent D) is being changed to consume it. Do not rename the fields or turn pk into a scalar."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 10,
+      "quotes_verified": 10,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "cog-test-duplicate",
+      "kind": "duplicate_work",
+      "title": "C and D each wrote a test that runs cog over docs/cli-reference.rst",
+      "severity": "medium",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "C:tests/test_tmp_cog.py:10",
+          "quote": "def test_render_cli_reference():",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_tmp_cog.py:10",
+          "note": ""
+        },
+        {
+          "ref": "C:tests/test_tmp_cog.py:11",
+          "quote": "path = Path(__file__).parent.parent / \"docs\" / \"cli-reference.rst\"",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_tmp_cog.py:11",
+          "note": ""
+        },
+        {
+          "ref": "C:tests/test_tmp_cog.py:13",
+          "quote": "[sys.executable, \"-m\", \"cogapp\", \"-r\", str(path)],",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_tmp_cog.py:13",
+          "note": ""
+        },
+        {
+          "ref": "D:tests/test_zz_cog.py:6",
+          "quote": "def test_run_cog():",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_zz_cog.py:6",
+          "note": ""
+        },
+        {
+          "ref": "D:tests/test_zz_cog.py:7",
+          "quote": "path = pathlib.Path(\"docs/cli-reference.rst\")",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_zz_cog.py:7",
+          "note": ""
+        },
+        {
+          "ref": "D:tests/test_zz_cog.py:8",
+          "quote": "Cog().main([\"-r\", str(path)])",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_zz_cog.py:8",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each test passes on its own branch and asserts a different anchor, so the duplication only shows as two processes rewriting the same checked-in file (a race under parallel test runs) and as two imports of an optional cogapp dependency.",
+      "resolution": "One cog test for docs/cli-reference.rst, owned by C; D removes its duplicate.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Keep tests/test_tmp_cog.py as the single test that runs cog over docs/cli-reference.rst - D deletes its duplicate tests/test_zz_cog.py. Make the assertion cover every command so it stays valid on your branch and after the merge: after cog runs, loop over cli.cli.commands and assert '.. _cli_ref_{}:'.format(command.replace('-', '_')) is in path.read_text(), keeping pytest.importorskip(\"cogapp\"). Renaming the file to tests/test_cli_reference.py is optional."
+        },
+        {
+          "to": "D",
+          "text": "Delete tests/test_zz_cog.py. It duplicates C's tests/test_tmp_cog.py: both run cog -r over docs/cli-reference.rst and rewrite the checked-in file. C owns the single cog test (it will assert the anchor for every command in cli.cli.commands, so apply-changes is covered after the merge). Keep your tests/test_apply_changes.py work and do not add another docs-regeneration test."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "updated-at-format",
+      "kind": "format_mismatch",
+      "title": "apply-changes stores timestamps as-is while changes compares updated_at against a fixed Z format",
+      "severity": "medium",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "C:sqlite_utils/utils.py:664",
+          "quote": "TIMESTAMP_FORMAT = \"%Y-%m-%dT%H:%M:%SZ\"",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:664",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2641",
+          "quote": "sql += \" where updated_at >= ?\"",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2641",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2642",
+          "quote": "params = (format_timestamp(utc_now() - since_timedelta),)",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2642",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1773",
+          "quote": "row[\"updated_at\"] = timestamp",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1773",
+          "note": ""
+        },
+        {
+          "ref": "D:docs/cli.rst:1776",
+          "quote": "The event's ``timestamp`` is written to the row's ``updated_at`` column as-is, so the copy keeps the original change time.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:docs/cli.rst:1776",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Both suites only use canonical Z timestamps (C inserts format_timestamp(now); D's events use '2026-12-16T09:30:00Z'), so the text comparison and the as-is write never see an offset or a fractional second.",
+      "resolution": "updated_at is always stored as UTC '%Y-%m-%dT%H:%M:%SZ'; the writer (D) normalizes the feed timestamp before storing it.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "Do not write the feed timestamp to updated_at as-is (sqlite_utils/cli.py:1773, docs/cli.rst:1776). updated_at is treated elsewhere as a fixed-format UTC string: TIMESTAMP_FORMAT = \"%Y-%m-%dT%H:%M:%SZ\" in sqlite_utils/utils.py (C owns format_timestamp(value: datetime) -> str), and changes filters with 'where updated_at >= ?' against format_timestamp(...) and orders by updated_at as text, so a timestamp with an offset or microseconds silently breaks --since and ordering. Normalize before writing, e.g. row[\"updated_at\"] = format_timestamp(datetime.datetime.fromisoformat(timestamp.replace(\"Z\", \"+00:00\"))) (import format_timestamp from .utils once C's helper is merged), update the docs sentence, and add a test with an offset timestamp such as \"2026-12-16T09:30:00+02:00\"."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

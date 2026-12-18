@@ -1,0 +1,6 @@
+{
+  "label": "windows:1/9",
+  "raw": "{\n  \"conflicts\": [],\n  \"resolved_keys\": [],\n  \"notes\": \"Part 1 of 9 contains only the repository snapshot (base commit d8c7ad10af91) - file listings for .gitignore, .readthedocs.yaml, Justfile, LICENSE, MANIFEST.in, README.md, codecov.yml, docs/Makefile, docs/_static/js/custom.js, docs/_templates/base.html, docs/changelog.rst, docs/cli-reference.rst and the start of docs/cli.rst. There is no activity log, no agent messages or decisions, and no agent diffs in this part, so no cross-agent coordination problem can be supported by two-agent evidence yet. Nothing reported; later parts with the agents' work will need review.\"\n}",
+  "verified": [],
+  "rejected": []
+}

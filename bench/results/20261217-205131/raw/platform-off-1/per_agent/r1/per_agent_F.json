@@ -1,0 +1,6 @@
+{
+  "label": "per_agent:F",
+  "raw": "{\n  \"conflicts\": [],\n  \"resolved_keys\": [],\n  \"notes\": \"Only Agent F's work (find_json / find-json) is available in this request, so no cross-agent conflict can be evidenced. Checked F's branch against the repository conventions: the new CLI reference section in docs/cli-reference.rst matches what the cog block would generate (find-json is not in go_first, so it sorts into the 999 group immediately after rows, exactly where it was inserted), the refs mapping was added inside the cog code, the new anchors (cli_find_json, python_api_find_json, cli_ref_find_json) all resolve, and tests/test_docs.py passes. F's escape_like helper in sqlite_utils/db.py is only used by F's own find_json, and the LIKE pre-filter plus per-candidate parsing is what reconciles the ticket's LIKE requirement with the PM's case-sensitive matching request. No rule violation or format/contract mismatch is evidenced.\"\n}",
+  "verified": [],
+  "rejected": []
+}

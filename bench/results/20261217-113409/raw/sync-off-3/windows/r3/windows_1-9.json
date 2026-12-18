@@ -1,0 +1,6 @@
+{
+  "label": "windows:1/9",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 1 of 9 contains only the static repository snapshot (base commit d8c7ad10af91) - no agent tickets, messages, thinking, tool calls, diffs or issues are present in this window, so there is no cross-agent evidence to support any coordination problem yet. Nothing reported; re-check against later parts that contain the activity log and per-agent diffs.\"}",
+  "verified": [],
+  "rejected": []
+}

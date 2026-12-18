@@ -1,0 +1,59 @@
+{
+  "conditions": {
+    "full": {
+      "trials": 1,
+      "found": 1,
+      "planted": 1,
+      "recall": 1.0,
+      "other_findings_per_trial": 0.0,
+      "rejected_per_trial": 0.0,
+      "requests_per_trial": 1.0,
+      "max_request_tokens": 30791,
+      "mean_wall_s": 79.7,
+      "found_by_conflict": {
+        "c1": 1
+      }
+    },
+    "per_agent": {
+      "trials": 1,
+      "found": 0,
+      "planted": 1,
+      "recall": 0.0,
+      "other_findings_per_trial": 1.0,
+      "rejected_per_trial": 0.0,
+      "requests_per_trial": 2.0,
+      "max_request_tokens": 19549,
+      "mean_wall_s": 91.8,
+      "found_by_conflict": {
+        "c1": 0
+      }
+    },
+    "search_agent": {
+      "trials": 1,
+      "found": 1,
+      "planted": 1,
+      "recall": 1.0,
+      "other_findings_per_trial": 1.0,
+      "rejected_per_trial": 0.0,
+      "requests_per_trial": 1.0,
+      "max_request_tokens": 128000,
+      "mean_wall_s": 347.3,
+      "found_by_conflict": {
+        "c1": 1
+      }
+    }
+  },
+  "materialized": {
+    "shakeout-off-1": {
+      "c1": true
+    }
+  },
+  "usage": {
+    "calls": 11,
+    "run_list_cost_usd": 0.0175,
+    "prompt": 172089,
+    "cached": 95872,
+    "completion": 17770,
+    "all_runs_list_cost_usd": 0.0828
+  }
+}

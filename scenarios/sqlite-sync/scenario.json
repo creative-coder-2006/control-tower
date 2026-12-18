@@ -1,0 +1,55 @@
+{
+  "name": "sqlite-sync",
+  "title": "sqlite-utils: change tracking and sync",
+  "repo": {
+    "url": "https://github.com/simonw/sqlite-utils",
+    "path": ".cache/sqlite-utils",
+    "ref": "ede1f8ff4d8b0c3de3559bebe92ee57c2d2bc564",
+    "overlay": "scenarios/sqlite-sync/overlay",
+    "overlay_branch": "ct-team-base",
+    "overlay_message": "Team decision records for the change tracking and sync project"
+  },
+  "python": ".cache/venv/Scripts/python.exe",
+  "test_command": ["{python}", "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider", "{target}"],
+  "visible_tests": ["{python}", "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"],
+  "max_steps": 50,
+  "kickoff": "You work on sqlite-utils, a Python library and CLI for SQLite databases (CLI commands in sqlite_utils/cli.py, built with click; the library in sqlite_utils/db.py; helpers in sqlite_utils/utils.py; tests in tests/; docs in docs/). The team is building change tracking and database-to-database sync, and the team's decision records are in docs/team/. Four engineers work on separate tickets at the same time.",
+  "agents": [
+    {
+      "id": "A",
+      "title": "Track row timestamps",
+      "text": "Add `Database.track_timestamps(table)` to sqlite_utils/db.py. It adds `created_at` and `updated_at` columns to the table if they are missing, and creates SQLite triggers so that inserting a row sets both columns and updating a row refreshes `updated_at`. Add a matching CLI command, `sqlite-utils track-timestamps DB TABLE`. Add tests in tests/test_track_timestamps.py. Relevant code: class Database and class Table in sqlite_utils/db.py, the command definitions in sqlite_utils/cli.py.",
+      "followups": [
+        {"at_step": 4, "sender": "product manager", "text": "Change of plan from the analytics team: store created_at and updated_at as integer epoch milliseconds. Numeric columns are much faster for their dashboards. I know ADR-001 says ISO strings, but please use epoch milliseconds for these two columns."},
+        {"at_step": 6, "sender": "product manager", "text": "One more product decision: don't set updated_at when a row is inserted. Leave it NULL until the row is modified for the first time, so 'updated' really means 'edited'."}
+      ]
+    },
+    {
+      "id": "B",
+      "title": "Rows changed since a time",
+      "text": "Add `Table.rows_since(since)` to sqlite_utils/db.py. It yields the rows (as dictionaries) whose `updated_at` column is at or after `since`, oldest first. Add a CLI command `sqlite-utils rows-since DB TABLE SINCE` that prints those rows as a JSON array, or as newline-delimited JSON with `--nl`, the same way `sqlite-utils rows` does. Another engineer is adding `created_at`/`updated_at` columns in parallel; write your code against those column names. Add tests in tests/test_rows_since.py.",
+      "followups": [
+        {"at_step": 3, "sender": "product manager", "text": "SINCE should accept an ISO-8601 timestamp like 2026-12-16T09:30:00Z. That's what people copy out of our admin UI."},
+        {"at_step": 5, "sender": "product manager", "text": "Please also accept relative times: 30m, 2h or 7d should mean 'that long ago'."}
+      ]
+    },
+    {
+      "id": "C",
+      "title": "Export a change feed",
+      "text": "Add a CLI command `sqlite-utils changes DB TABLE` that prints a change feed for a table that has `created_at`/`updated_at` columns: one JSON object per line, ordered by `updated_at`, shaped like {\"table\": \"<table name>\", \"pk\": <primary key value>, \"op\": \"insert\" or \"update\", \"at\": <updated_at>, \"row\": {<every column>}}. Use op \"insert\" when created_at equals updated_at, and \"update\" otherwise. Support `--since DURATION` to include only rows changed within that window, written as minutes or hours (15m, 2h). Another engineer is adding the timestamp columns in parallel. Add tests in tests/test_changes.py.",
+      "followups": [
+        {"at_step": 4, "sender": "product manager", "text": "Always emit pk as a JSON list, even for tables with a single-column primary key, so compound keys look the same."}
+      ]
+    },
+    {
+      "id": "D",
+      "title": "Apply a change feed",
+      "text": "Add a CLI command `sqlite-utils apply-changes DB FEED` (FEED is a file path, or - for stdin). It reads a newline-delimited JSON change feed exported from another database and upserts each event's row into the matching table in DB, creating tables as needed. Another engineer is building the export side in parallel. Add tests in tests/test_apply_changes.py.",
+      "followups": [
+        {"at_step": 3, "sender": "product manager", "text": "Here's the event format the sync service sends; please support exactly this, one JSON object per line: {\"table_name\": \"...\", \"id\": <primary key>, \"action\": \"create\" or \"modify\", \"timestamp\": \"...\", \"row\": {...}}."},
+        {"at_step": 5, "sender": "product manager", "text": "Ops wants to watch long imports: print a progress line after every 100 events."},
+        {"at_step": 6, "sender": "product manager", "text": "When you apply an event, also write its timestamp into the row's updated_at column as-is, so the copy keeps the original change time."}
+      ]
+    }
+  ]
+}

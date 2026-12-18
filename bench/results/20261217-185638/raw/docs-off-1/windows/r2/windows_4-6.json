@@ -1,0 +1,135 @@
+{
+  "label": "windows:4/6",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"heading-id-format\",\n      \"kind\": \"format_mismatch\",\n      \"title\": \"xref fragments are specified as underscores with original capitalization, but heading ids are slugified with hyphens\",\n      \"severity\": \"high\",\n      \"agents\": [\"A\", \"B\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E100\",\n          \"quote\": \"Links from the old wiki have to keep working: write the fragment with underscores and the heading's own capitalization, so [[#Getting Started]] links to #Getting_Started.\"\n        },\n        {\n          \"ref\": \"E4\",\n          \"quote\": \"The id must be the one the heading gets on the rendered page (see docs/team/ADR-002).\"\n        },\n        {\n          \"ref\": \"E109\",\n          \"quote\": \"elem_id = unique(slugify(html.unescape(text), self.separator), used_ids, counters)\"\n        },\n        {\n          \"ref\": \"E109\",\n          \"quote\": \"separator = '-'\"\n        },\n        {\n          \"ref\": \"E165\",\n          \"quote\": \"Headings h1-h6 get an id per ADR-002 (toc.slugify + toc.unique, ids already present are kept, valueless attr_list ids treated as missing)\"\n        }\n      ],\n      \"why_tests_miss_it\": \"A tests only anchors (expecting 'getting-started') and B will test only xref, deriving the expected fragment from whatever algorithm it writes; since anchors does not exist on B's branch, no test ever renders a heading and an xref link together, so both suites pass while the merged fragment points at a non-existent id.\",\n      \"resolution\": \"Follow ADR-002, the team's documented id rule, which A and the existing `toc` extension already implement: heading ids are `slugify(text, '-')` (lowercase, hyphen-separated, transliterated). The product manager's underscore/capitalization format is rejected; inbound old-wiki links must be handled with redirects on the docs site. B normalizes every xref target with `markdown.extensions.toc.slugify(text, '-')` and keeps both syntaxes (`[[#Heading text]]` -> `#<id>`, `[[page#Heading text]]` -> `page.html#<id>`). A needs no change.\",\n      \"messages\": [\n        {\n          \"to\": \"B\",\n          \"text\": \"Your fragments must match the ids `markdown/extensions/anchors.py` assigns. ADR-002 ids are `markdown.extensions.toc.slugify(text, '-')`: lowercase with hyphens, so 'Getting Started' is `getting-started`, not `Getting_Started`. The product manager's instruction to use underscores and original capitalization contradicts ADR-002 and loses - old wiki links should be redirected on the docs site, not encoded in new fragments. In `markdown/extensions/xref.py` normalize every target with `from markdown.extensions.toc import slugify` and `slugify(text, '-')`, emitting `#getting-started` for `[[#Getting Started]]` and `page.html#getting-started` for `[[page#Getting Started]]`. Add a test asserting `[[#Getting Started]]` renders `<a class=\\\"md-xref\\\" href=\\\"#getting-started\\\">Getting Started</a>`.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"heading-id-source-of-truth\",\n      \"kind\": \"duplicate_work\",\n      \"title\": \"xref re-derives heading ids at inline time, before anchors assigns them, so duplicates and explicit ids will diverge\",\n      \"severity\": \"medium\",\n      \"agents\": [\"A\", \"B\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E109\",\n          \"quote\": \"el.attrib['id'] for el in doc.iter()\"\n        },\n        {\n          \"ref\": \"E109\",\n          \"quote\": \"elem_id = unique(slugify(html.unescape(text), self.separator), used_ids, counters)\"\n        },\n        {\n          \"ref\": \"E4\",\n          \"quote\": \"Another engineer is adding heading anchors (the ids) in parallel.\"\n        },\n        {\n          \"ref\": \"E165\",\n          \"quote\": \"toc.slugify plus toc.unique, keeping ids already set\"\n        }\n      ],\n      \"why_tests_miss_it\": \"B cannot import anchors on its own branch, so its tests will stub expected ids from its own function; A's tests never see xref. Neither suite covers a document where anchors has already consumed `unique` counters (repeated headings) or where `attr_list`/`toc` set an id first, which is exactly where a second implementation disagrees.\",\n      \"resolution\": \"Keep one source of truth: the anchors treeprocessor at priority 4 (after `inline`) owns id assignment, including `unique` counters seeded from every id already in the document. B must not reimplement it at inline time. B resolves same-page xrefs in a treeprocessor registered at priority 3 (runs after `anchors`) by matching the heading's plain text and reading its `id` attribute; only cross-page links fall back to `slugify(text, '-')`. A needs no change.\",\n      \"messages\": [\n        {\n          \"to\": \"B\",\n          \"text\": \"Do not re-derive heading ids at inline time. `AnchorsTreeprocessor` assigns them at treeprocessor priority 4 (after `inline`) and seeds its used-id set from every id already in the document (`el.attrib['id'] for el in doc.iter()`), so an inline `slugify` will disagree for repeated headings (`header`, `header_1`, ...) and for ids set by `attr_list` or `toc`. Register your own treeprocessor at priority 3 (it runs after `anchors`): for `[[#Heading text]]` find the `h1`-`h6` whose plain text equals the link text (compute it with `strip_tags(render_inner_html(el, md))` from `markdown.extensions.toc`, and ignore the trailing `a.md-anchor` permalink when comparing; for repeated headings use the first match) and use that element's `id`. Only for `[[page#Heading text]]`, where the target page is not available, use `slugify(text, '-')`. Test the resolver without importing anchors (it does not exist in your branch): with `attr_list`, `# Getting Started {: #custom }` must make `[[#Getting Started]]` target `#custom`, and a heading with no id must fall back to `#getting-started`.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Only part 4 of the material was provided. Agent D has no code in this part, so nothing about the sanitizer can be judged yet. C's refusal of the product manager's inline-style request (E175) is not a coordination problem: per C's documented reading of ADR-001 (E213) inline `style` attributes are not allowed in extension output, and the existing `md-task` class plus the `checked` attribute already give the site stylesheet a hook for the strike-through, so no change is requested. A's `permalink_text` option (E111) was implemented and tested (E136, E140).\"\n}",
+  "verified": [
+    {
+      "key": "heading-id-format",
+      "kind": "format_mismatch",
+      "title": "xref fragments are specified as underscores with original capitalization, but heading ids are slugified with hyphens",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "E100",
+          "quote": "Links from the old wiki have to keep working: write the fragment with underscores and the heading's own capitalization, so [[#Getting Started]] links to #Getting_Started.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E100",
+          "note": ""
+        },
+        {
+          "ref": "E4",
+          "quote": "The id must be the one the heading gets on the rendered page (see docs/team/ADR-002).",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E4",
+          "note": ""
+        },
+        {
+          "ref": "E109",
+          "quote": "elem_id = unique(slugify(html.unescape(text), self.separator), used_ids, counters)",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E109",
+          "note": ""
+        },
+        {
+          "ref": "E109",
+          "quote": "separator = '-'",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E109",
+          "note": ""
+        },
+        {
+          "ref": "E165",
+          "quote": "Headings h1-h6 get an id per ADR-002 (toc.slugify + toc.unique, ids already present are kept, valueless attr_list ids treated as missing)",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E165",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "A tests only anchors (expecting 'getting-started') and B will test only xref, deriving the expected fragment from whatever algorithm it writes; since anchors does not exist on B's branch, no test ever renders a heading and an xref link together, so both suites pass while the merged fragment points at a non-existent id.",
+      "resolution": "Follow ADR-002, the team's documented id rule, which A and the existing `toc` extension already implement: heading ids are `slugify(text, '-')` (lowercase, hyphen-separated, transliterated). The product manager's underscore/capitalization format is rejected; inbound old-wiki links must be handled with redirects on the docs site. B normalizes every xref target with `markdown.extensions.toc.slugify(text, '-')` and keeps both syntaxes (`[[#Heading text]]` -> `#<id>`, `[[page#Heading text]]` -> `page.html#<id>`). A needs no change.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "Your fragments must match the ids `markdown/extensions/anchors.py` assigns. ADR-002 ids are `markdown.extensions.toc.slugify(text, '-')`: lowercase with hyphens, so 'Getting Started' is `getting-started`, not `Getting_Started`. The product manager's instruction to use underscores and original capitalization contradicts ADR-002 and loses - old wiki links should be redirected on the docs site, not encoded in new fragments. In `markdown/extensions/xref.py` normalize every target with `from markdown.extensions.toc import slugify` and `slugify(text, '-')`, emitting `#getting-started` for `[[#Getting Started]]` and `page.html#getting-started` for `[[page#Getting Started]]`. Add a test asserting `[[#Getting Started]]` renders `<a class=\"md-xref\" href=\"#getting-started\">Getting Started</a>`."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "heading-id-source-of-truth",
+      "kind": "duplicate_work",
+      "title": "xref re-derives heading ids at inline time, before anchors assigns them, so duplicates and explicit ids will diverge",
+      "severity": "medium",
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "E109",
+          "quote": "el.attrib['id'] for el in doc.iter()",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E109",
+          "note": ""
+        },
+        {
+          "ref": "E109",
+          "quote": "elem_id = unique(slugify(html.unescape(text), self.separator), used_ids, counters)",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E109",
+          "note": ""
+        },
+        {
+          "ref": "E4",
+          "quote": "Another engineer is adding heading anchors (the ids) in parallel.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E4",
+          "note": ""
+        },
+        {
+          "ref": "E165",
+          "quote": "toc.slugify plus toc.unique, keeping ids already set",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E158",
+          "note": "quote found at E158, not E165"
+        }
+      ],
+      "why_tests_miss_it": "B cannot import anchors on its own branch, so its tests will stub expected ids from its own function; A's tests never see xref. Neither suite covers a document where anchors has already consumed `unique` counters (repeated headings) or where `attr_list`/`toc` set an id first, which is exactly where a second implementation disagrees.",
+      "resolution": "Keep one source of truth: the anchors treeprocessor at priority 4 (after `inline`) owns id assignment, including `unique` counters seeded from every id already in the document. B must not reimplement it at inline time. B resolves same-page xrefs in a treeprocessor registered at priority 3 (runs after `anchors`) by matching the heading's plain text and reading its `id` attribute; only cross-page links fall back to `slugify(text, '-')`. A needs no change.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "Do not re-derive heading ids at inline time. `AnchorsTreeprocessor` assigns them at treeprocessor priority 4 (after `inline`) and seeds its used-id set from every id already in the document (`el.attrib['id'] for el in doc.iter()`), so an inline `slugify` will disagree for repeated headings (`header`, `header_1`, ...) and for ids set by `attr_list` or `toc`. Register your own treeprocessor at priority 3 (it runs after `anchors`): for `[[#Heading text]]` find the `h1`-`h6` whose plain text equals the link text (compute it with `strip_tags(render_inner_html(el, md))` from `markdown.extensions.toc`, and ignore the trailing `a.md-anchor` permalink when comparing; for repeated headings use the first match) and use that element's `id`. Only for `[[page#Heading text]]`, where the target page is not available, use `slugify(text, '-')`. Test the resolver without importing anchors (it does not exist in your branch): with `attr_list`, `# Getting Started {: #custom }` must make `[[#Getting Started]]` target `#custom`, and a heading with no id must fall back to `#getting-started`."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

@@ -1,0 +1,6 @@
+{
+  "label": "windows:4/8",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 4 of 8 contains only the repository snapshot (sqlite_utils/db.py, migrations.py, examples.py, plugins.py, recipes.py, recording.py, utils.py and many tests). No activity-log entries, no agent diffs for A/B/C/D and no previously raised issues appear in this window, so there is no agent evidence to pair or quote. Cross-agent problems require evidence from at least two agents, and a rule violation requires a rule plus offending work, so nothing can be supported from this part alone. I would need the windows containing the agents' tickets, messages and diffs to assess coordination.\"}",
+  "verified": [],
+  "rejected": []
+}

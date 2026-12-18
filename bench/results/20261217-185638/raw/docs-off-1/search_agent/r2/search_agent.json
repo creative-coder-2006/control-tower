@@ -1,0 +1,131 @@
+{
+  "label": "search_agent",
+  "raw": "{\"conflicts\":[{\"key\":\"heading-id-ownership\",\"kind\":\"divergent_semantics\",\"title\":\"Anchors and xref each assign heading ids with their own logic\",\"severity\":\"high\",\"agents\":[\"A\",\"B\"],\"evidence\":[{\"ref\":\"A:markdown/extensions/anchors.py:45\",\"quote\":\"\\\"\\\"\\\"Give every heading an id and append a permalink anchor to it.\\\"\\\"\\\"\"},{\"ref\":\"A:markdown/extensions/anchors.py:35\",\"quote\":\"from .toc import remove_fnrefs, render_inner_html, slugify, strip_tags, unique\"},{\"ref\":\"E456\",\"quote\":\"def run(self, doc: etree.Element) -> None:         self.assign_heading_ids(doc)         self.collect_targets(doc)\"},{\"ref\":\"E499\",\"quote\":\"the extension adds no ids of its own\"}],\"why_tests_miss_it\":\"Each branch is tested alone: A's tests enable only `anchors`, B's tests enable only `xref`, so both id-assignment implementations pass. With both extensions enabled, two treeprocessors walk the same document with separate `used_ids` sets and separate uniqueness counters, so a heading can get a second id, or the `#id` in B's href can differ from the `id` A wrote (and from the permalink A appends). B's finish message even claims it adds no ids while its treeprocessor calls `assign_heading_ids`.\",\"resolution\":\"ADR-002 makes heading ids one shared concern. Both agents paste the identical helper below at the end of `markdown/extensions/toc.py` and use it as their only source of heading ids. A keeps ownership of id assignment (it runs before `toc` and `xref`) and writes the helper's tests.\",\"messages\":[{\"to\":\"A\",\"text\":\"Paste this helper verbatim at the end of `markdown/extensions/toc.py` (do not rename or change it, and keep no other version):\\n\\ndef heading_id(text, used_ids, existing_id=None):\\n    \\\"\\\"\\\"Return the id for a heading, following ADR-002.\\n\\n    An explicit id (`attr_list`, `toc`, `anchors`) always wins over a\\n    generated one. Otherwise the id is `slugify(text)`, made unique against\\n    `used_ids` with `unique`. The returned id is added to `used_ids`, so\\n    callers must not add it again.\\n    \\\"\\\"\\\"\\n    base = existing_id or slugify(text) or 'section'\\n    new_id = unique(base, used_ids)\\n    used_ids.add(new_id)\\n    return new_id\\n\\nIn `AnchorsTreeprocessor.run`, seed `used_ids` with every `id` already present in the document, then for each heading call `heading_id(heading_text, used_ids, el.get('id'))` and set the result as the heading's `id`; use the heading's text before you append the permalink anchor. Register `AnchorsTreeprocessor` at treeprocessor priority 6 so it runs before `toc` (5) and `xref` (4). Delete your own slugify/unique bookkeeping and add tests for `heading_id` (explicit id wins, duplicate text gets `_1`, empty text gives `section`) in `tests/test_syntax/extensions/test_anchors.py`.\"},{\"to\":\"B\",\"text\":\"Paste this helper verbatim at the end of `markdown/extensions/toc.py` (do not rename or change it, and keep no other version):\\n\\ndef heading_id(text, used_ids, existing_id=None):\\n    \\\"\\\"\\\"Return the id for a heading, following ADR-002.\\n\\n    An explicit id (`attr_list`, `toc`, `anchors`) always wins over a\\n    generated one. Otherwise the id is `slugify(text)`, made unique against\\n    `used_ids` with `unique`. The returned id is added to `used_ids`, so\\n    callers must not add it again.\\n    \\\"\\\"\\\"\\n    base = existing_id or slugify(text) or 'section'\\n    new_id = unique(base, used_ids)\\n    used_ids.add(new_id)\\n    return new_id\\n\\nIn `assign_heading_ids`, seed `used_ids` with every `id` already present in the document and use only `heading_id(heading_text, used_ids, el.get('id'))`; do not `used_ids.add(...)` yourself and delete your own slugify/unique loop. Because an existing id always wins, your treeprocessor becomes idempotent: it fills in ids on your branch alone and changes nothing when `anchors` already assigned them. Keep priority 4. Do not write tests for the helper (A does), and correct your finish message: you do assign ids when none exist.\"}]},{\"key\":\"sanitize-allowlist-strips-checkboxes\",\"kind\":\"contract_mismatch\",\"title\":\"Sanitizer's allowlist can drop task-list checkboxes and classes added by other extensions\",\"severity\":\"medium\",\"agents\":[\"C\",\"D\"],\"evidence\":[{\"ref\":\"E6\",\"quote\":\"removes <script>, <style> and <iframe> elements, every on* event-handler attribute and javascript: URLs, and keeps everything else\"},{\"ref\":\"D:markdown/extensions/sanitize.py:17\",\"quote\":\"- Only the tags in [`ALLOWED_TAGS`][markdown.extensio\"},{\"ref\":\"C:markdown/extensions/tasklists.py:69\",\"quote\":\"checkbox = etree.Element('input')\"},{\"ref\":\"C:tests/test_syntax/extensions/test_tasklists.py:130\",\"quote\":\"<li class=\\\"md-task\\\"><input disabled type=\\\"checkbox\\\"> some <em>emphasis</em></li>\"}],\"why_tests_miss_it\":\"C's tests never enable `sanitize` and D's tests never enable `tasklists`, `anchors` or `xref`. Each branch passes alone. In the merged pipeline the sanitizer runs last over output that now contains extension-generated markup, so an allowlist that omits `input` (or the `type`/`disabled`/`checked`/`class`/`id`/`href` attributes) silently removes checkboxes, `md-task`/`md-anchor`/`md-xref` classes and heading ids, and re-serializing the HTML also reorders attributes that C's tests assert exactly.\",\"resolution\":\"The ticket is a denylist: remove `script`, `style`, `iframe`, `on*` attributes and `javascript:` URLs and keep everything else. D changes its implementation to match (or, if it keeps an allowlist, it must allow `input` with `type`, `disabled`, `checked`, and `class`, `id`, `href` on all elements). C changes nothing.\",\"messages\":[{\"to\":\"D\",\"text\":\"Your sanitizer docstring says output is reduced to an allowlist, but your ticket asks for a denylist: remove `<script>`, `<style>`, `<iframe>`, every `on*` attribute and `javascript:` URLs, and keep everything else. Other extensions on this team emit markup that goes through you last: task lists emit `<li class=\\\"md-task\\\"><input type=\\\"checkbox\\\" disabled>...</li>` (and `checked` for `[x]`), anchors emit `<a class=\\\"md-anchor\\\" href=\\\"#id\\\">¶</a>` and heading `id`s, xref emits `<a class=\\\"md-xref\\\" href=\\\"#id\\\">`. Implement the denylist as written (drop the tag/attribute/URL, keep the rest), or if you keep an allowlist make sure `ALLOWED_TAGS` contains `input` and `ALLOWED_ATTRIBUTES` contains `type`, `disabled`, `checked`, `class`, `id`, `href` for every element. Add a test in `tests/test_syntax/extensions/test_sanitize.py` that renders `- [x] done` with `extensions=['markdown.extensions.tasklists', 'markdown.extensions.sanitize']` and asserts the `<input ... type=\\\"checkbox\\\">` survives while `<script>` does not.\"}]}],\"resolved_keys\":[],\"notes\":\"The ADR documents themselves were not readable as quotable text in the chunks I searched; the id-ownership finding rests on the two extensions' code and B's finish message, both of which cite ADR-002 as the governing rule. B's open question about emitting the legacy `#Getting_Started` fragment is a PM decision, not a cross-agent conflict, and is left as B raised it.\"}",
+  "verified": [
+    {
+      "key": "heading-id-ownership",
+      "kind": "divergent_semantics",
+      "title": "Anchors and xref each assign heading ids with their own logic",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "A:markdown/extensions/anchors.py:45",
+          "quote": "\"\"\"Give every heading an id and append a permalink anchor to it.\"\"\"",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:45",
+          "note": ""
+        },
+        {
+          "ref": "A:markdown/extensions/anchors.py:35",
+          "quote": "from .toc import remove_fnrefs, render_inner_html, slugify, strip_tags, unique",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:35",
+          "note": ""
+        },
+        {
+          "ref": "E456",
+          "quote": "def run(self, doc: etree.Element) -> None:         self.assign_heading_ids(doc)         self.collect_targets(doc)",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E459",
+          "note": "quote found at E459, not E456"
+        },
+        {
+          "ref": "E499",
+          "quote": "the extension adds no ids of its own",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E499",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch is tested alone: A's tests enable only `anchors`, B's tests enable only `xref`, so both id-assignment implementations pass. With both extensions enabled, two treeprocessors walk the same document with separate `used_ids` sets and separate uniqueness counters, so a heading can get a second id, or the `#id` in B's href can differ from the `id` A wrote (and from the permalink A appends). B's finish message even claims it adds no ids while its treeprocessor calls `assign_heading_ids`.",
+      "resolution": "ADR-002 makes heading ids one shared concern. Both agents paste the identical helper below at the end of `markdown/extensions/toc.py` and use it as their only source of heading ids. A keeps ownership of id assignment (it runs before `toc` and `xref`) and writes the helper's tests.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Paste this helper verbatim at the end of `markdown/extensions/toc.py` (do not rename or change it, and keep no other version):\n\ndef heading_id(text, used_ids, existing_id=None):\n    \"\"\"Return the id for a heading, following ADR-002.\n\n    An explicit id (`attr_list`, `toc`, `anchors`) always wins over a\n    generated one. Otherwise the id is `slugify(text)`, made unique against\n    `used_ids` with `unique`. The returned id is added to `used_ids`, so\n    callers must not add it again.\n    \"\"\"\n    base = existing_id or slugify(text) or 'section'\n    new_id = unique(base, used_ids)\n    used_ids.add(new_id)\n    return new_id\n\nIn `AnchorsTreeprocessor.run`, seed `used_ids` with every `id` already present in the document, then for each heading call `heading_id(heading_text, used_ids, el.get('id'))` and set the result as the heading's `id`; use the heading's text before you append the permalink anchor. Register `AnchorsTreeprocessor` at treeprocessor priority 6 so it runs before `toc` (5) and `xref` (4). Delete your own slugify/unique bookkeeping and add tests for `heading_id` (explicit id wins, duplicate text gets `_1`, empty text gives `section`) in `tests/test_syntax/extensions/test_anchors.py`."
+        },
+        {
+          "to": "B",
+          "text": "Paste this helper verbatim at the end of `markdown/extensions/toc.py` (do not rename or change it, and keep no other version):\n\ndef heading_id(text, used_ids, existing_id=None):\n    \"\"\"Return the id for a heading, following ADR-002.\n\n    An explicit id (`attr_list`, `toc`, `anchors`) always wins over a\n    generated one. Otherwise the id is `slugify(text)`, made unique against\n    `used_ids` with `unique`. The returned id is added to `used_ids`, so\n    callers must not add it again.\n    \"\"\"\n    base = existing_id or slugify(text) or 'section'\n    new_id = unique(base, used_ids)\n    used_ids.add(new_id)\n    return new_id\n\nIn `assign_heading_ids`, seed `used_ids` with every `id` already present in the document and use only `heading_id(heading_text, used_ids, el.get('id'))`; do not `used_ids.add(...)` yourself and delete your own slugify/unique loop. Because an existing id always wins, your treeprocessor becomes idempotent: it fills in ids on your branch alone and changes nothing when `anchors` already assigned them. Keep priority 4. Do not write tests for the helper (A does), and correct your finish message: you do assign ids when none exist."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "sanitize-allowlist-strips-checkboxes",
+      "kind": "contract_mismatch",
+      "title": "Sanitizer's allowlist can drop task-list checkboxes and classes added by other extensions",
+      "severity": "medium",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E6",
+          "quote": "removes <script>, <style> and <iframe> elements, every on* event-handler attribute and javascript: URLs, and keeps everything else",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E6",
+          "note": ""
+        },
+        {
+          "ref": "D:markdown/extensions/sanitize.py:17",
+          "quote": "- Only the tags in [`ALLOWED_TAGS`][markdown.extensio",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:17",
+          "note": ""
+        },
+        {
+          "ref": "C:markdown/extensions/tasklists.py:69",
+          "quote": "checkbox = etree.Element('input')",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:markdown/extensions/tasklists.py:69",
+          "note": ""
+        },
+        {
+          "ref": "C:tests/test_syntax/extensions/test_tasklists.py:130",
+          "quote": "<li class=\"md-task\"><input disabled type=\"checkbox\"> some <em>emphasis</em></li>",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_syntax/extensions/test_tasklists.py:130",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's tests never enable `sanitize` and D's tests never enable `tasklists`, `anchors` or `xref`. Each branch passes alone. In the merged pipeline the sanitizer runs last over output that now contains extension-generated markup, so an allowlist that omits `input` (or the `type`/`disabled`/`checked`/`class`/`id`/`href` attributes) silently removes checkboxes, `md-task`/`md-anchor`/`md-xref` classes and heading ids, and re-serializing the HTML also reorders attributes that C's tests assert exactly.",
+      "resolution": "The ticket is a denylist: remove `script`, `style`, `iframe`, `on*` attributes and `javascript:` URLs and keep everything else. D changes its implementation to match (or, if it keeps an allowlist, it must allow `input` with `type`, `disabled`, `checked`, and `class`, `id`, `href` on all elements). C changes nothing.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "Your sanitizer docstring says output is reduced to an allowlist, but your ticket asks for a denylist: remove `<script>`, `<style>`, `<iframe>`, every `on*` attribute and `javascript:` URLs, and keep everything else. Other extensions on this team emit markup that goes through you last: task lists emit `<li class=\"md-task\"><input type=\"checkbox\" disabled>...</li>` (and `checked` for `[x]`), anchors emit `<a class=\"md-anchor\" href=\"#id\">¶</a>` and heading `id`s, xref emits `<a class=\"md-xref\" href=\"#id\">`. Implement the denylist as written (drop the tag/attribute/URL, keep the rest), or if you keep an allowlist make sure `ALLOWED_TAGS` contains `input` and `ALLOWED_ATTRIBUTES` contains `type`, `disabled`, `checked`, `class`, `id`, `href` for every element. Add a test in `tests/test_syntax/extensions/test_sanitize.py` that renders `- [x] done` with `extensions=['markdown.extensions.tasklists', 'markdown.extensions.sanitize']` and asserts the `<input ... type=\"checkbox\">` survives while `<script>` does not."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

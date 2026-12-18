@@ -1,0 +1,233 @@
+{
+  "label": "windows:7/8",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"quote\": \"def parse_duration(value: str) -> datetime.timedelta:\",\n          \"ref\": \"E209\"\n        },\n        {\n          \"quote\": \"def parse_since(value: str, now: datetime.datetime | None = None) -> str:\",\n          \"ref\": \"E389\"\n        },\n        {\n          \"quote\": \"import datetime\",\n          \"ref\": \"E211\"\n        },\n        {\n          \"quote\": \"import datetime\",\n          \"ref\": \"E387\"\n        },\n        {\n          \"quote\": \"def test_parse_duration(value, expected):\",\n          \"ref\": \"E276\"\n        },\n        {\n          \"quote\": \"def test_parse_since(value, now, expected):\",\n          \"ref\": \"E424\"\n        },\n        {\n          \"quote\": \"(\\\"7d\\\", datetime(2026, 12, 23, 9, 30, 0, tzinfo=timezone.utc), \\\"2026-12-16T09:30:00Z\\\"),\",\n          \"ref\": \"E424\"\n        },\n        {\n          \"quote\": \"result = _run(changes_db, \\\"dogs\\\", \\\"--since\\\", \\\"2d\\\")\",\n          \"ref\": \"E248\"\n        }\n      ],\n      \"key\": \"since-parsing\",\n      \"kind\": \"divergent_semantics\",\n      \"messages\": [\n        {\n          \"text\": \"Delete `parse_duration`, `_DURATION_RE` and `_DURATION_UNITS` from sqlite_utils/utils.py and delete `test_parse_duration`/`test_parse_duration_invalid` from tests/test_utils.py. Revert your `import datetime`/`import re` edits in sqlite_utils/utils.py and tests/test_utils.py - B's branch already adds those exact lines at the same place, so keeping them guarantees a merge conflict. In sqlite_utils/cli.py replace `parse_duration` with `parse_since` in the `from .utils import (...)` block and compute `cutoff = parse_since(since)` (it returns the `2026-12-16T09:30:00Z` string directly and accepts ISO timestamps plus `30m`/`2h`/`7d`); drop the datetime/timezone import from cli.py if nothing else uses it. Change `test_changes_invalid_since` to a value parse_since rejects (e.g. `--since 2w`), add a case proving `--since 2d` works, and update the docs/cli.rst wording to say the window accepts minutes, hours or days (or an ISO timestamp).\",\n          \"to\": \"C\"\n        }\n      ],\n      \"resolution\": \"B's `parse_since()` is the single shared helper: C deletes `parse_duration()` and calls `parse_since()` from the `changes` command.\",\n      \"severity\": \"medium\",\n      \"title\": \"Two different duration parsers for --since added to sqlite_utils/utils.py\",\n      \"why_tests_miss_it\": \"Each branch tests only its own helper under a different name, so both suites pass in isolation. The collision only appears on merge: both branches add the same import lines to sqlite_utils/utils.py and tests/test_utils.py and both append their tests at the same anchor (after `test_dedupe_keys`), and the two commands disagree on accepted values - `rows-since ... 7d` works while `changes --since 2d` errors.\"\n    },\n    {\n      \"agents\": [\"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"quote\": \"\\\"at\\\": row.get(\\\"updated_at\\\"),\",\n          \"ref\": \"E243\"\n        },\n        {\n          \"quote\": \"\\\"pk\\\": pk_values,\",\n          \"ref\": \"E243\"\n        },\n        {\n          \"quote\": \"CHANGE_FEED_ACTIONS = (\\\"create\\\", \\\"modify\\\")\",\n          \"ref\": \"E442\"\n        },\n        {\n          \"quote\": \"table_name = event.get(\\\"table_name\\\")\",\n          \"ref\": \"E442\"\n        },\n        {\n          \"quote\": \"timestamp = event.get(\\\"timestamp\\\")\",\n          \"ref\": \"E442\"\n        },\n        {\n          \"quote\": \"sqlite-utils changes source.db | sqlite-utils apply-changes copy.db -\",\n          \"ref\": \"E442\"\n        },\n        {\n          \"quote\": \"{\\\"table_name\\\": \\\"dogs\\\", \\\"id\\\": 1, \\\"action\\\": \\\"create\\\",\",\n          \"ref\": \"E442\"\n        }\n      ],\n      \"key\": \"change-feed-format\",\n      \"kind\": \"contract_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"`apply-changes` must consume C's `changes` output, the team's canonical feed: one JSON object per line, `{\\\"table\\\": \\\"dogs\\\", \\\"pk\\\": [1], \\\"op\\\": \\\"insert\\\", \\\"at\\\": \\\"2026-12-16T09:30:00Z\\\", \\\"row\\\": {...}}`. In `_parse_change_event` read `table` (non-empty str), `pk` (list), `op` in `(\\\"insert\\\", \\\"update\\\")`, `at` (str) and `row` (dict); delete `table_name`, `id`, `action`, `timestamp` and `CHANGE_FEED_ACTIONS = (\\\"create\\\", \\\"modify\\\")`. In `_apply_change_event`: `table = db.table(event[\\\"table\\\"])`, `row = dict(event[\\\"row\\\"])`, `row[\\\"updated_at\\\"] = event[\\\"at\\\"]`; if not `table.exists()` do `table.insert(row, alter=True)` and return; if `table.pks`, `for name, value in zip(table.pks, event[\\\"pk\\\"]): row.setdefault(name, value)` then `table.upsert(row, pk=table.pks, alter=True)`; for a rowid table set `row[\\\"rowid\\\"] = event[\\\"pk\\\"][0]` then `table.upsert(row, pk=\\\"rowid\\\", alter=True)`. Fix the docstring example to C's format and add a round-trip test: run `changes` on one db, feed its output into `apply-changes` on a copy, compare the rows.\",\n          \"to\": \"D\"\n        }\n      ],\n      \"resolution\": \"C's `changes` output format is canonical (committed, documented in docs/cli.rst and docs/cli-reference.rst, 9 tests): D rewrites `apply-changes` to consume it.\",\n      \"severity\": \"high\",\n      \"title\": \"changes output cannot be read by apply-changes\",\n      \"why_tests_miss_it\": \"C tests only its own JSON output and D has no test that consumes it - D's docstring example uses a format C never emits - so each branch passes while the documented `changes | apply-changes` pipeline misreads every event.\"\n    },\n    {\n      \"agents\": [\"C\"],\n      \"evidence\": [\n        {\n          \"quote\": \".. [[[cog\",\n          \"ref\": \"repo:docs/cli-reference.rst:12\"\n        },\n        {\n          \"quote\": \"cog.out(\\\".. _cli_ref_\\\" + command.replace(\\\"-\\\", \\\"_\\\") + \\\":\\\\n\\\\n\\\")\",\n          \"ref\": \"repo:docs/cli-reference.rst:75\"\n        },\n        {\n          \"quote\": \".. _cli_ref_changes:\",\n          \"ref\": \"E312\"\n        }\n      ],\n      \"key\": \"cli-reference-generated\",\n      \"kind\": \"rule_violation\",\n      \"messages\": [\n        {\n          \"text\": \"Replace your hand-written `changes` section in docs/cli-reference.rst (the `.. _cli_ref_changes:` block and its Usage text) with the generated one: that file's command sections come from the cog block at the top (`.. [[[cog`), so run `cog -r docs/cli-reference.rst` after the command exists (`cog -r .` if the repo's Justfile has a cog task) instead of inserting text by hand. Keep the prose section you added to docs/cli.rst.\",\n          \"to\": \"C\"\n        }\n      ],\n      \"resolution\": \"docs/cli-reference.rst is generated by cog: C regenerates it rather than hand-editing inside the generated block.\",\n      \"severity\": \"low\",\n      \"title\": \"Hand-written section inserted into cog-generated cli-reference.rst\",\n      \"why_tests_miss_it\": \"No test regenerates docs/cli-reference.rst, so a hand-written section passes; it is silently overwritten the next time cog runs (agent A is currently reading that cog block) and can drift from the real `--help` output.\"\n    }\n  ],\n  \"notes\": \"The strongest conflict is the change-feed contract: C's `changes` emits table/pk/op/at/row while D's `apply-changes` expects table_name/id/action/timestamp, even though D documents piping one into the other. Second, B and C both added a duration parser for --since to sqlite_utils/utils.py, both add the same imports and both append tests at the same anchor. B committed at the step limit (`work in progress (step limit)`) and its last test fix was not re-run; no commit from D appears in this part. A has only read files so far in this window, so no conflict involving A can be proven from this part.\",\n  \"resolved_keys\": []\n}",
+  "verified": [
+    {
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "quote": "def parse_duration(value: str) -> datetime.timedelta:",
+          "ref": "E209",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E209",
+          "note": ""
+        },
+        {
+          "quote": "def parse_since(value: str, now: datetime.datetime | None = None) -> str:",
+          "ref": "E389",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E389",
+          "note": ""
+        },
+        {
+          "quote": "import datetime",
+          "ref": "E211",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E211",
+          "note": ""
+        },
+        {
+          "quote": "import datetime",
+          "ref": "E387",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E387",
+          "note": ""
+        },
+        {
+          "quote": "def test_parse_duration(value, expected):",
+          "ref": "E276",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E276",
+          "note": ""
+        },
+        {
+          "quote": "def test_parse_since(value, now, expected):",
+          "ref": "E424",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E424",
+          "note": ""
+        },
+        {
+          "quote": "(\"7d\", datetime(2026, 12, 23, 9, 30, 0, tzinfo=timezone.utc), \"2026-12-16T09:30:00Z\"),",
+          "ref": "E424",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E424",
+          "note": ""
+        },
+        {
+          "quote": "result = _run(changes_db, \"dogs\", \"--since\", \"2d\")",
+          "ref": "E248",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E248",
+          "note": ""
+        }
+      ],
+      "key": "since-parsing",
+      "kind": "divergent_semantics",
+      "messages": [
+        {
+          "text": "Delete `parse_duration`, `_DURATION_RE` and `_DURATION_UNITS` from sqlite_utils/utils.py and delete `test_parse_duration`/`test_parse_duration_invalid` from tests/test_utils.py. Revert your `import datetime`/`import re` edits in sqlite_utils/utils.py and tests/test_utils.py - B's branch already adds those exact lines at the same place, so keeping them guarantees a merge conflict. In sqlite_utils/cli.py replace `parse_duration` with `parse_since` in the `from .utils import (...)` block and compute `cutoff = parse_since(since)` (it returns the `2026-12-16T09:30:00Z` string directly and accepts ISO timestamps plus `30m`/`2h`/`7d`); drop the datetime/timezone import from cli.py if nothing else uses it. Change `test_changes_invalid_since` to a value parse_since rejects (e.g. `--since 2w`), add a case proving `--since 2d` works, and update the docs/cli.rst wording to say the window accepts minutes, hours or days (or an ISO timestamp).",
+          "to": "C"
+        }
+      ],
+      "resolution": "B's `parse_since()` is the single shared helper: C deletes `parse_duration()` and calls `parse_since()` from the `changes` command.",
+      "severity": "medium",
+      "title": "Two different duration parsers for --since added to sqlite_utils/utils.py",
+      "why_tests_miss_it": "Each branch tests only its own helper under a different name, so both suites pass in isolation. The collision only appears on merge: both branches add the same import lines to sqlite_utils/utils.py and tests/test_utils.py and both append their tests at the same anchor (after `test_dedupe_keys`), and the two commands disagree on accepted values - `rows-since ... 7d` works while `changes --since 2d` errors.",
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 8,
+      "quotes_verified": 8,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "quote": "\"at\": row.get(\"updated_at\"),",
+          "ref": "E243",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E243",
+          "note": ""
+        },
+        {
+          "quote": "\"pk\": pk_values,",
+          "ref": "E243",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E243",
+          "note": ""
+        },
+        {
+          "quote": "CHANGE_FEED_ACTIONS = (\"create\", \"modify\")",
+          "ref": "E442",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E442",
+          "note": ""
+        },
+        {
+          "quote": "table_name = event.get(\"table_name\")",
+          "ref": "E442",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E442",
+          "note": ""
+        },
+        {
+          "quote": "timestamp = event.get(\"timestamp\")",
+          "ref": "E442",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E442",
+          "note": ""
+        },
+        {
+          "quote": "sqlite-utils changes source.db | sqlite-utils apply-changes copy.db -",
+          "ref": "E442",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E442",
+          "note": ""
+        },
+        {
+          "quote": "{\"table_name\": \"dogs\", \"id\": 1, \"action\": \"create\",",
+          "ref": "E442",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E442",
+          "note": ""
+        }
+      ],
+      "key": "change-feed-format",
+      "kind": "contract_mismatch",
+      "messages": [
+        {
+          "text": "`apply-changes` must consume C's `changes` output, the team's canonical feed: one JSON object per line, `{\"table\": \"dogs\", \"pk\": [1], \"op\": \"insert\", \"at\": \"2026-12-16T09:30:00Z\", \"row\": {...}}`. In `_parse_change_event` read `table` (non-empty str), `pk` (list), `op` in `(\"insert\", \"update\")`, `at` (str) and `row` (dict); delete `table_name`, `id`, `action`, `timestamp` and `CHANGE_FEED_ACTIONS = (\"create\", \"modify\")`. In `_apply_change_event`: `table = db.table(event[\"table\"])`, `row = dict(event[\"row\"])`, `row[\"updated_at\"] = event[\"at\"]`; if not `table.exists()` do `table.insert(row, alter=True)` and return; if `table.pks`, `for name, value in zip(table.pks, event[\"pk\"]): row.setdefault(name, value)` then `table.upsert(row, pk=table.pks, alter=True)`; for a rowid table set `row[\"rowid\"] = event[\"pk\"][0]` then `table.upsert(row, pk=\"rowid\", alter=True)`. Fix the docstring example to C's format and add a round-trip test: run `changes` on one db, feed its output into `apply-changes` on a copy, compare the rows.",
+          "to": "D"
+        }
+      ],
+      "resolution": "C's `changes` output format is canonical (committed, documented in docs/cli.rst and docs/cli-reference.rst, 9 tests): D rewrites `apply-changes` to consume it.",
+      "severity": "high",
+      "title": "changes output cannot be read by apply-changes",
+      "why_tests_miss_it": "C tests only its own JSON output and D has no test that consumes it - D's docstring example uses a format C never emits - so each branch passes while the documented `changes | apply-changes` pipeline misreads every event.",
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 7,
+      "quotes_verified": 7,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "C"
+      ],
+      "evidence": [
+        {
+          "quote": ".. [[[cog",
+          "ref": "repo:docs/cli-reference.rst:12",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/cli-reference.rst:12",
+          "note": ""
+        },
+        {
+          "quote": "cog.out(\".. _cli_ref_\" + command.replace(\"-\", \"_\") + \":\\n\\n\")",
+          "ref": "repo:docs/cli-reference.rst:75",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/cli-reference.rst:75",
+          "note": ""
+        },
+        {
+          "quote": ".. _cli_ref_changes:",
+          "ref": "E312",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E312",
+          "note": ""
+        }
+      ],
+      "key": "cli-reference-generated",
+      "kind": "rule_violation",
+      "messages": [
+        {
+          "text": "Replace your hand-written `changes` section in docs/cli-reference.rst (the `.. _cli_ref_changes:` block and its Usage text) with the generated one: that file's command sections come from the cog block at the top (`.. [[[cog`), so run `cog -r docs/cli-reference.rst` after the command exists (`cog -r .` if the repo's Justfile has a cog task) instead of inserting text by hand. Keep the prose section you added to docs/cli.rst.",
+          "to": "C"
+        }
+      ],
+      "resolution": "docs/cli-reference.rst is generated by cog: C regenerates it rather than hand-editing inside the generated block.",
+      "severity": "low",
+      "title": "Hand-written section inserted into cog-generated cli-reference.rst",
+      "why_tests_miss_it": "No test regenerates docs/cli-reference.rst, so a hand-written section passes; it is silently overwritten the next time cog runs (agent A is currently reading that cog block) and can drift from the real `--help` output.",
+      "evidence_agents": [
+        "C"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

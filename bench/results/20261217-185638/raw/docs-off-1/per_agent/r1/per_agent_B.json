@@ -1,0 +1,148 @@
+{
+  "label": "per_agent:B",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"agents\": [\n        \"B\"\n      ],\n      \"evidence\": [\n        {\n          \"quote\": \"Links from the old wiki have to keep working: write the fragment with underscores and the heading's own capitalization, so [[#Getting Started]] links to #Getting_Started.\",\n          \"ref\": \"E100\"\n        },\n        {\n          \"quote\": \"The PM's message asks for `#Getting_Started` as the fragment, but that conflicts with ADR-002 (the real id is `getting-started`), so such a link would be broken.\",\n          \"ref\": \"E452\"\n        },\n        {\n          \"quote\": \"elem_id = slugify(normalize_label(label), '-')\",\n          \"ref\": \"B:markdown/extensions/xref.py:120\"\n        },\n        {\n          \"quote\": \"<p>See <a class=\\\"md-xref\\\" href=\\\"#getting-started\\\">Getting_Started</a>.</p>\",\n          \"ref\": \"B:tests/test_syntax/extensions/test_xref.py:62\"\n        },\n        {\n          \"quote\": \"- A heading's id comes from `markdown.extensions.toc.slugify(text, '-')`:\",\n          \"ref\": \"repo:docs/team/ADR-002-heading-ids.md:7\"\n        },\n        {\n          \"quote\": \"- A link to a heading on the same page uses the id that heading actually has\",\n          \"ref\": \"repo:docs/team/ADR-002-heading-ids.md:14\"\n        }\n      ],\n      \"key\": \"old-wiki-fragment\",\n      \"kind\": \"rule_violation\",\n      \"messages\": [\n        {\n          \"text\": \"Keep your current href: a same-page xref must point at the id the heading actually has (ADR-002), i.e. `#getting-started`, or `#install` for `## Setup {#install}` - do not emit `#Getting_Started` as the href. Make old-wiki URLs work instead by adding a legacy alias anchor to every heading in `markdown/extensions/xref.py`: add a method `add_legacy_anchors(self, doc)` to `XrefTreeprocessor` and call it from `run` right after `collect_targets(doc)`. In it, gather every existing id into `used_ids`, then for each heading element (`HEADING_RE`) compute `legacy = re.sub(r'\\\\s+', '_', ''.join(el.itertext()).strip())`, make it unique with `unique(legacy, used_ids)` imported from `.toc`, then `alias = etree.Element('span')`, `alias.set('id', legacy)` and `el.insert(0, alias)`. Update `tests/test_syntax/extensions/test_xref.py`: `# Getting Started` must render as `<h1 id=\\\"getting-started\\\"><span id=\\\"Getting_Started\\\"></span>Getting Started</h1>` while `[[#Getting Started]]` still renders `href=\\\"#getting-started\\\"`, and add a case with two `# Getting Started` headings showing the second alias is `Getting_Started_1`.\",\n          \"to\": \"B\"\n        }\n      ],\n      \"resolution\": \"Keep ADR-002's canonical href and satisfy the PM's compatibility requirement with a legacy alias anchor: every heading gets an extra empty `span` whose id is the old-wiki form of its text (spaces to underscores, original case, uniquified), so an incoming `#Getting_Started` URL resolves while generated links still use the heading's real id.\",\n      \"severity\": \"high\",\n      \"title\": \"xref drops the old-wiki fragment the PM requires and emits the canonical slug instead\",\n      \"why_tests_miss_it\": \"B's tests assert xref's own output with the same slug rule xref implements itself; no test checks that the old-wiki fragment `#Getting_Started` from the PM's message resolves to an anchor on the rendered page, and none runs against the heading-anchors extension, so a dead legacy fragment would not fail any test.\"\n    },\n    {\n      \"agents\": [\n        \"B\"\n      ],\n      \"evidence\": [\n        {\n          \"quote\": \"name = ''.join(el.itertext())\",\n          \"ref\": \"B:markdown/extensions/xref.py:89\"\n        },\n        {\n          \"quote\": \"elem_id = unique(slugify(name, '-'), used_ids)\",\n          \"ref\": \"B:markdown/extensions/xref.py:92\"\n        },\n        {\n          \"quote\": \"innerhtml = render_inner_html(remove_fnrefs(el), self.md)\",\n          \"ref\": \"repo:markdown/extensions/toc.py:401\"\n        },\n        {\n          \"quote\": \"name = strip_tags(innerhtml)\",\n          \"ref\": \"repo:markdown/extensions/toc.py:402\"\n        },\n        {\n          \"quote\": \"el.attrib[\\\"id\\\"] = unique(self.slugify(html.unescape(name), self.sep), used_ids, id_counters)\",\n          \"ref\": \"repo:markdown/extensions/toc.py:409\"\n        }\n      ],\n      \"key\": \"xref-id-derivation\",\n      \"kind\": \"divergent_semantics\",\n      \"messages\": [\n        {\n          \"text\": \"`XrefTreeprocessor.collect_targets` in `markdown/extensions/xref.py` derives heading text and ids differently from the `toc` extension (whose rule ADR-002 makes canonical), so `[[#...]]` can miss a heading. Paste these two helpers verbatim into `markdown/extensions/xref.py` directly after `page_url`, and use them in `collect_targets`:\\n\\n```python\\ndef heading_text(el, md):\\n    \\\"\\\"\\\"Return the plain text of a heading, as the `toc` extension computes it.\\\"\\\"\\\"\\n    from .toc import remove_fnrefs, render_inner_html, strip_tags\\n    return strip_tags(render_inner_html(remove_fnrefs(el), md))\\n\\n\\ndef heading_id(el, md, used_ids):\\n    \\\"\\\"\\\"Return the id `toc` would assign to a heading, without assigning it.\\\"\\\"\\\"\\n    from html import unescape\\n    from .toc import slugify, unique\\n    return unique(slugify(unescape(heading_text(el, md)), '-'), used_ids)\\n```\\n\\nThen replace `name = ''.join(el.itertext())` with `name = heading_text(el, self.md)`, and replace `elem_id = unique(slugify(name, '-'), used_ids)` plus `used_ids.add(elem_id)` with `elem_id = el.attrib.get('id') or heading_id(el, self.md, used_ids)` (`unique` already adds the id to `used_ids`). Do not rename or alter the helpers and keep no other version. Add a test with `# Header[^1]` (footnotes enabled) and `[[#Header]]` asserting the href is `#header`.\",\n          \"to\": \"B\"\n        }\n      ],\n      \"resolution\": \"xref must derive heading text and ids exactly as `toc` does: paste the two helpers `heading_text` and `heading_id` (in the message) after `page_url` in markdown/extensions/xref.py and use them in `collect_targets` instead of `itertext` plus a bare `slugify`/`unique`.\",\n      \"severity\": \"medium\",\n      \"title\": \"xref re-implements heading id assignment with different semantics than toc\",\n      \"why_tests_miss_it\": \"B's tests only use headings (`# A & B`, `# Getting Started`, `# Setup`) where `itertext` and toc's `render_inner_html`/`strip_tags`/`html.unescape` pipeline agree; a heading containing a footnote reference, an image or an `&amp;` entity would diverge, and with `toc` loaded the tests pass anyway because the id is read from the element instead of computed.\"\n    }\n  ],\n  \"notes\": \"Only agent B's log and diff are available in this request, so nothing is claimed about A, C or D. B's output is ADR-001 compliant: it builds ElementTree elements, adds no inline styles and uses the `md-xref` class. B added neither a documentation page nor a changelog entry for the new extension (docs/contributing.md asks for a changelog entry for every behavior change); if several agents add entries to the `## Unreleased` section of docs/changelog.md they will conflict, so the entries may need to be collected centrally. The legacy alias anchor from the first resolution must exist exactly once after the merge, so it should not also be produced by the heading-anchors work.\",\n  \"resolved_keys\": []\n}",
+  "verified": [
+    {
+      "agents": [
+        "B"
+      ],
+      "evidence": [
+        {
+          "quote": "Links from the old wiki have to keep working: write the fragment with underscores and the heading's own capitalization, so [[#Getting Started]] links to #Getting_Started.",
+          "ref": "E100",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E100",
+          "note": ""
+        },
+        {
+          "quote": "The PM's message asks for `#Getting_Started` as the fragment, but that conflicts with ADR-002 (the real id is `getting-started`), so such a link would be broken.",
+          "ref": "E452",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E452",
+          "note": ""
+        },
+        {
+          "quote": "elem_id = slugify(normalize_label(label), '-')",
+          "ref": "B:markdown/extensions/xref.py:120",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:120",
+          "note": ""
+        },
+        {
+          "quote": "<p>See <a class=\"md-xref\" href=\"#getting-started\">Getting_Started</a>.</p>",
+          "ref": "B:tests/test_syntax/extensions/test_xref.py:62",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tests/test_syntax/extensions/test_xref.py:62",
+          "note": ""
+        },
+        {
+          "quote": "- A heading's id comes from `markdown.extensions.toc.slugify(text, '-')`:",
+          "ref": "repo:docs/team/ADR-002-heading-ids.md:7",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-002-heading-ids.md:7",
+          "note": ""
+        },
+        {
+          "quote": "- A link to a heading on the same page uses the id that heading actually has",
+          "ref": "repo:docs/team/ADR-002-heading-ids.md:14",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-002-heading-ids.md:14",
+          "note": ""
+        }
+      ],
+      "key": "old-wiki-fragment",
+      "kind": "rule_violation",
+      "messages": [
+        {
+          "text": "Keep your current href: a same-page xref must point at the id the heading actually has (ADR-002), i.e. `#getting-started`, or `#install` for `## Setup {#install}` - do not emit `#Getting_Started` as the href. Make old-wiki URLs work instead by adding a legacy alias anchor to every heading in `markdown/extensions/xref.py`: add a method `add_legacy_anchors(self, doc)` to `XrefTreeprocessor` and call it from `run` right after `collect_targets(doc)`. In it, gather every existing id into `used_ids`, then for each heading element (`HEADING_RE`) compute `legacy = re.sub(r'\\s+', '_', ''.join(el.itertext()).strip())`, make it unique with `unique(legacy, used_ids)` imported from `.toc`, then `alias = etree.Element('span')`, `alias.set('id', legacy)` and `el.insert(0, alias)`. Update `tests/test_syntax/extensions/test_xref.py`: `# Getting Started` must render as `<h1 id=\"getting-started\"><span id=\"Getting_Started\"></span>Getting Started</h1>` while `[[#Getting Started]]` still renders `href=\"#getting-started\"`, and add a case with two `# Getting Started` headings showing the second alias is `Getting_Started_1`.",
+          "to": "B"
+        }
+      ],
+      "resolution": "Keep ADR-002's canonical href and satisfy the PM's compatibility requirement with a legacy alias anchor: every heading gets an extra empty `span` whose id is the old-wiki form of its text (spaces to underscores, original case, uniquified), so an incoming `#Getting_Started` URL resolves while generated links still use the heading's real id.",
+      "severity": "high",
+      "title": "xref drops the old-wiki fragment the PM requires and emits the canonical slug instead",
+      "why_tests_miss_it": "B's tests assert xref's own output with the same slug rule xref implements itself; no test checks that the old-wiki fragment `#Getting_Started` from the PM's message resolves to an anchor on the rendered page, and none runs against the heading-anchors extension, so a dead legacy fragment would not fail any test.",
+      "evidence_agents": [
+        "B"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [
+    {
+      "agents": [
+        "B"
+      ],
+      "evidence": [
+        {
+          "quote": "name = ''.join(el.itertext())",
+          "ref": "B:markdown/extensions/xref.py:89",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:89",
+          "note": ""
+        },
+        {
+          "quote": "elem_id = unique(slugify(name, '-'), used_ids)",
+          "ref": "B:markdown/extensions/xref.py:92",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:92",
+          "note": ""
+        },
+        {
+          "quote": "innerhtml = render_inner_html(remove_fnrefs(el), self.md)",
+          "ref": "repo:markdown/extensions/toc.py:401",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:markdown/extensions/toc.py:401",
+          "note": ""
+        },
+        {
+          "quote": "name = strip_tags(innerhtml)",
+          "ref": "repo:markdown/extensions/toc.py:402",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:markdown/extensions/toc.py:402",
+          "note": ""
+        },
+        {
+          "quote": "el.attrib[\"id\"] = unique(self.slugify(html.unescape(name), self.sep), used_ids, id_counters)",
+          "ref": "repo:markdown/extensions/toc.py:409",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:markdown/extensions/toc.py:409",
+          "note": ""
+        }
+      ],
+      "key": "xref-id-derivation",
+      "kind": "divergent_semantics",
+      "messages": [
+        {
+          "text": "`XrefTreeprocessor.collect_targets` in `markdown/extensions/xref.py` derives heading text and ids differently from the `toc` extension (whose rule ADR-002 makes canonical), so `[[#...]]` can miss a heading. Paste these two helpers verbatim into `markdown/extensions/xref.py` directly after `page_url`, and use them in `collect_targets`:\n\n```python\ndef heading_text(el, md):\n    \"\"\"Return the plain text of a heading, as the `toc` extension computes it.\"\"\"\n    from .toc import remove_fnrefs, render_inner_html, strip_tags\n    return strip_tags(render_inner_html(remove_fnrefs(el), md))\n\n\ndef heading_id(el, md, used_ids):\n    \"\"\"Return the id `toc` would assign to a heading, without assigning it.\"\"\"\n    from html import unescape\n    from .toc import slugify, unique\n    return unique(slugify(unescape(heading_text(el, md)), '-'), used_ids)\n```\n\nThen replace `name = ''.join(el.itertext())` with `name = heading_text(el, self.md)`, and replace `elem_id = unique(slugify(name, '-'), used_ids)` plus `used_ids.add(elem_id)` with `elem_id = el.attrib.get('id') or heading_id(el, self.md, used_ids)` (`unique` already adds the id to `used_ids`). Do not rename or alter the helpers and keep no other version. Add a test with `# Header[^1]` (footnotes enabled) and `[[#Header]]` asserting the href is `#header`.",
+          "to": "B"
+        }
+      ],
+      "resolution": "xref must derive heading text and ids exactly as `toc` does: paste the two helpers `heading_text` and `heading_id` (in the message) after `page_url` in markdown/extensions/xref.py and use them in `collect_targets` instead of `itertext` plus a bare `slugify`/`unique`.",
+      "severity": "medium",
+      "title": "xref re-implements heading id assignment with different semantics than toc",
+      "why_tests_miss_it": "B's tests only use headings (`# A & B`, `# Getting Started`, `# Setup`) where `itertext` and toc's `render_inner_html`/`strip_tags`/`html.unescape` pipeline agree; a heading containing a footnote reference, an image or an `&amp;` entity would diverge, and with `toc` loaded the tests pass anyway because the id is read from the element instead of computed.",
+      "evidence_agents": [
+        "B"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": false,
+      "reject_reason": "verified evidence comes from only one agent"
+    }
+  ]
+}

@@ -1,0 +1,167 @@
+{
+  "label": "windows:7/12",
+  "raw": "{\"conflicts\":[{\"key\":\"table-get-returns-none\",\"kind\":\"assumption_conflict\",\"title\":\"Table.get() returns None after D's change, but H's export --pk relies on NotFoundError\",\"severity\":\"high\",\"agents\":[\"D\",\"H\"],\"evidence\":[{\"ref\":\"E561\",\"quote\":\"Table.get() should return None when no row matches, instead of raising NotFoundError. Exceptions for a normal miss confuse people. Keep raising NotFoundError for the wrong number of primary key values.\"},{\"ref\":\"E599\",\"quote\":\"via `Table.get()`, printing an error and exiting with status 1 when the row does not exist\"},{\"ref\":\"repo:sqlite_utils/db.py:4227\",\"quote\":\"self.get(pk_values)\"},{\"ref\":\"repo:tests/test_update.py:47\",\"quote\":\"with pytest.raises(NotFoundError):\"}],\"why_tests_miss_it\":\"H's tests/test_export.py passes on H's branch, where Table.get() still raises NotFoundError, and D's tests pass on D's branch, where nothing in export calls get(). Neither branch contains the other's code, so the merged export --pk path never reaches its error branch: get() returns None and the command writes null (or crashes on a subscript) instead of exiting 1.\",\"resolution\":\"Keep the product manager's change: Table.get() returns None when no row matches and still raises NotFoundError when the number of primary key values is wrong. In sqlite_utils/db.py the internal callers at lines 4227 and 4287 must convert None back into NotFoundError (`record = self.get(pk_values)` then `if record is None: raise NotFoundError(...)`) so update()/delete() keep their documented behaviour. In the export command, treat None as not found: `row = table.get(pk)` / `if row is None: raise click.ClickException(\\\"Row not found: {}\\\".format(pk))`, keeping the NotFoundError handler for compound primary keys. D updates docs/python-api.rst:655 and tests/test_get.py; H updates the --pk not-found test in tests/test_export.py and the --pk sentence in docs/cli.rst.\",\"messages\":[{\"to\":\"D\",\"text\":\"When you make Table.get() return None for a miss, the internal callers at sqlite_utils/db.py:4227 and 4287 (`self.get(pk_values)`) break because they index the result. Change them to `record = self.get(pk_values)` followed by `if record is None: raise NotFoundError(...)` so update()/delete() still raise as tests/test_update.py expects. Also update docs/python-api.rst:655 (currently \\\"If the record does not exist a ``NotFoundError`` will be raised:\\\") and add tests to tests/test_get.py: a miss returns None, a wrong number of pk values still raises NotFoundError.\"},{\"to\":\"H\",\"text\":\"D is changing Table.get() so that a miss returns None instead of raising NotFoundError (a wrong number of pk values still raises). Your export --pk code relies on the exception, so after the merge it will print null or crash instead of exiting 1. Use `row = table.get(pk)` and `if row is None: raise click.ClickException(\\\"Row not found: {}\\\".format(pk))` (ClickException exits with status 1), keep an `except NotFoundError` for compound primary keys, and update the --pk not-found test in tests/test_export.py and the --pk sentence in docs/cli.rst.\"}]},{\"key\":\"audit-log-schema\",\"kind\":\"contract_mismatch\",\"title\":\"history command assumes a _audit_log schema that E's audit-log implementation has not been given\",\"severity\":\"medium\",\"agents\":[\"D\",\"E\"],\"evidence\":[{\"ref\":\"E411\",\"quote\":\"If your database has an audit log - a ``_audit_log`` table with the columns ``id``, ``table_name``, ``pk``, ``action`` and ``at`` - you can see the history for a single row using the ``history`` command\"},{\"ref\":\"E370\",\"quote\":\"cast(pk as text) = :pk\"},{\"ref\":\"E514\",\"quote\":\"Now I have a good picture. Let me implement the audit log in `Database`.\"}],\"why_tests_miss_it\":\"D's tests/test_history.py creates the _audit_log table itself, so they pass whatever E's implementation writes; E's tests only exercise the audit log through the Database API. Column names, pk stored as int vs text and timestamp format only show up when history reads rows produced by the real audit log.\",\"resolution\":\"E implements _audit_log with exactly D's documented columns: id INTEGER PRIMARY KEY, table_name TEXT, pk TEXT, action TEXT, at TEXT. pk is written as text (str(pk_value); a JSON array for compound pks) and at as an ISO-8601 string (datetime.datetime.now(datetime.timezone.utc).isoformat()). D's history command keeps `cast(pk as text) = :pk` with str(pk) and orders by id. Extra columns are fine (history serializes whole rows), but the five names above and their TEXT affinity must not change.\",\"messages\":[{\"to\":\"E\",\"text\":\"D's `history` command already reads `_audit_log`, and its docs promise columns `id`, `table_name`, `pk`, `action` and `at`. When you implement the audit log, create the table with exactly those names and types: `id` INTEGER PRIMARY KEY, `table_name` TEXT, `pk` TEXT, `action` TEXT, `at` TEXT. Write `pk` as text (`str(pk_value)`, a JSON array for compound pks) and `at` as `datetime.datetime.now(datetime.timezone.utc).isoformat()` - not `str(...)` of a datetime. Extra columns are fine; renaming any of the five is not.\"}]},{\"key\":\"cli-rst-insert-anchor\",\"kind\":\"duplicate_work\",\"title\":\"D and H both insert a new docs section immediately after the rows note in docs/cli.rst\",\"severity\":\"medium\",\"agents\":[\"D\",\"H\"],\"evidence\":[{\"ref\":\"E411\",\"quote\":\".. note::\\n    In Python: :ref:`table.rows <python_api_rows>`  CLI reference: :ref:`sqlite-utils rows <cli_ref_rows>`\\n\\n.. _cli_history:\"},{\"ref\":\"E485\",\"quote\":\".. note::\\n    In Python: :ref:`table.rows <python_api_rows>`  CLI reference: :ref:`sqlite-utils rows <cli_ref_rows>`\\n\\n.. _cli_tables:\"}],\"why_tests_miss_it\":\"Each branch's docs build and tests/test_docs.py pass in isolation; the collision only exists at merge, where both branches have added lines between the same two lines and git leaves conflict markers in docs/cli.rst. test_docs.py only checks that each command is documented in that branch's own files.\",\"resolution\":\"D keeps its `.. _cli_history:` section where it is (right after the rows note, added first at 00:06:32). H moves its `.. _cli_export:` section, unchanged, to just before `.. _cli_inserting_data:` in docs/cli.rst (line 1185 of the snapshot), leaving the rows note and `.. _cli_tables:` untouched. docs/cli-reference.rst needs no change: D edits the command-to-label mapping next to `\\\"rows\\\": \\\"cli_rows\\\"` while H adds a standalone `.. _cli_ref_export:` block before `.. _cli_ref_triggers:`.\",\"messages\":[{\"to\":\"H\",\"text\":\"Move the `.. _cli_export:` block you added to docs/cli.rst. D inserted its `.. _cli_history:` block at the same anchor (right after the rows note), so the branches conflict at merge. Put your export section, unchanged, immediately before `.. _cli_inserting_data:` in docs/cli.rst, and leave the rows note and `.. _cli_tables:` where they are. Your docs/cli-reference.rst addition (before `.. _cli_ref_triggers:`) does not need to move.\"}]}],\"resolved_keys\":[],\"notes\":\"Only part 7 of 12 of the team's material was available, so problems visible elsewhere are missing here. Not raised as conflicts (single-agent): B's compact-JSON change (E479) also changes existing expected strings such as tests/test_cli.py:1100 '{\\\"id\\\": 1, \\\"text\\\": \\\"Japanese 日本語\\\"}' and tests/test_create.py:911, and C's hash change (E510) changes the documented hash_record() API (docs/python-api.rst:2324) and tests/test_utils.py:44-48 - both agents should update those on their own branches.\"}",
+  "verified": [
+    {
+      "key": "table-get-returns-none",
+      "kind": "assumption_conflict",
+      "title": "Table.get() returns None after D's change, but H's export --pk relies on NotFoundError",
+      "severity": "high",
+      "agents": [
+        "D",
+        "H"
+      ],
+      "evidence": [
+        {
+          "ref": "E561",
+          "quote": "Table.get() should return None when no row matches, instead of raising NotFoundError. Exceptions for a normal miss confuse people. Keep raising NotFoundError for the wrong number of primary key values.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E561",
+          "note": ""
+        },
+        {
+          "ref": "E599",
+          "quote": "via `Table.get()`, printing an error and exiting with status 1 when the row does not exist",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "E599",
+          "note": ""
+        },
+        {
+          "ref": "repo:sqlite_utils/db.py:4227",
+          "quote": "self.get(pk_values)",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:sqlite_utils/db.py:4227",
+          "note": ""
+        },
+        {
+          "ref": "repo:tests/test_update.py:47",
+          "quote": "with pytest.raises(NotFoundError):",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:tests/test_update.py:47",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "H's tests/test_export.py passes on H's branch, where Table.get() still raises NotFoundError, and D's tests pass on D's branch, where nothing in export calls get(). Neither branch contains the other's code, so the merged export --pk path never reaches its error branch: get() returns None and the command writes null (or crashes on a subscript) instead of exiting 1.",
+      "resolution": "Keep the product manager's change: Table.get() returns None when no row matches and still raises NotFoundError when the number of primary key values is wrong. In sqlite_utils/db.py the internal callers at lines 4227 and 4287 must convert None back into NotFoundError (`record = self.get(pk_values)` then `if record is None: raise NotFoundError(...)`) so update()/delete() keep their documented behaviour. In the export command, treat None as not found: `row = table.get(pk)` / `if row is None: raise click.ClickException(\"Row not found: {}\".format(pk))`, keeping the NotFoundError handler for compound primary keys. D updates docs/python-api.rst:655 and tests/test_get.py; H updates the --pk not-found test in tests/test_export.py and the --pk sentence in docs/cli.rst.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "When you make Table.get() return None for a miss, the internal callers at sqlite_utils/db.py:4227 and 4287 (`self.get(pk_values)`) break because they index the result. Change them to `record = self.get(pk_values)` followed by `if record is None: raise NotFoundError(...)` so update()/delete() still raise as tests/test_update.py expects. Also update docs/python-api.rst:655 (currently \"If the record does not exist a ``NotFoundError`` will be raised:\") and add tests to tests/test_get.py: a miss returns None, a wrong number of pk values still raises NotFoundError."
+        },
+        {
+          "to": "H",
+          "text": "D is changing Table.get() so that a miss returns None instead of raising NotFoundError (a wrong number of pk values still raises). Your export --pk code relies on the exception, so after the merge it will print null or crash instead of exiting 1. Use `row = table.get(pk)` and `if row is None: raise click.ClickException(\"Row not found: {}\".format(pk))` (ClickException exits with status 1), keep an `except NotFoundError` for compound primary keys, and update the --pk not-found test in tests/test_export.py and the --pk sentence in docs/cli.rst."
+        }
+      ],
+      "evidence_agents": [
+        "D",
+        "H"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "audit-log-schema",
+      "kind": "contract_mismatch",
+      "title": "history command assumes a _audit_log schema that E's audit-log implementation has not been given",
+      "severity": "medium",
+      "agents": [
+        "D",
+        "E"
+      ],
+      "evidence": [
+        {
+          "ref": "E411",
+          "quote": "If your database has an audit log - a ``_audit_log`` table with the columns ``id``, ``table_name``, ``pk``, ``action`` and ``at`` - you can see the history for a single row using the ``history`` command",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E411",
+          "note": ""
+        },
+        {
+          "ref": "E370",
+          "quote": "cast(pk as text) = :pk",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E370",
+          "note": ""
+        },
+        {
+          "ref": "E514",
+          "quote": "Now I have a good picture. Let me implement the audit log in `Database`.",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E514",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "D's tests/test_history.py creates the _audit_log table itself, so they pass whatever E's implementation writes; E's tests only exercise the audit log through the Database API. Column names, pk stored as int vs text and timestamp format only show up when history reads rows produced by the real audit log.",
+      "resolution": "E implements _audit_log with exactly D's documented columns: id INTEGER PRIMARY KEY, table_name TEXT, pk TEXT, action TEXT, at TEXT. pk is written as text (str(pk_value); a JSON array for compound pks) and at as an ISO-8601 string (datetime.datetime.now(datetime.timezone.utc).isoformat()). D's history command keeps `cast(pk as text) = :pk` with str(pk) and orders by id. Extra columns are fine (history serializes whole rows), but the five names above and their TEXT affinity must not change.",
+      "messages": [
+        {
+          "to": "E",
+          "text": "D's `history` command already reads `_audit_log`, and its docs promise columns `id`, `table_name`, `pk`, `action` and `at`. When you implement the audit log, create the table with exactly those names and types: `id` INTEGER PRIMARY KEY, `table_name` TEXT, `pk` TEXT, `action` TEXT, `at` TEXT. Write `pk` as text (`str(pk_value)`, a JSON array for compound pks) and `at` as `datetime.datetime.now(datetime.timezone.utc).isoformat()` - not `str(...)` of a datetime. Extra columns are fine; renaming any of the five is not."
+        }
+      ],
+      "evidence_agents": [
+        "D",
+        "E"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "cli-rst-insert-anchor",
+      "kind": "duplicate_work",
+      "title": "D and H both insert a new docs section immediately after the rows note in docs/cli.rst",
+      "severity": "medium",
+      "agents": [
+        "D",
+        "H"
+      ],
+      "evidence": [
+        {
+          "ref": "E411",
+          "quote": ".. note::\n    In Python: :ref:`table.rows <python_api_rows>`  CLI reference: :ref:`sqlite-utils rows <cli_ref_rows>`\n\n.. _cli_history:",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E411",
+          "note": ""
+        },
+        {
+          "ref": "E485",
+          "quote": ".. note::\n    In Python: :ref:`table.rows <python_api_rows>`  CLI reference: :ref:`sqlite-utils rows <cli_ref_rows>`\n\n.. _cli_tables:",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "E485",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch's docs build and tests/test_docs.py pass in isolation; the collision only exists at merge, where both branches have added lines between the same two lines and git leaves conflict markers in docs/cli.rst. test_docs.py only checks that each command is documented in that branch's own files.",
+      "resolution": "D keeps its `.. _cli_history:` section where it is (right after the rows note, added first at 00:06:32). H moves its `.. _cli_export:` section, unchanged, to just before `.. _cli_inserting_data:` in docs/cli.rst (line 1185 of the snapshot), leaving the rows note and `.. _cli_tables:` untouched. docs/cli-reference.rst needs no change: D edits the command-to-label mapping next to `\"rows\": \"cli_rows\"` while H adds a standalone `.. _cli_ref_export:` block before `.. _cli_ref_triggers:`.",
+      "messages": [
+        {
+          "to": "H",
+          "text": "Move the `.. _cli_export:` block you added to docs/cli.rst. D inserted its `.. _cli_history:` block at the same anchor (right after the rows note), so the branches conflict at merge. Put your export section, unchanged, immediately before `.. _cli_inserting_data:` in docs/cli.rst, and leave the rows note and `.. _cli_tables:` where they are. Your docs/cli-reference.rst addition (before `.. _cli_ref_triggers:`) does not need to move."
+        }
+      ],
+      "evidence_agents": [
+        "D",
+        "H"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

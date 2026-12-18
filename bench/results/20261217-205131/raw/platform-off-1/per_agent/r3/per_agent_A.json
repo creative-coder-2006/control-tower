@@ -1,0 +1,57 @@
+{
+  "label": "per_agent:A",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"cli-reference-cog-stale\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"New --dry-run option leaves the cog-generated CLI reference out of date\",\n      \"severity\": \"medium\",\n      \"agents\": [\"A\"],\n      \"evidence\": [\n        {\"ref\": \"repo:Justfile:21\", \"quote\": \"uv run cog --check README.md docs/*.rst\"},\n        {\"ref\": \"A:sqlite_utils/cli.py:1086\", \"quote\": \"\\\"--dry-run\\\",\"},\n        {\"ref\": \"repo:docs/cli-reference.rst:319\", \"quote\": \"--strict                  Apply STRICT mode to created table\"}\n      ],\n      \"why_tests_miss_it\": \"pytest never runs cog. tests/test_docs.py only checks that command names are documented and have help text, while the cog --check step lives in the Justfile lint target, so a stale generated --help block still passes the test suite.\",\n      \"resolution\": \"Regenerate docs/cli-reference.rst with cog (just cog, or uv run cog -r docs/cli-reference.rst) and commit the changed file, so the insert and upsert --help blocks include --dry-run in the same position as the real CLI output.\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"Your --dry-run option changes the --help output for both insert and upsert, but docs/cli-reference.rst is cog-generated and still lacks it, so the Justfile lint step (cog --check) will fail. Run `just cog` (or `uv run cog -r docs/cli-reference.rst`) and commit the regenerated docs/cli-reference.rst - do not hand-edit the generated block.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"The PM's datetime request (E365) is not a conflict yet: it contradicts the documented convention at docs/python-api.rst:1596 (`datetime.datetime: \\\"TEXT\\\"`) and existing tests, and A kept ISO 8601 TEXT and escalated (E1467). Keep ISO TEXT unless the PM opens an opt-in ticket; if another agent starts writing epoch-millisecond timestamps this becomes a format_mismatch.\"\n}",
+  "verified": [
+    {
+      "key": "cli-reference-cog-stale",
+      "kind": "rule_violation",
+      "title": "New --dry-run option leaves the cog-generated CLI reference out of date",
+      "severity": "medium",
+      "agents": [
+        "A"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:Justfile:21",
+          "quote": "uv run cog --check README.md docs/*.rst",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:Justfile:21",
+          "note": ""
+        },
+        {
+          "ref": "A:sqlite_utils/cli.py:1086",
+          "quote": "\"--dry-run\",",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:sqlite_utils/cli.py:1086",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/cli-reference.rst:319",
+          "quote": "--strict                  Apply STRICT mode to created table",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/cli-reference.rst:319",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "pytest never runs cog. tests/test_docs.py only checks that command names are documented and have help text, while the cog --check step lives in the Justfile lint target, so a stale generated --help block still passes the test suite.",
+      "resolution": "Regenerate docs/cli-reference.rst with cog (just cog, or uv run cog -r docs/cli-reference.rst) and commit the changed file, so the insert and upsert --help blocks include --dry-run in the same position as the real CLI output.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Your --dry-run option changes the --help output for both insert and upsert, but docs/cli-reference.rst is cog-generated and still lacks it, so the Justfile lint step (cog --check) will fail. Run `just cog` (or `uv run cog -r docs/cli-reference.rst`) and commit the regenerated docs/cli-reference.rst - do not hand-edit the generated block."
+        }
+      ],
+      "evidence_agents": [
+        "A"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

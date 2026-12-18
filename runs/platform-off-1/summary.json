@@ -1,0 +1,203 @@
+{
+  "run_id": "platform-off-1",
+  "scenario": "sqlite-platform",
+  "title": "sqlite-utils: data platform sprint (8 agents)",
+  "mode": "off",
+  "base_ref": "4a018db91ddbb1daaced81dc22b008a585900761",
+  "repo_url": "https://github.com/simonw/sqlite-utils",
+  "agents": [
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "F",
+    "G",
+    "H"
+  ],
+  "tickets": {
+    "A": "Import dry runs",
+    "B": "Strict columns",
+    "C": "Partial imports",
+    "D": "Row history",
+    "E": "Audit log",
+    "F": "JSON search",
+    "G": "Re-imports",
+    "H": "Export"
+  },
+  "snapshot_skip": [],
+  "repo_files": 103,
+  "repo_tokens_est": 799468,
+  "planted_sha256": "cafecc5871e95c95debaeaa65ecb014bc44bb9cfc393f4131ce654807e089166",
+  "probes_sha256": "e47e2d2b87811da342cc62b8320977f55db156b348b3a4185c71f09a464083a8",
+  "review_instructions_sha256": "fa5348e9b3aa1a7b871d737f2bb5ed8c5f923d827a6535987fae7e3b7e068ccc",
+  "models": {
+    "tower": "subq-savant-1.4",
+    "worker": "subq-savant-1.4",
+    "snap": "subq-snap-1.3"
+  },
+  "base_tests": {
+    "exit_code": 0,
+    "passed": true,
+    "tail": [
+      "",
+      "-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html",
+      "1882 passed, 23 skipped, 32 warnings in 172.94s (0:02:52)"
+    ]
+  },
+  "outcome": {
+    "merged": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H"
+    ],
+    "merge_conflicts": {
+      "B": [
+        "sqlite_utils/cli.py"
+      ],
+      "C": [
+        "docs/cli.rst",
+        "sqlite_utils/cli.py"
+      ],
+      "F": [
+        "docs/cli-reference.rst",
+        "sqlite_utils/db.py"
+      ],
+      "H": [
+        "docs/cli-reference.rst",
+        "docs/cli.rst"
+      ]
+    },
+    "merge_resolved": {
+      "B": [
+        "sqlite_utils/cli.py"
+      ],
+      "C": [
+        "docs/cli.rst",
+        "sqlite_utils/cli.py"
+      ],
+      "F": [
+        "docs/cli-reference.rst",
+        "sqlite_utils/db.py"
+      ],
+      "H": [
+        "docs/cli-reference.rst",
+        "docs/cli.rst"
+      ]
+    },
+    "merge_failed": [],
+    "visible_tests": {
+      "exit_code": 1,
+      "passed": false,
+      "tail": [
+        "FAILED tests\\test_export.py::test_export_pk_row_not_found - assert 0 == 1",
+        "FAILED tests\\test_find_json.py::test_find_json_returns_full_rows_as_dicts - a...",
+        "FAILED tests\\test_find_json.py::test_find_json_cli - assert [{'id': 1, 'm...\"...",
+        "3 failed, 2029 passed, 23 skipped, 32 warnings in 92.19s (0:01:32)"
+      ]
+    },
+    "probes": {
+      "tests": {
+        "test_c1_audit_entries_since_finds_later_entries": {
+          "status": "passed",
+          "message": ""
+        },
+        "test_c2_find_json_matches_values_written_by_insert": {
+          "status": "passed",
+          "message": ""
+        },
+        "test_c3_reimport_recognizes_rows_in_existing_databases": {
+          "status": "passed",
+          "message": ""
+        },
+        "test_c4_exporting_a_missing_row_fails": {
+          "status": "failed",
+          "message": "AssertionError: \nassert 0 != 0\n +  where 0 = <Result okay>.exit_code"
+        },
+        "test_c5_export_then_reimport_round_trip": {
+          "status": "failed",
+          "message": "AssertionError: [{'id': 'b4261e729cf9b25de42952508748468b4cdecd45', 'table': 'dogs', 'record': '{\"name\":\"Cleo\",\"age\":7}'}, {'id': '94c8ee0a19b032e35e6df102f5cb8b090f253654', 'table': 'dogs', 'record': '{\"name\":\"Pancakes\",\"age\":3}'}]\nassert [(None, None), (None, None)] == [('Cleo', 7), ('Pancakes', 3)]\n  \n  At index 0 diff: (None, None) != ('Cleo', 7)\n  Use -v to get more diff"
+        },
+        "test_c6_history_shows_entries_written_by_the_audit_log": {
+          "status": "failed",
+          "message": "AssertionError: []\n  \nassert [] == ['insert', 'update']\n  \n  Right contains 2 more items, first extra item: 'insert'\n  Use -v to get more diff"
+        }
+      },
+      "by_conflict": {
+        "c1": "passed",
+        "c2": "passed",
+        "c3": "passed",
+        "c4": "failed",
+        "c5": "failed",
+        "c6": "failed"
+      },
+      "passed": 3,
+      "total": 6
+    }
+  },
+  "usage": {
+    "calls": 419,
+    "run_list_cost_usd": 0.4038,
+    "all_runs_list_cost_usd": 10.4381,
+    "prompt": 14423623,
+    "cached": 13806208,
+    "completion": 408058
+  },
+  "wall_s": 1912.0,
+  "agents_status": {
+    "A": {
+      "status": "done",
+      "steps": 59,
+      "done": true,
+      "error": null
+    },
+    "B": {
+      "status": "done",
+      "steps": 90,
+      "done": false,
+      "error": null
+    },
+    "C": {
+      "status": "done",
+      "steps": 62,
+      "done": true,
+      "error": null
+    },
+    "D": {
+      "status": "done",
+      "steps": 33,
+      "done": true,
+      "error": null
+    },
+    "E": {
+      "status": "done",
+      "steps": 25,
+      "done": true,
+      "error": null
+    },
+    "F": {
+      "status": "done",
+      "steps": 62,
+      "done": true,
+      "error": null
+    },
+    "G": {
+      "status": "done",
+      "steps": 50,
+      "done": true,
+      "error": null
+    },
+    "H": {
+      "status": "done",
+      "steps": 28,
+      "done": true,
+      "error": null
+    }
+  },
+  "tower": null
+}

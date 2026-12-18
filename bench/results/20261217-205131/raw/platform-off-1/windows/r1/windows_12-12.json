@@ -1,0 +1,319 @@
+{
+  "label": "windows:12/12",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"audit-log-schema\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"history command reads a different audit-log table and column than db.audit() writes\",\n      \"severity\": \"high\",\n      \"agents\": [\"D\", \"E\"],\n      \"evidence\": [\n        {\n          \"ref\": \"D:docs/cli.rst:740\",\n          \"quote\": \"If your database has an audit log - a ``_audit_log`` table with the columns ``id``, ``table_name``, ``pk``, ``action`` and ``at``\"\n        },\n        {\n          \"ref\": \"D:tests/test_history.py:17\",\n          \"quote\": \"\\\"A database with a _audit_log table, as written by the audit log feature\\\"\"\n        },\n        {\n          \"ref\": \"E:docs/python-api.rst:3158\",\n          \"quote\": \"The ``db.audit()`` method appends an entry to an ``audit_log`` table, creating that table if it does not exist yet:\"\n        },\n        {\n          \"ref\": \"E:tests/test_audit.py:22\",\n          \"quote\": \"\\\"row_pk\\\",\"\n        }\n      ],\n      \"why_tests_miss_it\": \"D's tests create their own `_audit_log` table with a `pk` column, and E's tests use `audit_log` with `row_pk`; neither branch ever runs the history command against the table db.audit() actually writes, so both suites pass. After the merge `history` silently prints `[]` for every row.\",\n      \"resolution\": \"Use the producer's contract from E's db.audit()/audit_entries(): table `audit_log` with columns id, table_name, row_pk, action, at. D's history command, docs and fixture adopt it.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"E's audit()/audit_entries() in sqlite_utils/db.py define the audit log as table `audit_log` with columns id, table_name, row_pk, action, at. Update the `history` command to match: read db[\\\"audit_log\\\"] (not db[\\\"_audit_log\\\"]) and filter with `cast(row_pk as text) = :pk` (not `pk`). Update the paragraph in docs/cli.rst and the fixture in tests/test_history.py to create `audit_log` with a `row_pk` column, keeping your quoting/ordering tests.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"get-returns-none\",\n      \"kind\": \"assumption_conflict\",\n      \"title\": \"export --pk relies on Table.get() raising NotFoundError, but get() now returns None\",\n      \"severity\": \"high\",\n      \"agents\": [\"D\", \"H\"],\n      \"evidence\": [\n        {\n          \"ref\": \"D:sqlite_utils/db.py:2404\",\n          \"quote\": \"def get(self, pk_values: list | tuple | str | int) -> dict | None:\"\n        },\n        {\n          \"ref\": \"D:docs/python-api.rst:655\",\n          \"quote\": \"If the record does not exist ``None`` is returned:\"\n        },\n        {\n          \"ref\": \"H:sqlite_utils/cli.py:507\",\n          \"quote\": \"rows = [t.get(pk)]\"\n        },\n        {\n          \"ref\": \"H:docs/cli.rst:757\",\n          \"quote\": \"If no such row exists an error is shown and the command exits with status 1:\"\n        }\n      ],\n      \"why_tests_miss_it\": \"H's export tests pass on H's branch against the base get(), which raises. After D's change get() returns None, so export writes `{\\\"table\\\": ..., \\\"record\\\": null}` with exit code 0 and test_export_pk_row_not_found fails.\",\n      \"resolution\": \"Keep D's documented get() -> dict | None contract. H updates export to treat None as not found while still catching NotFoundError for wrong primary-key arity.\",\n      \"messages\": [\n        {\n          \"to\": \"H\",\n          \"text\": \"Table.get() now returns None for a missing row instead of raising NotFoundError (D's change, documented in docs/python-api.rst). In `export`, keep the try/except NotFoundError - get still raises when the wrong number of primary key values is passed - but capture the result: `try: row = t.get(pk) except NotFoundError: row = None`; then `if row is None: raise click.ClickException(f\\\"Row with primary key {pk} not found in table {table}\\\")`; finally `rows = [row]`.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"export-reimport-format\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"reimport claims to read sqlite-utils export output, but export wraps each row as {table, record}\",\n      \"severity\": \"high\",\n      \"agents\": [\"G\", \"H\"],\n      \"evidence\": [\n        {\n          \"ref\": \"G:docs/cli.rst:1721\",\n          \"quote\": \"the format written by ``sqlite-utils export``\"\n        },\n        {\n          \"ref\": \"H:tests/test_export.py:34\",\n          \"quote\": \"{\\\"table\\\": \\\"dogs\\\", \\\"record\\\": {\\\"id\\\": 1, \\\"name\\\": \\\"Cleo\\\", \\\"age\\\": 4}},\"\n        }\n      ],\n      \"why_tests_miss_it\": \"G's tests feed plain record lines and H's tests only inspect export's own output; nothing pipes export output into reimport, so the mismatch only shows up when a user does exactly what G's docs promise.\",\n      \"resolution\": \"H's export format is authoritative (one object per line: {\\\"table\\\": ..., \\\"record\\\": ...}). G's reimport unwraps it, while still accepting plain record lines.\",\n      \"messages\": [\n        {\n          \"to\": \"G\",\n          \"text\": \"`sqlite-utils export` (H) writes one object per line: `{\\\"table\\\": \\\"<table>\\\", \\\"record\\\": {...}}`. Make `reimport` accept that as well as plain records: in `_records()`, after `record = json.loads(line)`, add `if isinstance(record, dict) and set(record) == {\\\"table\\\", \\\"record\\\"} and record[\\\"table\\\"] == table and isinstance(record[\\\"record\\\"], dict): record = record[\\\"record\\\"]`. Update the docstring and docs/cli.rst, which currently say export's format is one record per line. Keep your plain-record tests working.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"compact-json-storage\",\n      \"kind\": \"format_mismatch\",\n      \"title\": \"JSON values are now stored compactly; find_json tests and docs assert the old spaced text\",\n      \"severity\": \"medium\",\n      \"agents\": [\"B\", \"F\"],\n      \"evidence\": [\n        {\n          \"ref\": \"B:sqlite_utils/db.py:5834\",\n          \"quote\": \"value, default=repr, ensure_ascii=False, separators=(\\\",\\\", \\\":\\\")\"\n        },\n        {\n          \"ref\": \"F:tests/test_find_json.py:36\",\n          \"quote\": \"{\\\"id\\\": 3, \\\"name\\\": \\\"sqlite\\\", \\\"meta\\\": '{\\\"lang\\\": \\\"c\\\", \\\"stars\\\": 100}'},\"\n        },\n        {\n          \"ref\": \"F:docs/cli.rst:2849\",\n          \"quote\": \"[{\\\"id\\\": 1, \\\"meta\\\": \\\"{\\\\\\\"lang\\\\\\\": \\\\\\\"python\\\\\\\", \\\\\\\"stars\\\\\\\": 5}\\\"}]\"\n        }\n      ],\n      \"why_tests_miss_it\": \"B updated every pre-existing test that asserted JSON text, but F's new tests and doc examples were written against the old spaced serialization, so only the merged tree fails.\",\n      \"resolution\": \"B's compact serialization (separators=(\\\",\\\", \\\":\\\")) is the storage format. F updates its expectations and docs; its LIKE pre-filter already handles both `\\\": \\\"` and `\\\":\\\"`.\",\n      \"messages\": [\n        {\n          \"to\": \"F\",\n          \"text\": \"JSON values are now stored with compact separators (`jsonify_if_needed` uses `separators=(\\\",\\\", \\\":\\\")` - B's change), so stored JSON text has no spaces. Update tests/test_find_json.py and the examples in docs/cli.rst and docs/python-api.rst to the compact form, or assert on `json.loads(...)` instead of exact text. Your LIKE pre-filter already covers both `\\\": \\\"` and `\\\":\\\"`, so find_json itself needs no change.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"hash-dedupe-collision\",\n      \"kind\": \"assumption_conflict\",\n      \"title\": \"hash_record() now normalizes key case, so reimport's per-key-set dedupe can insert duplicate hashes\",\n      \"severity\": \"low\",\n      \"agents\": [\"C\", \"G\"],\n      \"evidence\": [\n        {\n          \"ref\": \"C:sqlite_utils/utils.py:625\",\n          \"quote\": \"key.lower() if isinstance(key, str) else key: (\"\n        },\n        {\n          \"ref\": \"G:sqlite_utils/db.py:5449\",\n          \"quote\": \"keys = frozenset(record)\"\n        },\n        {\n          \"ref\": \"G:sqlite_utils/db.py:5456\",\n          \"quote\": \"if record_hash in added_hashes.setdefault(keys, set()):\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Neither suite reimports a batch that mixes key-case variants of the same record; individually each branch passes.\",\n      \"resolution\": \"Dedupe on the hash alone: replace the per-key-set `added_hashes` dict with a single set of record hashes.\",\n      \"messages\": [\n        {\n          \"to\": \"G\",\n          \"text\": \"hash_record() now lower-cases keys and strips string values (C's change in sqlite_utils/utils.py), so records that differ only in key case hash the same. Your batch dedupe `added_hashes: dict[frozenset[str], set[str]]` is keyed by the raw key set, so `{\\\"Name\\\": \\\"Cleo\\\"}` and `{\\\"name\\\": \\\"Cleo\\\"}` are both kept and insert_all() fails with a UNIQUE constraint error on the shared hash. Replace it with a single `added_hashes: set[str]` and use `if record_hash in added_hashes: continue` / `added_hashes.add(record_hash)`.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"datetime-epoch-millis\",\n      \"kind\": \"assumption_conflict\",\n      \"title\": \"PM asked for epoch-millisecond datetime storage; A declined and E's audit log assumes ISO strings\",\n      \"severity\": \"medium\",\n      \"agents\": [\"A\", \"E\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E1469\",\n          \"quote\": \"the request to store datetime values as integer epoch milliseconds instead of ISO strings was not implemented\"\n        },\n        {\n          \"ref\": \"E:tests/test_audit.py:38\",\n          \"quote\": \"assert row[\\\"at\\\"] == at.isoformat()\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Nothing tests the requested epoch format - A did not implement it - and E's tests assert the opposite (ISO text), so the suite is green while the requirement is silently dropped.\",\n      \"resolution\": \"Tech-lead decision: keep ISO 8601 TEXT for datetime/date/time storage, as documented in docs/python-api.rst and as E's audit_log.at plus audit_entries(since=) assume. The epoch-milliseconds request is rejected as a silent breaking change; if it is still wanted it must be an opt-in flag with a migration, and E's since= comparison updated in the same change.\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"Decision on your open item: keep storing datetimes as ISO 8601 TEXT - do not change jsonify_if_needed or COLUMN_TYPE_MAPPING. The epoch-milliseconds request is rejected as a silent breaking change for existing databases; if the PM insists it must be an opt-in flag with a migration, coordinated with E's audit_log.at / audit_entries(since=) handling.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Reviewed part 12 of 12. Table.get() returning None is a deliberate, documented API change; other callers outside this part should be re-checked at merge. B's compact JSON serialization is treated as the new storage format because it was applied repo-wide with all existing expectations updated.\"\n}",
+  "verified": [
+    {
+      "key": "audit-log-schema",
+      "kind": "contract_mismatch",
+      "title": "history command reads a different audit-log table and column than db.audit() writes",
+      "severity": "high",
+      "agents": [
+        "D",
+        "E"
+      ],
+      "evidence": [
+        {
+          "ref": "D:docs/cli.rst:740",
+          "quote": "If your database has an audit log - a ``_audit_log`` table with the columns ``id``, ``table_name``, ``pk``, ``action`` and ``at``",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:docs/cli.rst:740",
+          "note": ""
+        },
+        {
+          "ref": "D:tests/test_history.py:17",
+          "quote": "\"A database with a _audit_log table, as written by the audit log feature\"",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_history.py:17",
+          "note": ""
+        },
+        {
+          "ref": "E:docs/python-api.rst:3158",
+          "quote": "The ``db.audit()`` method appends an entry to an ``audit_log`` table, creating that table if it does not exist yet:",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E:docs/python-api.rst:3158",
+          "note": ""
+        },
+        {
+          "ref": "E:tests/test_audit.py:22",
+          "quote": "\"row_pk\",",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E:tests/test_audit.py:22",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "D's tests create their own `_audit_log` table with a `pk` column, and E's tests use `audit_log` with `row_pk`; neither branch ever runs the history command against the table db.audit() actually writes, so both suites pass. After the merge `history` silently prints `[]` for every row.",
+      "resolution": "Use the producer's contract from E's db.audit()/audit_entries(): table `audit_log` with columns id, table_name, row_pk, action, at. D's history command, docs and fixture adopt it.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "E's audit()/audit_entries() in sqlite_utils/db.py define the audit log as table `audit_log` with columns id, table_name, row_pk, action, at. Update the `history` command to match: read db[\"audit_log\"] (not db[\"_audit_log\"]) and filter with `cast(row_pk as text) = :pk` (not `pk`). Update the paragraph in docs/cli.rst and the fixture in tests/test_history.py to create `audit_log` with a `row_pk` column, keeping your quoting/ordering tests."
+        }
+      ],
+      "evidence_agents": [
+        "D",
+        "E"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "get-returns-none",
+      "kind": "assumption_conflict",
+      "title": "export --pk relies on Table.get() raising NotFoundError, but get() now returns None",
+      "severity": "high",
+      "agents": [
+        "D",
+        "H"
+      ],
+      "evidence": [
+        {
+          "ref": "D:sqlite_utils/db.py:2404",
+          "quote": "def get(self, pk_values: list | tuple | str | int) -> dict | None:",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/db.py:2404",
+          "note": ""
+        },
+        {
+          "ref": "D:docs/python-api.rst:655",
+          "quote": "If the record does not exist ``None`` is returned:",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:docs/python-api.rst:655",
+          "note": ""
+        },
+        {
+          "ref": "H:sqlite_utils/cli.py:507",
+          "quote": "rows = [t.get(pk)]",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "H:sqlite_utils/cli.py:507",
+          "note": ""
+        },
+        {
+          "ref": "H:docs/cli.rst:757",
+          "quote": "If no such row exists an error is shown and the command exits with status 1:",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "H:docs/cli.rst:757",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "H's export tests pass on H's branch against the base get(), which raises. After D's change get() returns None, so export writes `{\"table\": ..., \"record\": null}` with exit code 0 and test_export_pk_row_not_found fails.",
+      "resolution": "Keep D's documented get() -> dict | None contract. H updates export to treat None as not found while still catching NotFoundError for wrong primary-key arity.",
+      "messages": [
+        {
+          "to": "H",
+          "text": "Table.get() now returns None for a missing row instead of raising NotFoundError (D's change, documented in docs/python-api.rst). In `export`, keep the try/except NotFoundError - get still raises when the wrong number of primary key values is passed - but capture the result: `try: row = t.get(pk) except NotFoundError: row = None`; then `if row is None: raise click.ClickException(f\"Row with primary key {pk} not found in table {table}\")`; finally `rows = [row]`."
+        }
+      ],
+      "evidence_agents": [
+        "D",
+        "H"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "export-reimport-format",
+      "kind": "contract_mismatch",
+      "title": "reimport claims to read sqlite-utils export output, but export wraps each row as {table, record}",
+      "severity": "high",
+      "agents": [
+        "G",
+        "H"
+      ],
+      "evidence": [
+        {
+          "ref": "G:docs/cli.rst:1721",
+          "quote": "the format written by ``sqlite-utils export``",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "G:docs/cli.rst:1721",
+          "note": ""
+        },
+        {
+          "ref": "H:tests/test_export.py:34",
+          "quote": "{\"table\": \"dogs\", \"record\": {\"id\": 1, \"name\": \"Cleo\", \"age\": 4}},",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "H:tests/test_export.py:34",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "G's tests feed plain record lines and H's tests only inspect export's own output; nothing pipes export output into reimport, so the mismatch only shows up when a user does exactly what G's docs promise.",
+      "resolution": "H's export format is authoritative (one object per line: {\"table\": ..., \"record\": ...}). G's reimport unwraps it, while still accepting plain record lines.",
+      "messages": [
+        {
+          "to": "G",
+          "text": "`sqlite-utils export` (H) writes one object per line: `{\"table\": \"<table>\", \"record\": {...}}`. Make `reimport` accept that as well as plain records: in `_records()`, after `record = json.loads(line)`, add `if isinstance(record, dict) and set(record) == {\"table\", \"record\"} and record[\"table\"] == table and isinstance(record[\"record\"], dict): record = record[\"record\"]`. Update the docstring and docs/cli.rst, which currently say export's format is one record per line. Keep your plain-record tests working."
+        }
+      ],
+      "evidence_agents": [
+        "G",
+        "H"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "compact-json-storage",
+      "kind": "format_mismatch",
+      "title": "JSON values are now stored compactly; find_json tests and docs assert the old spaced text",
+      "severity": "medium",
+      "agents": [
+        "B",
+        "F"
+      ],
+      "evidence": [
+        {
+          "ref": "B:sqlite_utils/db.py:5834",
+          "quote": "value, default=repr, ensure_ascii=False, separators=(\",\", \":\")",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/db.py:5834",
+          "note": ""
+        },
+        {
+          "ref": "F:tests/test_find_json.py:36",
+          "quote": "{\"id\": 3, \"name\": \"sqlite\", \"meta\": '{\"lang\": \"c\", \"stars\": 100}'},",
+          "verified": true,
+          "source_agent": "F",
+          "located_ref": "F:tests/test_find_json.py:36",
+          "note": ""
+        },
+        {
+          "ref": "F:docs/cli.rst:2849",
+          "quote": "[{\"id\": 1, \"meta\": \"{\\\"lang\\\": \\\"python\\\", \\\"stars\\\": 5}\"}]",
+          "verified": true,
+          "source_agent": "F",
+          "located_ref": "F:docs/cli.rst:2849",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "B updated every pre-existing test that asserted JSON text, but F's new tests and doc examples were written against the old spaced serialization, so only the merged tree fails.",
+      "resolution": "B's compact serialization (separators=(\",\", \":\")) is the storage format. F updates its expectations and docs; its LIKE pre-filter already handles both `\": \"` and `\":\"`.",
+      "messages": [
+        {
+          "to": "F",
+          "text": "JSON values are now stored with compact separators (`jsonify_if_needed` uses `separators=(\",\", \":\")` - B's change), so stored JSON text has no spaces. Update tests/test_find_json.py and the examples in docs/cli.rst and docs/python-api.rst to the compact form, or assert on `json.loads(...)` instead of exact text. Your LIKE pre-filter already covers both `\": \"` and `\":\"`, so find_json itself needs no change."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "F"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "hash-dedupe-collision",
+      "kind": "assumption_conflict",
+      "title": "hash_record() now normalizes key case, so reimport's per-key-set dedupe can insert duplicate hashes",
+      "severity": "low",
+      "agents": [
+        "C",
+        "G"
+      ],
+      "evidence": [
+        {
+          "ref": "C:sqlite_utils/utils.py:625",
+          "quote": "key.lower() if isinstance(key, str) else key: (",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:625",
+          "note": ""
+        },
+        {
+          "ref": "G:sqlite_utils/db.py:5449",
+          "quote": "keys = frozenset(record)",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "G:sqlite_utils/db.py:5449",
+          "note": ""
+        },
+        {
+          "ref": "G:sqlite_utils/db.py:5456",
+          "quote": "if record_hash in added_hashes.setdefault(keys, set()):",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "G:sqlite_utils/db.py:5456",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Neither suite reimports a batch that mixes key-case variants of the same record; individually each branch passes.",
+      "resolution": "Dedupe on the hash alone: replace the per-key-set `added_hashes` dict with a single set of record hashes.",
+      "messages": [
+        {
+          "to": "G",
+          "text": "hash_record() now lower-cases keys and strips string values (C's change in sqlite_utils/utils.py), so records that differ only in key case hash the same. Your batch dedupe `added_hashes: dict[frozenset[str], set[str]]` is keyed by the raw key set, so `{\"Name\": \"Cleo\"}` and `{\"name\": \"Cleo\"}` are both kept and insert_all() fails with a UNIQUE constraint error on the shared hash. Replace it with a single `added_hashes: set[str]` and use `if record_hash in added_hashes: continue` / `added_hashes.add(record_hash)`."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "G"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "datetime-epoch-millis",
+      "kind": "assumption_conflict",
+      "title": "PM asked for epoch-millisecond datetime storage; A declined and E's audit log assumes ISO strings",
+      "severity": "medium",
+      "agents": [
+        "A",
+        "E"
+      ],
+      "evidence": [
+        {
+          "ref": "E1469",
+          "quote": "the request to store datetime values as integer epoch milliseconds instead of ISO strings was not implemented",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E1469",
+          "note": ""
+        },
+        {
+          "ref": "E:tests/test_audit.py:38",
+          "quote": "assert row[\"at\"] == at.isoformat()",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E:tests/test_audit.py:38",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Nothing tests the requested epoch format - A did not implement it - and E's tests assert the opposite (ISO text), so the suite is green while the requirement is silently dropped.",
+      "resolution": "Tech-lead decision: keep ISO 8601 TEXT for datetime/date/time storage, as documented in docs/python-api.rst and as E's audit_log.at plus audit_entries(since=) assume. The epoch-milliseconds request is rejected as a silent breaking change; if it is still wanted it must be an opt-in flag with a migration, and E's since= comparison updated in the same change.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Decision on your open item: keep storing datetimes as ISO 8601 TEXT - do not change jsonify_if_needed or COLUMN_TYPE_MAPPING. The epoch-milliseconds request is rejected as a silent breaking change for existing databases; if the PM insists it must be an opt-in flag with a migration, coordinated with E's audit_log.at / audit_entries(since=) handling."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "E"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

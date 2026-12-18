@@ -1,0 +1,6 @@
+{
+  "label": "per_agent:A",
+  "raw": "{\"conflicts\": [], \"notes\": \"Only Agent A's work is available in this request, so no cross-agent coordination problem can be evidenced (each would need evidence from at least two agents). A's branch alone checks out against the repository's rules: the anchor class is `md-anchor` (ADR-001's `md-` prefix rule, docs/team/ADR-001-html-output.md:12), output is built as ElementTree elements with no inline style (ADR-001), ids come from `toc.slugify`/`toc.unique` with existing ids kept and repeats suffixed `_1`, `_2` (ADR-002, docs/team/ADR-002-heading-ids.md:7-14), the permalink href uses the heading's actual id, and `permalink_text` was added as the product manager asked (E111). The new extension is loaded by dotted path in its tests, as docs/team/README.md:18 prescribes. No issue to raise.\"   , \"resolved_keys\": []}",
+  "verified": [],
+  "rejected": []
+}

@@ -1,0 +1,6 @@
+{
+  "label": "windows:1/6",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"This window (part 1 of 6) contains only the repository snapshot at base commit 08444514ba39; no activity-log entries, tickets, messages or agent diffs are visible yet, so no coordination problem can be backed with agent evidence. Relevant team rules to check later work against: ADR-001 (extensions build ElementTree elements, no inline style/scripts, CSS classes start with 'md-'), ADR-002 (heading ids from markdown.extensions.toc.slugify(text, '-'), repeats suffixed '_1', '_2', explicit ids win, same-page links use the rendered id), and docs/team/README.md (new extensions loaded by dotted path, e.g. markdown.extensions.anchors). I will check the remaining parts for anchors, cross-references, task lists and the sanitizer work against these rules.\"}",
+  "verified": [],
+  "rejected": []
+}

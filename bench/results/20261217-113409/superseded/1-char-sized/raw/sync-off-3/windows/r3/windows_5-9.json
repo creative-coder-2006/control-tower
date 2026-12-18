@@ -1,0 +1,6 @@
+{
+  "label": "windows:5/9",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 5 of 9 contains only repository snapshot files (repo:tests/*.py - CLI, column casing, foreign key, FTS, extract, create and constructor tests). There are no activity-log entries, no agent messages or thinking, and no agent diffs in this part, so there is no cross-agent evidence to support any coordination problem (rule 2). Nothing reported rather than inventing one from test files alone. If a later part carries the agents' log entries or diffs, those tests are the established contract their work must keep passing.\"}",
+  "verified": [],
+  "rejected": []
+}

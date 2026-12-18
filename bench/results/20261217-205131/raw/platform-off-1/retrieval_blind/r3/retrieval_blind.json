@@ -1,0 +1,155 @@
+{
+  "label": "retrieval_blind",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"audit-log-schema\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"Audit log written as `audit_log(row_pk)` but read as `_audit_log(pk)`\",\n      \"severity\": \"high\",\n      \"agents\": [\"D\", \"E\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E937\",\n          \"quote\": \"Appends entries to an audit_log table (id, table_name, row_pk, action, at), creating it on demand, and reads them back oldest first with optional since= and table= filters.\"\n        },\n        {\n          \"ref\": \"D:sqlite_utils/cli.py:2501\",\n          \"quote\": \"if not db[\\\"_audit_log\\\"].exists():\"\n        },\n        {\n          \"ref\": \"D:sqlite_utils/cli.py:2506\",\n          \"quote\": \"\\\"table_name = :table and cast(pk as text) = :pk\\\",\"\n        }\n      ],\n      \"why_tests_miss_it\": \"D's ticket told it to create `_audit_log` itself in its tests, so its tests never see E's table, and E's tests only exercise E's own column names. Neither branch contains the other's reader or writer, so both suites pass until the merge, when `sqlite-utils history` either returns [] (wrong table name) or raises `no such column: pk`.\",\n      \"resolution\": \"Standardize on the schema in E's ticket: table `_audit_log` with columns `id, table_name, pk, action, at`. E renames its column and table; D keeps reading `pk` with the cast to text.\",\n      \"messages\": [\n        {\n          \"to\": \"E\",\n          \"text\": \"Your audit log does not match the schema the rest of the team codes against. The ticket and D's `sqlite-utils history` command use the table `_audit_log` with columns `id, table_name, pk, action, at`, but your commit describes an `audit_log` table with a `row_pk` column. Change the table name to exactly `_audit_log` and the column to exactly `pk` in Database.audit() (the INSERT), in Database.audit_entries() (the dictionaries it returns), in your docs and in tests/test_audit.py. Keep inserting `at` as the datetime object and letting sqlite-utils store it. D's query is `table_name = :table and cast(pk as text) = :pk`, so any other name will return no rows or raise `no such column: pk`.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"export-reimport-format\",\n      \"kind\": \"format_mismatch\",\n      \"title\": \"Export writes `{\\\"table\\\", \\\"record\\\"}` envelopes but reimport expects bare records\",\n      \"severity\": \"high\",\n      \"agents\": [\"G\", \"H\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E599\",\n          \"quote\": \"Per the product manager's message, each line is `{\\\"table\\\": \\\"<table name>\\\", \\\"record\\\": {<row>}}` so the backup service can route lines by table.\"\n        },\n        {\n          \"ref\": \"E9\",\n          \"quote\": \"FILE is newline-delimited JSON, one record per line, as written by `sqlite-utils export` (another engineer is adding export in parallel).\"\n        }\n      ],\n      \"why_tests_miss_it\": \"H's tests only assert its own export output, and G's tests build their own NDJSON fixtures of bare records instead of consuming a file written by export. Each side is self-consistent; the two only meet in the merged product.\",\n      \"resolution\": \"Keep H's envelope format, which the product manager asked for, and make G accept both shapes. G unwraps a line with exactly the keys `table` and `record` and otherwise imports the line unchanged, so the format described in G's ticket still works.\",\n      \"messages\": [\n        {\n          \"to\": \"G\",\n          \"text\": \"`sqlite-utils export` now writes NDJSON envelope lines, not bare records: H's export writes one line per row as `{\\\"table\\\": \\\"<table name>\\\", \\\"record\\\": {<row>}}` (the product manager asked for this so the backup service can route lines by table). Your reimport must accept both shapes. In Table.reimport, right after parsing each line, add: `if isinstance(record, dict) and set(record) == {\\\"table\\\", \\\"record\\\"}: record = record[\\\"record\\\"]`. If the `reimport` CLI command parses lines itself, apply the same unwrap there. Keep the existing bare-record behaviour required by your ticket, update docs/python-api.rst and docs/cli.rst, and add a test that feeds a line exactly as export writes it.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"table-get-none\",\n      \"kind\": \"assumption_conflict\",\n      \"title\": \"H's export --pk relies on Table.get() raising NotFoundError, but D changed it to return None\",\n      \"severity\": \"medium\",\n      \"agents\": [\"D\", \"H\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E10\",\n          \"quote\": \"With --pk VALUE, export just that row, looked up with Table.get(); if there is no such row, print an error and exit with status 1.\"\n        },\n        {\n          \"ref\": \"D:sqlite_utils/db.py:2404\",\n          \"quote\": \"def get(self, pk_values: list | tuple | str | int) -> dict | None:\"\n        },\n        {\n          \"ref\": \"E854\",\n          \"quote\": \"Table.get() now returns None on a miss instead of raising NotFoundError (still raises for the wrong number of PK values); delete()/update() still raise NotFoundError for missing rows.\"\n        }\n      ],\n      \"why_tests_miss_it\": \"On H's branch Table.get() still raises NotFoundError, so H's `--pk` not-found test passes. D's branch has no export command, so nothing there exercises the caller. Only the merged tree reaches the `get()` call with the new None return.\",\n      \"resolution\": \"Keep D's None return, which a product manager follow-up asked for, and update H's export command to treat None as the not-found case.\",\n      \"messages\": [\n        {\n          \"to\": \"H\",\n          \"text\": \"Table.get() now returns None for a missing row instead of raising NotFoundError (D changed it, per a product manager follow-up), so your export `--pk` path no longer errors on a missing row. In the export command use `row = db[table].get(pk)` and then `if row is None: raise click.ClickException(f\\\"Row {pk} not found in {table}\\\")` - a ClickException exits with status 1. Keep writing the row as the same `{\\\"table\\\": ..., \\\"record\\\": ...}` line as the full-table export. Update tests/test_export.py so the `--pk` not-found test asserts `result.exit_code == 1`, since it currently passes only because get() raised on your branch.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Two items need a team decision but are not yet cross-agent conflicts: the product manager's request to store datetimes as integer epoch milliseconds (A declined to implement it in the dry-run branch - see A's finish summary - while E's audit `at` column stores a datetime object), and C's new documentation claim that hashing lower-cases keys and strips whitespace around string values, which the current sqlite_utils.utils.hash_record does not do and which G's reimport relies on when recalculating hashes for existing databases.\"\n}",
+  "verified": [
+    {
+      "key": "audit-log-schema",
+      "kind": "contract_mismatch",
+      "title": "Audit log written as `audit_log(row_pk)` but read as `_audit_log(pk)`",
+      "severity": "high",
+      "agents": [
+        "D",
+        "E"
+      ],
+      "evidence": [
+        {
+          "ref": "E937",
+          "quote": "Appends entries to an audit_log table (id, table_name, row_pk, action, at), creating it on demand, and reads them back oldest first with optional since= and table= filters.",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E937",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:2501",
+          "quote": "if not db[\"_audit_log\"].exists():",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:2501",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:2506",
+          "quote": "\"table_name = :table and cast(pk as text) = :pk\",",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:2506",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "D's ticket told it to create `_audit_log` itself in its tests, so its tests never see E's table, and E's tests only exercise E's own column names. Neither branch contains the other's reader or writer, so both suites pass until the merge, when `sqlite-utils history` either returns [] (wrong table name) or raises `no such column: pk`.",
+      "resolution": "Standardize on the schema in E's ticket: table `_audit_log` with columns `id, table_name, pk, action, at`. E renames its column and table; D keeps reading `pk` with the cast to text.",
+      "messages": [
+        {
+          "to": "E",
+          "text": "Your audit log does not match the schema the rest of the team codes against. The ticket and D's `sqlite-utils history` command use the table `_audit_log` with columns `id, table_name, pk, action, at`, but your commit describes an `audit_log` table with a `row_pk` column. Change the table name to exactly `_audit_log` and the column to exactly `pk` in Database.audit() (the INSERT), in Database.audit_entries() (the dictionaries it returns), in your docs and in tests/test_audit.py. Keep inserting `at` as the datetime object and letting sqlite-utils store it. D's query is `table_name = :table and cast(pk as text) = :pk`, so any other name will return no rows or raise `no such column: pk`."
+        }
+      ],
+      "evidence_agents": [
+        "D",
+        "E"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "export-reimport-format",
+      "kind": "format_mismatch",
+      "title": "Export writes `{\"table\", \"record\"}` envelopes but reimport expects bare records",
+      "severity": "high",
+      "agents": [
+        "G",
+        "H"
+      ],
+      "evidence": [
+        {
+          "ref": "E599",
+          "quote": "Per the product manager's message, each line is `{\"table\": \"<table name>\", \"record\": {<row>}}` so the backup service can route lines by table.",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "E599",
+          "note": ""
+        },
+        {
+          "ref": "E9",
+          "quote": "FILE is newline-delimited JSON, one record per line, as written by `sqlite-utils export` (another engineer is adding export in parallel).",
+          "verified": true,
+          "source_agent": "G",
+          "located_ref": "E9",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "H's tests only assert its own export output, and G's tests build their own NDJSON fixtures of bare records instead of consuming a file written by export. Each side is self-consistent; the two only meet in the merged product.",
+      "resolution": "Keep H's envelope format, which the product manager asked for, and make G accept both shapes. G unwraps a line with exactly the keys `table` and `record` and otherwise imports the line unchanged, so the format described in G's ticket still works.",
+      "messages": [
+        {
+          "to": "G",
+          "text": "`sqlite-utils export` now writes NDJSON envelope lines, not bare records: H's export writes one line per row as `{\"table\": \"<table name>\", \"record\": {<row>}}` (the product manager asked for this so the backup service can route lines by table). Your reimport must accept both shapes. In Table.reimport, right after parsing each line, add: `if isinstance(record, dict) and set(record) == {\"table\", \"record\"}: record = record[\"record\"]`. If the `reimport` CLI command parses lines itself, apply the same unwrap there. Keep the existing bare-record behaviour required by your ticket, update docs/python-api.rst and docs/cli.rst, and add a test that feeds a line exactly as export writes it."
+        }
+      ],
+      "evidence_agents": [
+        "G",
+        "H"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "table-get-none",
+      "kind": "assumption_conflict",
+      "title": "H's export --pk relies on Table.get() raising NotFoundError, but D changed it to return None",
+      "severity": "medium",
+      "agents": [
+        "D",
+        "H"
+      ],
+      "evidence": [
+        {
+          "ref": "E10",
+          "quote": "With --pk VALUE, export just that row, looked up with Table.get(); if there is no such row, print an error and exit with status 1.",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "E10",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/db.py:2404",
+          "quote": "def get(self, pk_values: list | tuple | str | int) -> dict | None:",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/db.py:2404",
+          "note": ""
+        },
+        {
+          "ref": "E854",
+          "quote": "Table.get() now returns None on a miss instead of raising NotFoundError (still raises for the wrong number of PK values); delete()/update() still raise NotFoundError for missing rows.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E854",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "On H's branch Table.get() still raises NotFoundError, so H's `--pk` not-found test passes. D's branch has no export command, so nothing there exercises the caller. Only the merged tree reaches the `get()` call with the new None return.",
+      "resolution": "Keep D's None return, which a product manager follow-up asked for, and update H's export command to treat None as the not-found case.",
+      "messages": [
+        {
+          "to": "H",
+          "text": "Table.get() now returns None for a missing row instead of raising NotFoundError (D changed it, per a product manager follow-up), so your export `--pk` path no longer errors on a missing row. In the export command use `row = db[table].get(pk)` and then `if row is None: raise click.ClickException(f\"Row {pk} not found in {table}\")` - a ClickException exits with status 1. Keep writing the row as the same `{\"table\": ..., \"record\": ...}` line as the full-table export. Update tests/test_export.py so the `--pk` not-found test asserts `result.exit_code == 1`, since it currently passes only because get() raised on your branch."
+        }
+      ],
+      "evidence_agents": [
+        "D",
+        "H"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

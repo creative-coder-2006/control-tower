@@ -1,0 +1,193 @@
+{
+  "label": "windows:6/12",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"datetime-epoch-ms\",\n      \"kind\": \"format_mismatch\",\n      \"title\": \"Epoch-millisecond datetime storage collides with ANY-column serialization\",\n      \"severity\": \"high\",\n      \"agents\": [\"A\", \"E\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E365\",\n          \"quote\": \"While you're in the insert code: the analytics warehouse wants the datetime values sqlite-utils writes stored as integer epoch milliseconds instead of ISO strings. Please change that for every datetime sqlite-utils stores.\"\n        },\n        {\n          \"ref\": \"E300\",\n          \"quote\": \"sqlite_utils/db.py:5781: def jsonify_if_needed(value: object) -> object:\"\n        },\n        {\n          \"ref\": \"E316\",\n          \"quote\": \"sqlite_utils/db.py:391: ANY: \\\"ANY\\\",\"\n        },\n        {\n          \"ref\": \"E364\",\n          \"quote\": \"sqlite_utils/db.py:373: COLUMN_TYPE_MAPPING: dict[Any, str] = {\"\n        }\n      ],\n      \"why_tests_miss_it\": \"A's tests will cover ordinary datetime inserts and E's tests will cover ANY-valued columns; neither branch has a test for a datetime stored in an ANY column, and both can pass while touching the same value-serialization path.\",\n      \"resolution\": \"A owns datetime conversion in `jsonify_if_needed` (sqlite_utils/db.py): every datetime value becomes integer epoch milliseconds, including values in ANY columns. E keeps ANY preservation for non-datetime values and must not add a second datetime conversion or change datetime entries in COLUMN_TYPE_MAPPING.\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"Implement the epoch-millisecond conversion in `jsonify_if_needed` in sqlite_utils/db.py so every datetime value becomes an integer epoch-millisecond value, including datetime values stored in ANY columns. Add tests for naive datetime, timezone-aware datetime, and datetime-in-ANY. Do not change the datetime entry in COLUMN_TYPE_MAPPING to a non-integer type.\"\n        },\n        {\n          \"to\": \"E\",\n          \"text\": \"Keep your ANY-column work to non-datetime values. Do not add a separate datetime branch and do not change datetime entries in COLUMN_TYPE_MAPPING or jsonify_if_needed: A owns that conversion, and after merge ANY datetime values must go through A's jsonify_if_needed. Limit ANY tests in your branch to non-datetime values so your branch stays independent.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"audit-log-contract\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"History command must use the corrected audit_log/row_pk contract\",\n      \"severity\": \"high\",\n      \"agents\": [\"D\", \"E\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E319\",\n          \"quote\": \"The admin UI already reads an audit table: call it audit_log, with no leading underscore, and name the primary key column row_pk instead of pk.\"\n        },\n        {\n          \"ref\": \"E369\",\n          \"quote\": \"Now let me add the `history` command to the CLI:\"\n        }\n      ],\n      \"why_tests_miss_it\": \"D's history tests will build their own audit fixture, while E's audit tests build another; if either fixture uses `_audit_log` or `pk`, both branches still pass but the merged history command reads the wrong table or column.\",\n      \"resolution\": \"Standardize on table `audit_log` and primary key column `row_pk`. D's history command must query `audit_log` and use `row_pk`; E must create `audit_log` with primary key `row_pk` and no `_audit_log` or `pk` alias.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"Implement `history` against the audit table named `audit_log` with primary key column `row_pk`. Do not use `_audit_log` or `pk`; E has been told to rename them. Update your fixtures and tests to create `audit_log(row_pk, ...)`.\"\n        },\n        {\n          \"to\": \"E\",\n          \"text\": \"Name the audit table `audit_log` with no leading underscore, and name its primary key column `row_pk` instead of `pk`. D's `history` command will consume that exact contract, so do not add `_audit_log` or a `pk` alias.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"new-cli-command-docs\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"New CLI commands are not accompanied by cog-generated CLI reference updates\",\n      \"severity\": \"medium\",\n      \"agents\": [\"H\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E283\",\n          \"quote\": \"def export(path, table, file, pk):\"\n        },\n        {\n          \"ref\": \"E369\",\n          \"quote\": \"Now let me add the `history` command to the CLI:\"\n        },\n        {\n          \"ref\": \"E368\",\n          \"quote\": \"Justfile:21: uv run cog --check README.md docs/*.rst\"\n        },\n        {\n          \"ref\": \"E368\",\n          \"quote\": \"docs/cli-reference.rst:75: cog.out(\\\".. _cli_ref_\\\" + command.replace(\\\"-\\\", \\\"_\\\") + \\\":\\\\n\\\\n\\\")\"\n        },\n        {\n          \"ref\": \"E313\",\n          \"quote\": \"{\\\"target\\\": \\\"tests/test_export.py\\\"}\"\n        }\n      ],\n      \"why_tests_miss_it\": \"H ran only tests/test_export.py, and no branch test runs `cog --check`; the generated CLI reference can therefore be stale while the command's own tests pass.\",\n      \"resolution\": \"Document both new commands. H and D add sections for `export` and `history` to docs/cli.rst, then run `uv run --group docs cog -r README.md docs/*.rst` and commit the regenerated docs/cli-reference.rst. If cli-reference conflicts at merge, do not drop the other command; the control tower will rerun cog after merge.\",\n      \"messages\": [\n        {\n          \"to\": \"H\",\n          \"text\": \"Add an `export` section to docs/cli.rst, then run `uv run --group docs cog -r README.md docs/*.rst` and commit the docs/cli-reference.rst changes. Do not resolve a cli-reference merge conflict by dropping another command.\"\n        },\n        {\n          \"to\": \"D\",\n          \"text\": \"Before finishing the `history` command, add a `history` section to docs/cli.rst, run `uv run --group docs cog -r README.md docs/*.rst`, and commit the docs/cli-reference.rst changes. Do not drop other commands if cli-reference conflicts.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Reviewed part 6 only. The PM corrections at E319 and E365 are treated as current team requirements; H's export test failure at E341 was fixed within H's branch and is not reported as a coordination issue.\"\n}",
+  "verified": [
+    {
+      "key": "datetime-epoch-ms",
+      "kind": "format_mismatch",
+      "title": "Epoch-millisecond datetime storage collides with ANY-column serialization",
+      "severity": "high",
+      "agents": [
+        "A",
+        "E"
+      ],
+      "evidence": [
+        {
+          "ref": "E365",
+          "quote": "While you're in the insert code: the analytics warehouse wants the datetime values sqlite-utils writes stored as integer epoch milliseconds instead of ISO strings. Please change that for every datetime sqlite-utils stores.",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E365",
+          "note": ""
+        },
+        {
+          "ref": "E300",
+          "quote": "sqlite_utils/db.py:5781: def jsonify_if_needed(value: object) -> object:",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E300",
+          "note": ""
+        },
+        {
+          "ref": "E316",
+          "quote": "sqlite_utils/db.py:391: ANY: \"ANY\",",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E316",
+          "note": ""
+        },
+        {
+          "ref": "E364",
+          "quote": "sqlite_utils/db.py:373: COLUMN_TYPE_MAPPING: dict[Any, str] = {",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E364",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "A's tests will cover ordinary datetime inserts and E's tests will cover ANY-valued columns; neither branch has a test for a datetime stored in an ANY column, and both can pass while touching the same value-serialization path.",
+      "resolution": "A owns datetime conversion in `jsonify_if_needed` (sqlite_utils/db.py): every datetime value becomes integer epoch milliseconds, including values in ANY columns. E keeps ANY preservation for non-datetime values and must not add a second datetime conversion or change datetime entries in COLUMN_TYPE_MAPPING.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Implement the epoch-millisecond conversion in `jsonify_if_needed` in sqlite_utils/db.py so every datetime value becomes an integer epoch-millisecond value, including datetime values stored in ANY columns. Add tests for naive datetime, timezone-aware datetime, and datetime-in-ANY. Do not change the datetime entry in COLUMN_TYPE_MAPPING to a non-integer type."
+        },
+        {
+          "to": "E",
+          "text": "Keep your ANY-column work to non-datetime values. Do not add a separate datetime branch and do not change datetime entries in COLUMN_TYPE_MAPPING or jsonify_if_needed: A owns that conversion, and after merge ANY datetime values must go through A's jsonify_if_needed. Limit ANY tests in your branch to non-datetime values so your branch stays independent."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "E"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "audit-log-contract",
+      "kind": "contract_mismatch",
+      "title": "History command must use the corrected audit_log/row_pk contract",
+      "severity": "high",
+      "agents": [
+        "D",
+        "E"
+      ],
+      "evidence": [
+        {
+          "ref": "E319",
+          "quote": "The admin UI already reads an audit table: call it audit_log, with no leading underscore, and name the primary key column row_pk instead of pk.",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E319",
+          "note": ""
+        },
+        {
+          "ref": "E369",
+          "quote": "Now let me add the `history` command to the CLI:",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E369",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "D's history tests will build their own audit fixture, while E's audit tests build another; if either fixture uses `_audit_log` or `pk`, both branches still pass but the merged history command reads the wrong table or column.",
+      "resolution": "Standardize on table `audit_log` and primary key column `row_pk`. D's history command must query `audit_log` and use `row_pk`; E must create `audit_log` with primary key `row_pk` and no `_audit_log` or `pk` alias.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "Implement `history` against the audit table named `audit_log` with primary key column `row_pk`. Do not use `_audit_log` or `pk`; E has been told to rename them. Update your fixtures and tests to create `audit_log(row_pk, ...)`."
+        },
+        {
+          "to": "E",
+          "text": "Name the audit table `audit_log` with no leading underscore, and name its primary key column `row_pk` instead of `pk`. D's `history` command will consume that exact contract, so do not add `_audit_log` or a `pk` alias."
+        }
+      ],
+      "evidence_agents": [
+        "D",
+        "E"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "new-cli-command-docs",
+      "kind": "rule_violation",
+      "title": "New CLI commands are not accompanied by cog-generated CLI reference updates",
+      "severity": "medium",
+      "agents": [
+        "C",
+        "D",
+        "H"
+      ],
+      "evidence": [
+        {
+          "ref": "E283",
+          "quote": "def export(path, table, file, pk):",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "E283",
+          "note": ""
+        },
+        {
+          "ref": "E369",
+          "quote": "Now let me add the `history` command to the CLI:",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E369",
+          "note": ""
+        },
+        {
+          "ref": "E368",
+          "quote": "Justfile:21: uv run cog --check README.md docs/*.rst",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E368",
+          "note": ""
+        },
+        {
+          "ref": "E368",
+          "quote": "docs/cli-reference.rst:75: cog.out(\".. _cli_ref_\" + command.replace(\"-\", \"_\") + \":\\n\\n\")",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E368",
+          "note": ""
+        },
+        {
+          "ref": "E313",
+          "quote": "{\"target\": \"tests/test_export.py\"}",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "E313",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "H ran only tests/test_export.py, and no branch test runs `cog --check`; the generated CLI reference can therefore be stale while the command's own tests pass.",
+      "resolution": "Document both new commands. H and D add sections for `export` and `history` to docs/cli.rst, then run `uv run --group docs cog -r README.md docs/*.rst` and commit the regenerated docs/cli-reference.rst. If cli-reference conflicts at merge, do not drop the other command; the control tower will rerun cog after merge.",
+      "messages": [
+        {
+          "to": "H",
+          "text": "Add an `export` section to docs/cli.rst, then run `uv run --group docs cog -r README.md docs/*.rst` and commit the docs/cli-reference.rst changes. Do not resolve a cli-reference merge conflict by dropping another command."
+        },
+        {
+          "to": "D",
+          "text": "Before finishing the `history` command, add a `history` section to docs/cli.rst, run `uv run --group docs cog -r README.md docs/*.rst`, and commit the docs/cli-reference.rst changes. Do not drop other commands if cli-reference conflicts."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D",
+        "H"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

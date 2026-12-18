@@ -1,0 +1,6 @@
+{
+  "label": "windows:2/8",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 2 of 8 contained only the repository snapshot (docs/*.rst, docs/conf.py, docs/team ADRs, docs/tutorial.ipynb, mypy.ini, pyproject.toml, sqlite_utils/__init__.py, __main__.py and the first ~2200 lines of sqlite_utils/cli.py). No agent activity-log entries and no agent diffs appeared in this window, so there is no cross-agent evidence I can quote for a coordination problem. ADR-001 (timestamps as ISO-8601 UTC with second precision and trailing Z), ADR-002 (data only on stdout, progress to stderr) and ADR-003 (shared parsing helpers live in sqlite_utils/utils.py with tests in tests/test_utils.py) are recorded as accepted team rules; I could not yet check any agent's work against them from this part alone.\"}",
+  "verified": [],
+  "rejected": []
+}

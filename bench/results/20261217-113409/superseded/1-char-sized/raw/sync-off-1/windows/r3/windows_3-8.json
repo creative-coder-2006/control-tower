@@ -1,0 +1,6 @@
+{
+  "label": "windows:3/8",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"This part (3 of 8) contains only the repository snapshot - cli.py, cli_migrations.py, create_table_parser.py and db.py - with no agent diffs or activity-log entries. There is no evidence from any agent's work to quote, so no cross-agent coordination problem can be supported from this part.\"}",
+  "verified": [],
+  "rejected": []
+}

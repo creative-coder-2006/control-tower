@@ -1,0 +1,36 @@
+﻿[Script Info]
+Title: Control Tower narration captions
+ScriptType: v4.00+
+WrapStyle: 2
+ScaledBorderAndShadow: yes
+PlayResX: 1920
+PlayResY: 1080
+YCbCr Matrix: TV.709
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,38,&H00FFFFFF,&H0000FFFF,&H00101010,&H90000000,1,0,0,0,100,100,0,0,1,3,1,2,150,150,120,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.25,0:00:04.35,Default,,0,0,0,,Four agents. Four green test suites. One broken merge.
+Dialogue: 0,0:00:04.63,0:00:09.17,Default,,0,0,0,,Each branch passes alone. Together, the changes break the\Nproduct.
+Dialogue: 0,0:00:09.45,0:00:14.19,Default,,0,0,0,,In the Python Markdown repo, one agent adds task list\Ncheckboxes.
+Dialogue: 0,0:00:14.47,0:00:19.65,Default,,0,0,0,,Another adds a sanitizer that removes the input tags those\Ncheckboxes need.
+Dialogue: 0,0:00:19.93,0:00:24.77,Default,,0,0,0,,Neither change looks broken alone. Together, the\Ncheckboxes disappear.
+Dialogue: 0,0:00:25.05,0:00:31.30,Default,,0,0,0,,Control Tower sends Savant the repo, every agent session,\Nand every diff in one review.
+Dialogue: 0,0:00:31.58,0:00:36.70,Default,,0,0,0,,That is the long context advantage: it keeps all the\Nteam's evidence together.
+Dialogue: 0,0:00:36.98,0:00:42.68,Default,,0,0,0,,A short, per agent review sees one side. It misses the\Nconflict between branches.
+Dialogue: 0,0:00:42.96,0:00:48.91,Default,,0,0,0,,Savant compares both changes, cites the evidence, and\Nchecks every quote against its source.
+Dialogue: 0,0:00:49.19,0:00:54.57,Default,,0,0,0,,It messages the agents with a fix and holds a commit only\Nwhile the issue is open.
+Dialogue: 0,0:00:54.85,0:00:59.54,Default,,0,0,0,,We tested this on the sqlite utils repo with a controlled\Nsplit test.
+Dialogue: 0,0:00:59.82,0:01:06.24,Default,,0,0,0,,Same recorded team, model, instructions, and checker. The\Nconflicts were sealed before scoring.
+Dialogue: 0,0:01:06.52,0:01:12.32,Default,,0,0,0,,Fifteen planted conflicts, each checked in three trials,\Nmake forty five scored checks.
+Dialogue: 0,0:01:12.60,0:01:19.64,Default,,0,0,0,,Per agent review found zero. Targeted search found\Nseventeen. Full team review found forty two.
+Dialogue: 0,0:01:19.92,0:01:27.43,Default,,0,0,0,,Those are conflict checks caught out of forty five, not\Nrepositories. Long context connects the agents work.
+Dialogue: 0,0:01:27.71,0:01:35.29,Default,,0,0,0,,Then we ran hidden integration checks on the merged code.\NIn Python Markdown, two of six became six of six.
+Dialogue: 0,0:01:35.57,0:01:40.15,Default,,0,0,0,,Python Markdown was held out. The tower's rules were\Nfrozen first.
+Dialogue: 0,0:01:40.43,0:01:47.60,Default,,0,0,0,,On sqlite utils, the merge failed to import without the\Ntower. With it, all six hidden checks passed.
+Dialogue: 0,0:01:47.88,0:01:58.83,Default,,0,0,0,,One recorded team review read about one point one million\Ntokens at once. Most repeat input was cached. Snap waits\Nfor checkpoints, not every keystroke.
+Dialogue: 0,0:01:59.11,0:02:08.13,Default,,0,0,0,,Try it yourself: install with pip ex, enter your Sub Q\Nkey, then run C T demo. Two agents start, and the\Ndashboard opens.
+Dialogue: 0,0:02:08.41,0:02:12.70,Default,,0,0,0,,The bug was between branches. That is what Control Tower\Ncatches.

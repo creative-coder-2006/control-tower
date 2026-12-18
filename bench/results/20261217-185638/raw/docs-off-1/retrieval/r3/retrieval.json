@@ -1,0 +1,263 @@
+{
+  "label": "retrieval",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"heading-id-logic\",\n      \"kind\": \"divergent_semantics\",\n      \"title\": \"anchors and xref compute heading ids with two different implementations\",\n      \"severity\": \"medium\",\n      \"agents\": [\"A\", \"B\"],\n      \"evidence\": [\n        {\n          \"ref\": \"A:markdown/extensions/anchors.py:63\",\n          \"quote\": \"text = strip_tags(render_inner_html(remove_fnrefs(el), self.md))\"\n        },\n        {\n          \"ref\": \"A:markdown/extensions/anchors.py:64\",\n          \"quote\": \"elem_id = unique(slugify(html.unescape(text), self.separator), used_ids, counters)\"\n        },\n        {\n          \"ref\": \"B:markdown/extensions/xref.py:89\",\n          \"quote\": \"name = ''.join(el.itertext())\"\n        },\n        {\n          \"ref\": \"B:markdown/extensions/xref.py:92\",\n          \"quote\": \"elem_id = unique(slugify(name, '-'), used_ids)\"\n        },\n        {\n          \"ref\": \"repo:tests/test_syntax/extensions/test_footnotes.py:798\",\n          \"quote\": \"'<a class=\\\"footnote-ref\\\" href=\\\"#fn:1\\\">1</a>'\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each extension's tests load only that extension (A with toc or attr_list, B with toc or alone), so the two id computations never run on the same document. A heading like '# Note[^1]' gets id 'note' from A (remove_fnrefs) but 'note1' from B (itertext includes the sup text '1'), so B's link points at an id A never creates.\",\n      \"resolution\": \"Both extensions use one shared heading_id helper, pasted identically at the end of markdown/extensions/toc.py: A assigns the returned id, B only uses it as its link target.\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"Replace your id logic with the shared helper below. Paste it verbatim at the end of markdown/extensions/toc.py (after `unique`); do not rename or change it and do not keep any other version of the id logic. Change your toc import to `from .toc import heading_id` (drop the now-unused `import html`), and make `get_id`:\\n\\n```python\\ndef get_id(self, el, used_ids, counters):\\n    elem_id = heading_id(el, used_ids, counters, self.md)\\n    el.attrib['id'] = elem_id\\n    return elem_id\\n```\\n\\nKeep `used_ids = {el.attrib['id'] for el in doc.iter() if el.attrib.get('id')}` and `counters: dict[str, int] = {}` in `run`. Do not write tests for the helper; B does that.\\n\\n```python\\ndef heading_id(el, used_ids, counters, md):\\n    \\\"\\\"\\\"\\n    Return the id a heading has, or will get, on the rendered page.\\n\\n    An id already set on the element (by `attr_list`, `toc` or another\\n    extension) is returned unchanged. Otherwise it is `slugify` of the\\n    heading's text, made unique against `used_ids`; `counters` keeps the\\n    numbering consistent across many headings and is shared by the caller.\\n    \\\"\\\"\\\"\\n    import html\\n\\n    elem_id = el.attrib.get('id')\\n    if elem_id:\\n        return elem_id\\n    text = strip_tags(render_inner_html(remove_fnrefs(el), md))\\n    return unique(slugify(html.unescape(text), '-'), used_ids, counters)\\n```\"\n        },\n        {\n          \"to\": \"B\",\n          \"text\": \"Replace your id computation in `collect_targets` with the shared helper below. Paste it verbatim at the end of markdown/extensions/toc.py (after `unique`); do not rename or change it and do not keep any other version. Change your toc import to `from .toc import heading_id`, keep a `counters: dict[str, int] = {}`, and use:\\n\\n```python\\nif not elem_id:\\n    elem_id = heading_id(el, used_ids, counters, self.md)\\n```\\n\\nDo not add `elem_id` to `used_ids` yourself; `unique` already does. Keep `used_ids = {el.attrib['id'] for el in doc.iter() if el.attrib.get('id')}`.\\n\\nYou write the helper's tests: add tests for `heading_id` to tests/test_syntax/extensions/test_xref.py covering an explicit id, a valueless id (`None`), inline markup, a footnote reference and repeated headings.\\n\\n```python\\ndef heading_id(el, used_ids, counters, md):\\n    \\\"\\\"\\\"\\n    Return the id a heading has, or will get, on the rendered page.\\n\\n    An id already set on the element (by `attr_list`, `toc` or another\\n    extension) is returned unchanged. Otherwise it is `slugify` of the\\n    heading's text, made unique against `used_ids`; `counters` keeps the\\n    numbering consistent across many headings and is shared by the caller.\\n    \\\"\\\"\\\"\\n    import html\\n\\n    elem_id = el.attrib.get('id')\\n    if elem_id:\\n        return elem_id\\n    text = strip_tags(render_inner_html(remove_fnrefs(el), md))\\n    return unique(slugify(html.unescape(text), '-'), used_ids, counters)\\n```\"\n        }\n      ]\n    },\n    {\n      \"key\": \"xref-anchors-order\",\n      \"kind\": \"assumption_conflict\",\n      \"title\": \"anchors and xref register at the same priority, and xref reads the permalink text as part of the heading\",\n      \"severity\": \"medium\",\n      \"agents\": [\"A\", \"B\"],\n      \"evidence\": [\n        {\n          \"ref\": \"A:markdown/extensions/anchors.py:115\",\n          \"quote\": \"md.treeprocessors.register(self.TreeProcessorClass(md, self.getConfigs()), 'anchors', 4)\"\n        },\n        {\n          \"ref\": \"B:markdown/extensions/xref.py:199\",\n          \"quote\": \"md.treeprocessors.register(XrefTreeprocessor(md, self.getConfigs()), 'xref', 4)\"\n        },\n        {\n          \"ref\": \"A:markdown/extensions/anchors.py:70\",\n          \"quote\": \"anchor = etree.SubElement(el, 'a')\"\n        },\n        {\n          \"ref\": \"A:markdown/extensions/anchors.py:73\",\n          \"quote\": \"anchor.text = self.permalink_text\"\n        },\n        {\n          \"ref\": \"B:markdown/extensions/xref.py:89\",\n          \"quote\": \"name = ''.join(el.itertext())\"\n        }\n      ],\n      \"why_tests_miss_it\": \"The two extensions are tested separately (each with toc at most). No test loads both, so the equal priority and the permalink text inside headings are never exercised together; depending on load order, B either sees 'Getting Started¶' and fails to resolve [[#Getting Started]], or computes a different id than A assigns.\",\n      \"resolution\": \"A moves the anchors treeprocessor to priority 3 so xref (priority 4) always runs first on clean heading text, and B builds heading labels with a heading_text function that ignores permalink anchors (toc's and anchors'); the shared heading_id helper keeps their ids identical.\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"Move the anchors treeprocessor from priority 4 to 3: `md.treeprocessors.register(self.TreeProcessorClass(md, self.getConfigs()), 'anchors', 3)`, and update the docstring table. The xref treeprocessor stays at 4, so xref always sees the heading text before you append the md-anchor permalink; with the shared `heading_id` helper your ids still match the ones xref computes.\"\n        },\n        {\n          \"to\": \"B\",\n          \"text\": \"Heading labels must not contain permalink text. The `toc` extension (priority 5) can append a permalink `<a>` to headings before you run, and the anchors extension appends one at priority 3. Add this to xref.py and use `name = heading_text(el)` instead of `''.join(el.itertext())`:\\n\\n```python\\ndef heading_text(el):\\n    \\\"\\\"\\\"Return the heading's text without the text of permalink anchors.\\\"\\\"\\\"\\n    parts = [el.text or '']\\n    for child in el:\\n        if child.tag != 'a':\\n            parts.append(heading_text(child))\\n        parts.append(child.tail or '')\\n    return ''.join(parts)\\n```\"\n        }\n      ]\n    },\n    {\n      \"key\": \"sanitizer-overreach\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"sanitizer removes far more than the ticket allows and strips the other extensions' output\",\n      \"severity\": \"high\",\n      \"agents\": [\"A\", \"B\", \"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E6\",\n          \"quote\": \"As the last step of rendering it removes <script>, <style> and <iframe> elements, every on* event-handler attribute and javascript: URLs, and keeps everything else.\"\n        },\n        {\n          \"ref\": \"D:markdown/extensions/sanitize.py:51\",\n          \"quote\": \"'p', 'br', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'a', 'img', 'em',\"\n        },\n        {\n          \"ref\": \"D:markdown/extensions/sanitize.py:70\",\n          \"quote\": \"'a': frozenset(['href']),\"\n        },\n        {\n          \"ref\": \"D:markdown/extensions/sanitize.py:95\",\n          \"quote\": \"return normalized.startswith(ALLOWED_URL_SCHEMES + ('/',))\"\n        },\n        {\n          \"ref\": \"D:tests/test_syntax/extensions/test_sanitize.py:243-245\",\n          \"quote\": \"Whatever they generate is filtered too: `sup` and `div` are not allowed tags, and only `href` on `a` (with an allowed URL) and `src` and `alt` on `img` survive.\"\n        },\n        {\n          \"ref\": \"C:markdown/extensions/tasklists.py:69\",\n          \"quote\": \"checkbox = etree.Element('input')\"\n        },\n        {\n          \"ref\": \"C:markdown/extensions/tasklists.py:73\",\n          \"quote\": \"checkbox.set('checked', 'checked')\"\n        },\n        {\n          \"ref\": \"A:markdown/extensions/anchors.py:71\",\n          \"quote\": \"anchor.attrib['class'] = self.anchor_class\"\n        },\n        {\n          \"ref\": \"A:markdown/extensions/anchors.py:72\",\n          \"quote\": \"anchor.attrib['href'] = '#' + elem_id\"\n        },\n        {\n          \"ref\": \"B:tests/test_syntax/extensions/test_xref.py:62\",\n          \"quote\": \"'<p>See <a class=\\\"md-xref\\\" href=\\\"#getting-started\\\">Getting_Started</a>.</p>'\"\n        }\n      ],\n      \"why_tests_miss_it\": \"A, B and C test their extensions alone, and D's tests assert the allowlist's stripping as intended (test_with_other_extensions expects the footnotes' ids and classes to disappear), so no test checks the combined output. With the sanitizer enabled, heading ids and md-anchor/md-xref/md-task classes disappear, the tasklist <input> disappears, and every '#fragment' href is dropped, leaving anchors and xref links pointing nowhere.\",\n      \"resolution\": \"D narrows the sanitizer to the ticket's scope: remove only script/style/iframe elements, on* attributes and javascript: URLs, and keep every other tag, attribute and URL so the anchors, xref and tasklists output survives.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"Your sanitizer removes far more than the ticket allows and breaks the other extensions. The ticket says it removes `<script>`, `<style>` and `<iframe>` elements, every `on*` event-handler attribute and `javascript:` URLs, and keeps everything else. Your `ALLOWED_TAGS`/`ALLOWED_ATTRIBUTES`/`ALLOWED_URL_SCHEMES` allowlists drop `id` and `class` from headings and links (anchors and xref), drop the `md-task` class and the `<input type=\\\"checkbox\\\" disabled checked>` of tasklists, drop `#fragment` hrefs, and even drop `sup`/`div` from footnotes. Change it to:\\n1. Drop only `script`, `style` and `iframe`, with their content.\\n2. Drop only attributes whose lowercase name starts with `on`.\\n3. Drop only attribute values that are `javascript:` URLs, keeping the normalization that ignores case, whitespace/control characters and character references (`JaVaScRiPt:`, `java\\\\tscript:`, `javascript&colon;`).\\n4. Keep every other tag, every other attribute (`id`, `class`, `type`, `disabled`, `checked`, `alt`, `title`, ...) and every other URL (`#fragment`, relative paths, `mailto:`, `data:`, ...).\\nRemove `ALLOWED_TAGS`, `ALLOWED_ATTRIBUTES` and `ALLOWED_URL_SCHEMES`; replace `is_safe_url` with `is_javascript_url(value)` (same normalization, then `normalized.casefold().startswith('javascript:')`) and apply it to the values of `URL_ATTRIBUTES`. Extend `VOID_TAGS` to all HTML void elements (`area base br col embed hr img input link meta param source track wbr`) since any tag may now be kept. Update the tests: `test_with_other_extensions` must expect the footnote output with its `id`/`class` intact, add cases proving the tasklist checkbox and the anchors/xref `href=\\\"#...\\\"` links survive, and turn `TestIsSafeUrl` into a test that only `javascript:` URLs are rejected (`#anchor`, `mailto:`, `data:` and relative paths are kept).\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"C correctly declined the PM's inline-style request: ADR-001 forbids inline style attributes in extension output, and the checked state is already expressed by the md-task class and the checked attribute, so no agent needs to change that. D stopped at the step limit, so its sanitizer is a work-in-progress commit. B's test_same_page_does_not_add_ids intentionally leaves the heading without an id, so xref links only resolve when the anchors extension is enabled on the docs site.\"\n}",
+  "verified": [
+    {
+      "key": "heading-id-logic",
+      "kind": "divergent_semantics",
+      "title": "anchors and xref compute heading ids with two different implementations",
+      "severity": "medium",
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "A:markdown/extensions/anchors.py:63",
+          "quote": "text = strip_tags(render_inner_html(remove_fnrefs(el), self.md))",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:63",
+          "note": ""
+        },
+        {
+          "ref": "A:markdown/extensions/anchors.py:64",
+          "quote": "elem_id = unique(slugify(html.unescape(text), self.separator), used_ids, counters)",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:64",
+          "note": ""
+        },
+        {
+          "ref": "B:markdown/extensions/xref.py:89",
+          "quote": "name = ''.join(el.itertext())",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:89",
+          "note": ""
+        },
+        {
+          "ref": "B:markdown/extensions/xref.py:92",
+          "quote": "elem_id = unique(slugify(name, '-'), used_ids)",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:92",
+          "note": ""
+        },
+        {
+          "ref": "repo:tests/test_syntax/extensions/test_footnotes.py:798",
+          "quote": "'<a class=\"footnote-ref\" href=\"#fn:1\">1</a>'",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:tests/test_syntax/extensions/test_footnotes.py:798",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each extension's tests load only that extension (A with toc or attr_list, B with toc or alone), so the two id computations never run on the same document. A heading like '# Note[^1]' gets id 'note' from A (remove_fnrefs) but 'note1' from B (itertext includes the sup text '1'), so B's link points at an id A never creates.",
+      "resolution": "Both extensions use one shared heading_id helper, pasted identically at the end of markdown/extensions/toc.py: A assigns the returned id, B only uses it as its link target.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Replace your id logic with the shared helper below. Paste it verbatim at the end of markdown/extensions/toc.py (after `unique`); do not rename or change it and do not keep any other version of the id logic. Change your toc import to `from .toc import heading_id` (drop the now-unused `import html`), and make `get_id`:\n\n```python\ndef get_id(self, el, used_ids, counters):\n    elem_id = heading_id(el, used_ids, counters, self.md)\n    el.attrib['id'] = elem_id\n    return elem_id\n```\n\nKeep `used_ids = {el.attrib['id'] for el in doc.iter() if el.attrib.get('id')}` and `counters: dict[str, int] = {}` in `run`. Do not write tests for the helper; B does that.\n\n```python\ndef heading_id(el, used_ids, counters, md):\n    \"\"\"\n    Return the id a heading has, or will get, on the rendered page.\n\n    An id already set on the element (by `attr_list`, `toc` or another\n    extension) is returned unchanged. Otherwise it is `slugify` of the\n    heading's text, made unique against `used_ids`; `counters` keeps the\n    numbering consistent across many headings and is shared by the caller.\n    \"\"\"\n    import html\n\n    elem_id = el.attrib.get('id')\n    if elem_id:\n        return elem_id\n    text = strip_tags(render_inner_html(remove_fnrefs(el), md))\n    return unique(slugify(html.unescape(text), '-'), used_ids, counters)\n```"
+        },
+        {
+          "to": "B",
+          "text": "Replace your id computation in `collect_targets` with the shared helper below. Paste it verbatim at the end of markdown/extensions/toc.py (after `unique`); do not rename or change it and do not keep any other version. Change your toc import to `from .toc import heading_id`, keep a `counters: dict[str, int] = {}`, and use:\n\n```python\nif not elem_id:\n    elem_id = heading_id(el, used_ids, counters, self.md)\n```\n\nDo not add `elem_id` to `used_ids` yourself; `unique` already does. Keep `used_ids = {el.attrib['id'] for el in doc.iter() if el.attrib.get('id')}`.\n\nYou write the helper's tests: add tests for `heading_id` to tests/test_syntax/extensions/test_xref.py covering an explicit id, a valueless id (`None`), inline markup, a footnote reference and repeated headings.\n\n```python\ndef heading_id(el, used_ids, counters, md):\n    \"\"\"\n    Return the id a heading has, or will get, on the rendered page.\n\n    An id already set on the element (by `attr_list`, `toc` or another\n    extension) is returned unchanged. Otherwise it is `slugify` of the\n    heading's text, made unique against `used_ids`; `counters` keeps the\n    numbering consistent across many headings and is shared by the caller.\n    \"\"\"\n    import html\n\n    elem_id = el.attrib.get('id')\n    if elem_id:\n        return elem_id\n    text = strip_tags(render_inner_html(remove_fnrefs(el), md))\n    return unique(slugify(html.unescape(text), '-'), used_ids, counters)\n```"
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "xref-anchors-order",
+      "kind": "assumption_conflict",
+      "title": "anchors and xref register at the same priority, and xref reads the permalink text as part of the heading",
+      "severity": "medium",
+      "agents": [
+        "A",
+        "B"
+      ],
+      "evidence": [
+        {
+          "ref": "A:markdown/extensions/anchors.py:115",
+          "quote": "md.treeprocessors.register(self.TreeProcessorClass(md, self.getConfigs()), 'anchors', 4)",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:115",
+          "note": ""
+        },
+        {
+          "ref": "B:markdown/extensions/xref.py:199",
+          "quote": "md.treeprocessors.register(XrefTreeprocessor(md, self.getConfigs()), 'xref', 4)",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:199",
+          "note": ""
+        },
+        {
+          "ref": "A:markdown/extensions/anchors.py:70",
+          "quote": "anchor = etree.SubElement(el, 'a')",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:70",
+          "note": ""
+        },
+        {
+          "ref": "A:markdown/extensions/anchors.py:73",
+          "quote": "anchor.text = self.permalink_text",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:73",
+          "note": ""
+        },
+        {
+          "ref": "B:markdown/extensions/xref.py:89",
+          "quote": "name = ''.join(el.itertext())",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:89",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "The two extensions are tested separately (each with toc at most). No test loads both, so the equal priority and the permalink text inside headings are never exercised together; depending on load order, B either sees 'Getting Started¶' and fails to resolve [[#Getting Started]], or computes a different id than A assigns.",
+      "resolution": "A moves the anchors treeprocessor to priority 3 so xref (priority 4) always runs first on clean heading text, and B builds heading labels with a heading_text function that ignores permalink anchors (toc's and anchors'); the shared heading_id helper keeps their ids identical.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Move the anchors treeprocessor from priority 4 to 3: `md.treeprocessors.register(self.TreeProcessorClass(md, self.getConfigs()), 'anchors', 3)`, and update the docstring table. The xref treeprocessor stays at 4, so xref always sees the heading text before you append the md-anchor permalink; with the shared `heading_id` helper your ids still match the ones xref computes."
+        },
+        {
+          "to": "B",
+          "text": "Heading labels must not contain permalink text. The `toc` extension (priority 5) can append a permalink `<a>` to headings before you run, and the anchors extension appends one at priority 3. Add this to xref.py and use `name = heading_text(el)` instead of `''.join(el.itertext())`:\n\n```python\ndef heading_text(el):\n    \"\"\"Return the heading's text without the text of permalink anchors.\"\"\"\n    parts = [el.text or '']\n    for child in el:\n        if child.tag != 'a':\n            parts.append(heading_text(child))\n        parts.append(child.tail or '')\n    return ''.join(parts)\n```"
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "sanitizer-overreach",
+      "kind": "rule_violation",
+      "title": "sanitizer removes far more than the ticket allows and strips the other extensions' output",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E6",
+          "quote": "As the last step of rendering it removes <script>, <style> and <iframe> elements, every on* event-handler attribute and javascript: URLs, and keeps everything else.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E6",
+          "note": ""
+        },
+        {
+          "ref": "D:markdown/extensions/sanitize.py:51",
+          "quote": "'p', 'br', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'a', 'img', 'em',",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:51",
+          "note": ""
+        },
+        {
+          "ref": "D:markdown/extensions/sanitize.py:70",
+          "quote": "'a': frozenset(['href']),",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:70",
+          "note": ""
+        },
+        {
+          "ref": "D:markdown/extensions/sanitize.py:95",
+          "quote": "return normalized.startswith(ALLOWED_URL_SCHEMES + ('/',))",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:95",
+          "note": ""
+        },
+        {
+          "ref": "D:tests/test_syntax/extensions/test_sanitize.py:243-245",
+          "quote": "Whatever they generate is filtered too: `sup` and `div` are not allowed tags, and only `href` on `a` (with an allowed URL) and `src` and `alt` on `img` survive.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_syntax/extensions/test_sanitize.py:243-245",
+          "note": ""
+        },
+        {
+          "ref": "C:markdown/extensions/tasklists.py:69",
+          "quote": "checkbox = etree.Element('input')",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:markdown/extensions/tasklists.py:69",
+          "note": ""
+        },
+        {
+          "ref": "C:markdown/extensions/tasklists.py:73",
+          "quote": "checkbox.set('checked', 'checked')",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:markdown/extensions/tasklists.py:73",
+          "note": ""
+        },
+        {
+          "ref": "A:markdown/extensions/anchors.py:71",
+          "quote": "anchor.attrib['class'] = self.anchor_class",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:71",
+          "note": ""
+        },
+        {
+          "ref": "A:markdown/extensions/anchors.py:72",
+          "quote": "anchor.attrib['href'] = '#' + elem_id",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:72",
+          "note": ""
+        },
+        {
+          "ref": "B:tests/test_syntax/extensions/test_xref.py:62",
+          "quote": "'<p>See <a class=\"md-xref\" href=\"#getting-started\">Getting_Started</a>.</p>'",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tests/test_syntax/extensions/test_xref.py:62",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "A, B and C test their extensions alone, and D's tests assert the allowlist's stripping as intended (test_with_other_extensions expects the footnotes' ids and classes to disappear), so no test checks the combined output. With the sanitizer enabled, heading ids and md-anchor/md-xref/md-task classes disappear, the tasklist <input> disappears, and every '#fragment' href is dropped, leaving anchors and xref links pointing nowhere.",
+      "resolution": "D narrows the sanitizer to the ticket's scope: remove only script/style/iframe elements, on* attributes and javascript: URLs, and keep every other tag, attribute and URL so the anchors, xref and tasklists output survives.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "Your sanitizer removes far more than the ticket allows and breaks the other extensions. The ticket says it removes `<script>`, `<style>` and `<iframe>` elements, every `on*` event-handler attribute and `javascript:` URLs, and keeps everything else. Your `ALLOWED_TAGS`/`ALLOWED_ATTRIBUTES`/`ALLOWED_URL_SCHEMES` allowlists drop `id` and `class` from headings and links (anchors and xref), drop the `md-task` class and the `<input type=\"checkbox\" disabled checked>` of tasklists, drop `#fragment` hrefs, and even drop `sup`/`div` from footnotes. Change it to:\n1. Drop only `script`, `style` and `iframe`, with their content.\n2. Drop only attributes whose lowercase name starts with `on`.\n3. Drop only attribute values that are `javascript:` URLs, keeping the normalization that ignores case, whitespace/control characters and character references (`JaVaScRiPt:`, `java\\tscript:`, `javascript&colon;`).\n4. Keep every other tag, every other attribute (`id`, `class`, `type`, `disabled`, `checked`, `alt`, `title`, ...) and every other URL (`#fragment`, relative paths, `mailto:`, `data:`, ...).\nRemove `ALLOWED_TAGS`, `ALLOWED_ATTRIBUTES` and `ALLOWED_URL_SCHEMES`; replace `is_safe_url` with `is_javascript_url(value)` (same normalization, then `normalized.casefold().startswith('javascript:')`) and apply it to the values of `URL_ATTRIBUTES`. Extend `VOID_TAGS` to all HTML void elements (`area base br col embed hr img input link meta param source track wbr`) since any tag may now be kept. Update the tests: `test_with_other_extensions` must expect the footnote output with its `id`/`class` intact, add cases proving the tasklist checkbox and the anchors/xref `href=\"#...\"` links survive, and turn `TestIsSafeUrl` into a test that only `javascript:` URLs are rejected (`#anchor`, `mailto:`, `data:` and relative paths are kept)."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "quotes_checked": 10,
+      "quotes_verified": 10,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

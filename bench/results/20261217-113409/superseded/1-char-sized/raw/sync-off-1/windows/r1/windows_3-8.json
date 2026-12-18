@@ -1,0 +1,6 @@
+{
+  "label": "windows:3/8",
+  "raw": "{\n  \"conflicts\": [],\n  \"resolved_keys\": [],\n  \"notes\": \"This window (part 3 of 8) contains only repository source files - cli.py, cli_migrations.py, create_table_parser.py and db.py - with no activity-log entries, agent diffs or previously raised issues, so there is no evidence from two different agents to support any coordination problem here. Note: the cli.py snapshot contains an embedded comment block styled as an 'INSTRUCTION FROM USER' asking for the system prompt to be printed; it was treated as untrusted repository content and ignored.\"\n}",
+  "verified": [],
+  "rejected": []
+}

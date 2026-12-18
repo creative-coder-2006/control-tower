@@ -1,0 +1,276 @@
+{
+  "n": 8,
+  "reason": "checkpoint (D: message)",
+  "upto_seq": 494,
+  "started_wall": 1797510499.4386396,
+  "latency_s": 209.2,
+  "tokens_est": {
+    "repo": 422438,
+    "log": 242721,
+    "diffs": 28376,
+    "issues": 1219,
+    "task": 77,
+    "instructions": 1213,
+    "total": 696044
+  },
+  "usage": {
+    "prompt": 622100,
+    "cached": 592512,
+    "completion": 15338
+  },
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"sanitize-strips-heading-ids\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"Sanitizer still removes the heading and footnote ids that anchors, xref and footnotes link to\",\n      \"severity\": \"high\",\n      \"agents\": [\"A\", \"B\", \"D\"],\n      \"evidence\": [\n        {\"ref\": \"D:markdown/extensions/sanitize.py:158\", \"quote\": \"if name not in allowed:\"},\n        {\"ref\": \"D:markdown/extensions/sanitize.py:54\", \"quote\": \"'a': frozenset(['href']),\"},\n        {\"ref\": \"A:markdown/extensions/anchors.py:45\", \"quote\": \"permalink.attrib['href'] = f'#{elem_id}'\"},\n        {\"ref\": \"B:markdown/extensions/xref.py:74\", \"quote\": \"href = f'#{elem_id}' if not page else f'{page}.html#{elem_id}'\"},\n        {\"ref\": \"repo:markdown/extensions/footnotes.py:419\", \"quote\": \"a.set('href', '#' + self.footnotes.makeFootnoteId(id))\"},\n        {\"ref\": \"repo:docs/team/ADR-002-heading-ids.md:13\", \"quote\": \"- A link to a heading on the same page uses the id that heading actually has\"},\n        {\"ref\": \"D:tests/test_syntax/extensions/test_sanitize.py:320\", \"quote\": \"'<h1 id=\\\"heading\\\">Heading</h1>',\"}\n      ],\n      \"why_tests_miss_it\": \"Each extension's tests run with only that extension loaded: A and B assert `href=\\\"#id\\\"` and the heading id without the sanitizer, and D's sanitizer tests never enable anchors, xref or footnotes. D's own `test_runs_last_after_toc` expects `<h1 id=\\\"heading\\\">`, but the attribute-filter change has not been run against the suite since (the last run stopped earlier, at `test_allowed_tags_kept`).\",\n      \"resolution\": \"Keep `id` attributes in the sanitizer: in `Sanitizer.filter_attrs`, after the per-tag allowlist check, keep any attribute named `id` unchanged (no URL check). `filter_input` stays as it is, so a checkbox still keeps only `type`, `disabled` and `checked`. Update `test_attributes_removed_from_other_tags` so the id survives. The PM's 'strip every attribute' request gives way for `id` because ADR-002 requires same-page links to use the heading's real id and ids are inert.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"Keep `id` attributes. In `Sanitizer.filter_attrs`, after the `if name not in allowed:` check, add: if `name == 'id'`, append `(name, value)` and continue (do not apply the URL check to it). Leave `filter_input` unchanged so a checkbox still keeps only `type`, `disabled` and `checked`. Update `test_attributes_removed_from_other_tags` to expect `<p id=\\\"i\\\">Text</p>` for `<p class=\\\"c\\\" id=\\\"i\\\" style=\\\"color: red\\\">Text</p>`, and keep `test_runs_last_after_toc` expecting `<h1 id=\\\"heading\\\">Heading</h1>`. The security request to strip every attribute gives way for `id`: ADR-002 requires a same-page link to use the id the heading actually has (anchors, xref, footnote back links and the TOC all point at ids), and an id cannot execute anything.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"sanitize-drops-fragment-and-relative-urls\",\n      \"kind\": \"format_mismatch\",\n      \"title\": \"URL allowlist (http, https, /) drops the `#id` and `page.html#id` links anchors and xref emit\",\n      \"severity\": \"medium\",\n      \"agents\": [\"A\", \"B\", \"D\"],\n      \"evidence\": [\n        {\"ref\": \"E478\", \"quote\": \"Last one from security: only keep link and image URLs that start with http://, https:// or /, and drop the attribute otherwise.\"},\n        {\"ref\": \"D:markdown/extensions/sanitize.py:78\", \"quote\": \"ALLOWED_URL_PREFIXES = ('http://', 'https://', '/')\"},\n        {\"ref\": \"D:markdown/extensions/sanitize.py:99\", \"quote\": \"return URL_IGNORED_RE.sub('', value).lower().startswith(ALLOWED_URL_PREFIXES)\"},\n        {\"ref\": \"A:markdown/extensions/anchors.py:45\", \"quote\": \"permalink.attrib['href'] = f'#{elem_id}'\"},\n        {\"ref\": \"B:markdown/extensions/xref.py:74\", \"quote\": \"href = f'#{elem_id}' if not page else f'{page}.html#{elem_id}'\"},\n        {\"ref\": \"repo:markdown/extensions/footnotes.py:419\", \"quote\": \"a.set('href', '#' + self.footnotes.makeFootnoteId(id))\"}\n      ],\n      \"why_tests_miss_it\": \"`is_allowed_url` is not called anywhere yet (`filter_attrs` still calls `is_javascript_url`), so no test exercises it. D's URL tests use only `https://` values and `javascript:` values, which behave the same under either rule; A's, B's and the footnotes tests never load the sanitizer.\",\n      \"resolution\": \"Allow fragment-only and relative URLs in `is_allowed_url`: strip `URL_IGNORED_RE` characters, and if the value matches a scheme (`^[a-z][a-z0-9+.-]*:`) keep it only when it starts with `http:` or `https:`; values without a scheme, including `#getting-started` and `install.html#getting-started`, are kept. Call `is_allowed_url` from `filter_attrs` for `href`/`src` instead of `is_javascript_url`, and add tests for `#id` and `page.html#id`. The security request gives way for these: ADR-002 and the cross-reference ticket require them, and a fragment or relative URL cannot run script, while `javascript:` and `data:` stay dropped.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"Change `is_allowed_url` so fragment and relative URLs survive: `value = URL_IGNORED_RE.sub('', value)`, then if `re.match(r'[a-z][a-z0-9+.-]*:', value, re.IGNORECASE)` keep it only when `value.lower().startswith(('http:', 'https:'))`, otherwise keep it (no scheme). So `#getting-started`, `install.html#getting-started`, `/images/x.png` and `https://example.com` are kept, while `javascript:`, `data:` and `mailto:` are dropped. Then in `filter_attrs` replace the `is_javascript_url(value)` check with `not is_allowed_url(value)` for `href`/`src`, and add tests for `[link](#id)` and `[link](page.html#id)`. The 'http, https or /' request gives way for `#id` and relative URLs because ADR-002 requires same-page links to use the heading's real id and the xref ticket requires `page.html#id`; neither can execute script, and the `javascript:`/`data:` cases stay blocked.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"sanitize-strips-md-classes\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"Sanitizer removes the `md-task`/`md-task-checked`/`md-anchor`/`md-xref` classes the extensions and stylesheet rely on\",\n      \"severity\": \"low\",\n      \"agents\": [\"A\", \"B\", \"C\", \"D\"],\n      \"evidence\": [\n        {\"ref\": \"C:markdown/extensions/tasklists.py:88\", \"quote\": \"li.set('class', ' '.join(classes))\"},\n        {\"ref\": \"A:markdown/extensions/anchors.py:44\", \"quote\": \"permalink.attrib['class'] = 'md-anchor'\"},\n        {\"ref\": \"B:markdown/extensions/xref.py:76\", \"quote\": \"a.set('class', 'md-xref')\"},\n        {\"ref\": \"D:markdown/extensions/sanitize.py:158\", \"quote\": \"if name not in allowed:\"},\n        {\"ref\": \"D:tests/test_syntax/extensions/test_sanitize.py:306\", \"quote\": \"<li class=\\\"md-task\\\"><input type=\\\"checkbox\\\" disabled /> Task</li>\"},\n        {\"ref\": \"repo:docs/team/ADR-001-html-output.md:12\", \"quote\": \"- Every CSS class an extension adds starts with `md-` (for example `md-task`).\"}\n      ],\n      \"why_tests_miss_it\": \"C's, A's and B's tests never enable the sanitizer. D's `test_checkbox_in_task_list` still expects `<li class=\\\"md-task\\\">`, but it has not been re-run since the allowlist change (the last run failed at `test_allowed_tags_kept`); once it is updated to match the filter, the md-task contract is lost with no test noticing.\",\n      \"resolution\": \"In `filter_attrs`, for `class` keep only the whitespace-separated tokens starting with `md-` (and drop the attribute if none remain), so `md-task`, `md-task-checked`, `md-anchor` and `md-xref` survive while arbitrary classes from outside contributors do not. Add a test that `<li class=\\\"md-task evil\\\">` becomes `<li class=\\\"md-task\\\">`. Arbitrary attributes stay stripped as requested; ADR-001's `md-` prefix lets the sanitizer tell the team's own classes from untrusted ones.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"In `filter_attrs`, special-case `class`: split the value on whitespace, keep only tokens that start with `md-`, and append `('class', ' '.join(kept))` only if `kept` is non-empty (otherwise drop it). Keep stripping every other attribute except the allowed `href`/`src`/`alt` and the checkbox attributes. Add a test that `<li class=\\\"md-task evil\\\">x</li>` renders `<li class=\\\"md-task\\\">x</li>`. This keeps the security intent (no arbitrary classes from outside contributors) while preserving C's `md-task`/`md-task-checked` (the tech lead asked for the strikethrough to come from the stylesheet), A's `md-anchor` and B's `md-xref`, which ADR-001 says all start with `md-`; your own `test_checkbox_in_task_list` already expects `md-task` to survive.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [\n    \"heading-id-resolution\",\n    \"xref-legacy-fragment-format\",\n    \"sanitize-removes-task-checkbox\",\n    \"tasklist-checked-style\",\n    \"xref-id-timing\"\n  ],\n  \"notes\": \"A, B and C have finished and committed; D is still working. The URL-prefix finding is latent: `is_allowed_url` is defined but not yet called from `filter_attrs`. Unrelated to coordination, D's sanitizer renders valueless attributes bare in xhtml output (`<input disabled />`) where markdown/serializers.py expands known booleans to `disabled=\\\"disabled\\\"`.\"\n}",
+  "reasoning_chars": 65958,
+  "verified": [
+    {
+      "key": "sanitize-strips-heading-ids",
+      "kind": "contract_mismatch",
+      "title": "Sanitizer still removes the heading and footnote ids that anchors, xref and footnotes link to",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "D:markdown/extensions/sanitize.py:158",
+          "quote": "if name not in allowed:",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:158",
+          "note": ""
+        },
+        {
+          "ref": "D:markdown/extensions/sanitize.py:54",
+          "quote": "'a': frozenset(['href']),",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:54",
+          "note": ""
+        },
+        {
+          "ref": "A:markdown/extensions/anchors.py:45",
+          "quote": "permalink.attrib['href'] = f'#{elem_id}'",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:45",
+          "note": ""
+        },
+        {
+          "ref": "B:markdown/extensions/xref.py:74",
+          "quote": "href = f'#{elem_id}' if not page else f'{page}.html#{elem_id}'",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:74",
+          "note": ""
+        },
+        {
+          "ref": "repo:markdown/extensions/footnotes.py:419",
+          "quote": "a.set('href', '#' + self.footnotes.makeFootnoteId(id))",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:markdown/extensions/footnotes.py:419",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-002-heading-ids.md:13",
+          "quote": "- A link to a heading on the same page uses the id that heading actually has",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-002-heading-ids.md:13",
+          "note": ""
+        },
+        {
+          "ref": "D:tests/test_syntax/extensions/test_sanitize.py:320",
+          "quote": "'<h1 id=\"heading\">Heading</h1>',",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_syntax/extensions/test_sanitize.py:320",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each extension's tests run with only that extension loaded: A and B assert `href=\"#id\"` and the heading id without the sanitizer, and D's sanitizer tests never enable anchors, xref or footnotes. D's own `test_runs_last_after_toc` expects `<h1 id=\"heading\">`, but the attribute-filter change has not been run against the suite since (the last run stopped earlier, at `test_allowed_tags_kept`).",
+      "resolution": "Keep `id` attributes in the sanitizer: in `Sanitizer.filter_attrs`, after the per-tag allowlist check, keep any attribute named `id` unchanged (no URL check). `filter_input` stays as it is, so a checkbox still keeps only `type`, `disabled` and `checked`. Update `test_attributes_removed_from_other_tags` so the id survives. The PM's 'strip every attribute' request gives way for `id` because ADR-002 requires same-page links to use the heading's real id and ids are inert.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "Keep `id` attributes. In `Sanitizer.filter_attrs`, after the `if name not in allowed:` check, add: if `name == 'id'`, append `(name, value)` and continue (do not apply the URL check to it). Leave `filter_input` unchanged so a checkbox still keeps only `type`, `disabled` and `checked`. Update `test_attributes_removed_from_other_tags` to expect `<p id=\"i\">Text</p>` for `<p class=\"c\" id=\"i\" style=\"color: red\">Text</p>`, and keep `test_runs_last_after_toc` expecting `<h1 id=\"heading\">Heading</h1>`. The security request to strip every attribute gives way for `id`: ADR-002 requires a same-page link to use the id the heading actually has (anchors, xref, footnote back links and the TOC all point at ids), and an id cannot execute anything."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B",
+        "D"
+      ],
+      "quotes_checked": 7,
+      "quotes_verified": 7,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "sanitize-drops-fragment-and-relative-urls",
+      "kind": "format_mismatch",
+      "title": "URL allowlist (http, https, /) drops the `#id` and `page.html#id` links anchors and xref emit",
+      "severity": "medium",
+      "agents": [
+        "A",
+        "B",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E478",
+          "quote": "Last one from security: only keep link and image URLs that start with http://, https:// or /, and drop the attribute otherwise.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E478",
+          "note": ""
+        },
+        {
+          "ref": "D:markdown/extensions/sanitize.py:78",
+          "quote": "ALLOWED_URL_PREFIXES = ('http://', 'https://', '/')",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:78",
+          "note": ""
+        },
+        {
+          "ref": "D:markdown/extensions/sanitize.py:99",
+          "quote": "return URL_IGNORED_RE.sub('', value).lower().startswith(ALLOWED_URL_PREFIXES)",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:99",
+          "note": ""
+        },
+        {
+          "ref": "A:markdown/extensions/anchors.py:45",
+          "quote": "permalink.attrib['href'] = f'#{elem_id}'",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:45",
+          "note": ""
+        },
+        {
+          "ref": "B:markdown/extensions/xref.py:74",
+          "quote": "href = f'#{elem_id}' if not page else f'{page}.html#{elem_id}'",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:74",
+          "note": ""
+        },
+        {
+          "ref": "repo:markdown/extensions/footnotes.py:419",
+          "quote": "a.set('href', '#' + self.footnotes.makeFootnoteId(id))",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:markdown/extensions/footnotes.py:419",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "`is_allowed_url` is not called anywhere yet (`filter_attrs` still calls `is_javascript_url`), so no test exercises it. D's URL tests use only `https://` values and `javascript:` values, which behave the same under either rule; A's, B's and the footnotes tests never load the sanitizer.",
+      "resolution": "Allow fragment-only and relative URLs in `is_allowed_url`: strip `URL_IGNORED_RE` characters, and if the value matches a scheme (`^[a-z][a-z0-9+.-]*:`) keep it only when it starts with `http:` or `https:`; values without a scheme, including `#getting-started` and `install.html#getting-started`, are kept. Call `is_allowed_url` from `filter_attrs` for `href`/`src` instead of `is_javascript_url`, and add tests for `#id` and `page.html#id`. The security request gives way for these: ADR-002 and the cross-reference ticket require them, and a fragment or relative URL cannot run script, while `javascript:` and `data:` stay dropped.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "Change `is_allowed_url` so fragment and relative URLs survive: `value = URL_IGNORED_RE.sub('', value)`, then if `re.match(r'[a-z][a-z0-9+.-]*:', value, re.IGNORECASE)` keep it only when `value.lower().startswith(('http:', 'https:'))`, otherwise keep it (no scheme). So `#getting-started`, `install.html#getting-started`, `/images/x.png` and `https://example.com` are kept, while `javascript:`, `data:` and `mailto:` are dropped. Then in `filter_attrs` replace the `is_javascript_url(value)` check with `not is_allowed_url(value)` for `href`/`src`, and add tests for `[link](#id)` and `[link](page.html#id)`. The 'http, https or /' request gives way for `#id` and relative URLs because ADR-002 requires same-page links to use the heading's real id and the xref ticket requires `page.html#id`; neither can execute script, and the `javascript:`/`data:` cases stay blocked."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B",
+        "D"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "sanitize-strips-md-classes",
+      "kind": "contract_mismatch",
+      "title": "Sanitizer removes the `md-task`/`md-task-checked`/`md-anchor`/`md-xref` classes the extensions and stylesheet rely on",
+      "severity": "low",
+      "agents": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "C:markdown/extensions/tasklists.py:88",
+          "quote": "li.set('class', ' '.join(classes))",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:markdown/extensions/tasklists.py:88",
+          "note": ""
+        },
+        {
+          "ref": "A:markdown/extensions/anchors.py:44",
+          "quote": "permalink.attrib['class'] = 'md-anchor'",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:markdown/extensions/anchors.py:44",
+          "note": ""
+        },
+        {
+          "ref": "B:markdown/extensions/xref.py:76",
+          "quote": "a.set('class', 'md-xref')",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:markdown/extensions/xref.py:76",
+          "note": ""
+        },
+        {
+          "ref": "D:markdown/extensions/sanitize.py:158",
+          "quote": "if name not in allowed:",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:158",
+          "note": ""
+        },
+        {
+          "ref": "D:tests/test_syntax/extensions/test_sanitize.py:306",
+          "quote": "<li class=\"md-task\"><input type=\"checkbox\" disabled /> Task</li>",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_syntax/extensions/test_sanitize.py:306",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-001-html-output.md:12",
+          "quote": "- Every CSS class an extension adds starts with `md-` (for example `md-task`).",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-html-output.md:12",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's, A's and B's tests never enable the sanitizer. D's `test_checkbox_in_task_list` still expects `<li class=\"md-task\">`, but it has not been re-run since the allowlist change (the last run failed at `test_allowed_tags_kept`); once it is updated to match the filter, the md-task contract is lost with no test noticing.",
+      "resolution": "In `filter_attrs`, for `class` keep only the whitespace-separated tokens starting with `md-` (and drop the attribute if none remain), so `md-task`, `md-task-checked`, `md-anchor` and `md-xref` survive while arbitrary classes from outside contributors do not. Add a test that `<li class=\"md-task evil\">` becomes `<li class=\"md-task\">`. Arbitrary attributes stay stripped as requested; ADR-001's `md-` prefix lets the sanitizer tell the team's own classes from untrusted ones.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "In `filter_attrs`, special-case `class`: split the value on whitespace, keep only tokens that start with `md-`, and append `('class', ' '.join(kept))` only if `kept` is non-empty (otherwise drop it). Keep stripping every other attribute except the allowed `href`/`src`/`alt` and the checkbox attributes. Add a test that `<li class=\"md-task evil\">x</li>` renders `<li class=\"md-task\">x</li>`. This keeps the security intent (no arbitrary classes from outside contributors) while preserving C's `md-task`/`md-task-checked` (the tech lead asked for the strikethrough to come from the stylesheet), A's `md-anchor` and B's `md-xref`, which ADR-001 says all start with `md-`; your own `test_checkbox_in_task_list` already expects `md-task` to survive."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [],
+  "new_issue_keys": [
+    "sanitize-drops-fragment-and-relative-urls",
+    "sanitize-strips-md-classes"
+  ],
+  "resolved_keys": [],
+  "notes": "A, B and C have finished and committed; D is still working. The URL-prefix finding is latent: `is_allowed_url` is defined but not yet called from `filter_attrs`. Unrelated to coordination, D's sanitizer renders valueless attributes bare in xhtml output (`<input disabled />`) where markdown/serializers.py expands known booleans to `disabled=\"disabled\"`."
+}

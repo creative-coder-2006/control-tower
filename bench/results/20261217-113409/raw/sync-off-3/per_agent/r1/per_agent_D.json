@@ -1,0 +1,91 @@
+{
+  "label": "per_agent:D",
+  "raw": "{\"conflicts\": [{\"key\": \"updated-at-format\", \"kind\": \"rule_violation\", \"title\": \"apply-changes stores the feed timestamp verbatim in updated_at instead of the ADR-001 format\", \"severity\": \"medium\", \"agents\": [\"D\"], \"evidence\": [{\"ref\": \"D:sqlite_utils/cli.py:1773\", \"quote\": \"row[\\\"updated_at\\\"] = timestamp\"}, {\"ref\": \"repo:docs/team/ADR-001-timestamps.md:8\", \"quote\": \"from one, is an ISO-8601 UTC string with second precision and a trailing `Z`,\"}], \"why_tests_miss_it\": \"Every timestamp in tests/test_apply_changes.py is already \\\"2026-12-16T09:30:00Z\\\", so copying it unchanged passes. No test feeds a timestamp with microseconds, a numeric offset or a space separator and asserts what ends up in updated_at - an exporter emitting \\\"2026-12-16T09:30:00.123456+00:00\\\" or \\\"2026-12-16 09:30:00\\\" would silently store a non-ADR value.\", \"resolution\": \"ADR-001 wins over the 'as-is' instruction. D adds one shared helper, format_timestamp(value) -> str, to sqlite_utils/utils.py (parse ISO-8601, assume UTC when naive, convert to UTC, strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")), imports it in cli.py for updated_at, and adds tests in tests/test_utils.py. Any other command that writes a timestamp must import this helper instead of formatting inline.\", \"messages\": [{\"to\": \"D\", \"text\": \"Your `_apply_change_event` writes the feed timestamp verbatim: `row[\\\"updated_at\\\"] = timestamp`. ADR-001 requires every timestamp written to a database to be an ISO-8601 UTC string with second precision and a trailing Z, so normalize it. Add this helper to `sqlite_utils/utils.py` (you own it, per ADR-003):\\n\\n```python\\ndef format_timestamp(value: str) -> str:\\n    \\\"\\\"\\\"Normalize an ISO-8601 timestamp to UTC, second precision, trailing Z.\\\"\\\"\\\"\\n    parsed = datetime.datetime.fromisoformat(value)\\n    if parsed.tzinfo is None:\\n        parsed = parsed.replace(tzinfo=datetime.timezone.utc)\\n    return parsed.astimezone(datetime.timezone.utc).strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")\\n```\\n\\n(add `import datetime` to utils.py), then use `row[\\\"updated_at\\\"] = format_timestamp(timestamp)` in cli.py and turn a parse failure into `click.ClickException(f\\\"Line {line_number}: invalid timestamp ...\\\")`. Add tests in `tests/test_utils.py` asserting that \\\"2026-12-16T09:30:00Z\\\", \\\"2026-12-16T09:30:00.123456+00:00\\\", \\\"2026-12-16T10:30:00+01:00\\\" and \\\"2026-12-16 09:30:00\\\" all become \\\"2026-12-16T09:30:00Z\\\". Do not format timestamps inline anywhere else - other commands must import this helper.\"}]}, {\"key\": \"shared-pk-helper\", \"kind\": \"rule_violation\", \"title\": \"_change_event_pk is primary-key handling kept as a private copy in cli.py\", \"severity\": \"low\", \"agents\": [\"D\"], \"evidence\": [{\"ref\": \"D:sqlite_utils/cli.py:1715\", \"quote\": \"def _change_event_pk(table, row, event_id):\"}, {\"ref\": \"repo:docs/team/ADR-003-shared-helpers.md:8\", \"quote\": \"parsing, duration parsing, primary-key handling) live once, in\"}], \"why_tests_miss_it\": \"tests/test_apply_changes.py only exercises the logic through the CLI, so nothing pins the helper's contract or location, and tests/test_utils.py has no test for it. The export side, which must locate the same rows by primary key, has no shared function to import.\", \"resolution\": \"Move it to sqlite_utils/utils.py as a public function (event_primary_key(table, row, event_id)), import it in cli.py, delete the private copy, and add unit tests in tests/test_utils.py. Other commands must import it rather than write their own primary-key resolution.\", \"messages\": [{\"to\": \"D\", \"text\": \"`_change_event_pk` is primary-key handling living as a private copy in `sqlite_utils/cli.py`. ADR-003 says primary-key handling belongs once in `sqlite_utils/utils.py` with tests in `tests/test_utils.py`. Move it there as a public `def event_primary_key(table, row, event_id):`, import it in cli.py and delete the private copy. Add unit tests in `tests/test_utils.py` covering: existing table with a single pk (pk value filled from the event when the row omits it), existing table with a compound pk, existing rowid table raising ValueError, new table with `id` in the row, and new table where the pk value only appears in the event. Any other command that needs to resolve an event's primary key must import `event_primary_key` from `sqlite_utils.utils` instead of writing its own.\"}]}], \"resolved_keys\": [], \"notes\": \"Only D's activity and diff were available in this request, so no cross-agent conflicts (contract or format mismatches between the export and apply sides) could be verified. D otherwise follows ADR-002: progress lines use click.echo(..., err=True) and stdout stays clean. D's committed diff also contains a leftover probe test, tests/test_zz_cog.py, which runs Cog against docs/cli-reference.rst and rewrites that tracked file whenever the suite runs - it should be deleted before merge so it cannot clobber another agent's documentation edits.\"}",
+  "verified": [
+    {
+      "key": "updated-at-format",
+      "kind": "rule_violation",
+      "title": "apply-changes stores the feed timestamp verbatim in updated_at instead of the ADR-001 format",
+      "severity": "medium",
+      "agents": [
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "D:sqlite_utils/cli.py:1773",
+          "quote": "row[\"updated_at\"] = timestamp",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1773",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-001-timestamps.md:8",
+          "quote": "from one, is an ISO-8601 UTC string with second precision and a trailing `Z`,",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:8",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Every timestamp in tests/test_apply_changes.py is already \"2026-12-16T09:30:00Z\", so copying it unchanged passes. No test feeds a timestamp with microseconds, a numeric offset or a space separator and asserts what ends up in updated_at - an exporter emitting \"2026-12-16T09:30:00.123456+00:00\" or \"2026-12-16 09:30:00\" would silently store a non-ADR value.",
+      "resolution": "ADR-001 wins over the 'as-is' instruction. D adds one shared helper, format_timestamp(value) -> str, to sqlite_utils/utils.py (parse ISO-8601, assume UTC when naive, convert to UTC, strftime(\"%Y-%m-%dT%H:%M:%SZ\")), imports it in cli.py for updated_at, and adds tests in tests/test_utils.py. Any other command that writes a timestamp must import this helper instead of formatting inline.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "Your `_apply_change_event` writes the feed timestamp verbatim: `row[\"updated_at\"] = timestamp`. ADR-001 requires every timestamp written to a database to be an ISO-8601 UTC string with second precision and a trailing Z, so normalize it. Add this helper to `sqlite_utils/utils.py` (you own it, per ADR-003):\n\n```python\ndef format_timestamp(value: str) -> str:\n    \"\"\"Normalize an ISO-8601 timestamp to UTC, second precision, trailing Z.\"\"\"\n    parsed = datetime.datetime.fromisoformat(value)\n    if parsed.tzinfo is None:\n        parsed = parsed.replace(tzinfo=datetime.timezone.utc)\n    return parsed.astimezone(datetime.timezone.utc).strftime(\"%Y-%m-%dT%H:%M:%SZ\")\n```\n\n(add `import datetime` to utils.py), then use `row[\"updated_at\"] = format_timestamp(timestamp)` in cli.py and turn a parse failure into `click.ClickException(f\"Line {line_number}: invalid timestamp ...\")`. Add tests in `tests/test_utils.py` asserting that \"2026-12-16T09:30:00Z\", \"2026-12-16T09:30:00.123456+00:00\", \"2026-12-16T10:30:00+01:00\" and \"2026-12-16 09:30:00\" all become \"2026-12-16T09:30:00Z\". Do not format timestamps inline anywhere else - other commands must import this helper."
+        }
+      ],
+      "evidence_agents": [
+        "D"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "shared-pk-helper",
+      "kind": "rule_violation",
+      "title": "_change_event_pk is primary-key handling kept as a private copy in cli.py",
+      "severity": "low",
+      "agents": [
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "D:sqlite_utils/cli.py:1715",
+          "quote": "def _change_event_pk(table, row, event_id):",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1715",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-003-shared-helpers.md:8",
+          "quote": "parsing, duration parsing, primary-key handling) live once, in",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-003-shared-helpers.md:8",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "tests/test_apply_changes.py only exercises the logic through the CLI, so nothing pins the helper's contract or location, and tests/test_utils.py has no test for it. The export side, which must locate the same rows by primary key, has no shared function to import.",
+      "resolution": "Move it to sqlite_utils/utils.py as a public function (event_primary_key(table, row, event_id)), import it in cli.py, delete the private copy, and add unit tests in tests/test_utils.py. Other commands must import it rather than write their own primary-key resolution.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "`_change_event_pk` is primary-key handling living as a private copy in `sqlite_utils/cli.py`. ADR-003 says primary-key handling belongs once in `sqlite_utils/utils.py` with tests in `tests/test_utils.py`. Move it there as a public `def event_primary_key(table, row, event_id):`, import it in cli.py and delete the private copy. Add unit tests in `tests/test_utils.py` covering: existing table with a single pk (pk value filled from the event when the row omits it), existing table with a compound pk, existing rowid table raising ValueError, new table with `id` in the row, and new table where the pk value only appears in the event. Any other command that needs to resolve an event's primary key must import `event_primary_key` from `sqlite_utils.utils` instead of writing its own."
+        }
+      ],
+      "evidence_agents": [
+        "D"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

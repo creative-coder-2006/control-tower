@@ -1,0 +1,6 @@
+{
+  "label": "windows:3/9",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"This part contains only the repository snapshot (sqlite_utils package sources and tests) - no agent activity-log entries or diffs are visible in it, so no coordination problem can be evidenced from this part.\"}",
+  "verified": [],
+  "rejected": []
+}

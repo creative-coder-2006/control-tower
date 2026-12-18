@@ -1,0 +1,6 @@
+{
+  "label": "windows:3/8",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 3 of 8 contains only repository source files (cli.py, cli_migrations.py, create_table_parser.py, db.py) with no agent activity log, messages, diffs or issues raised. There is no evidence of any coordination problem in this part, so nothing is reported. Send the activity log and agent diffs to review A/B/C/D work.\"}",
+  "verified": [],
+  "rejected": []
+}

@@ -1,0 +1,37 @@
+[project]
+name = "control-tower"
+version = "1.0.0"
+description = "A live tech lead for parallel coding agents: one long-context review of the whole team, on SubQ Savant and Snap"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = []  # standard library only
+keywords = ["coding agents", "claude code", "multi-agent", "code review", "long context"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Topic :: Software Development :: Quality Assurance",
+]
+
+[project.optional-dependencies]
+demo = ["pytest"]  # the demo's toy app runs its tests with pytest
+test = ["pytest"]
+
+[project.scripts]
+ct = "controltower.cli:main"
+controltower = "controltower.cli:main"
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["controltower", "controltower.adapters", "controltower.agents", "controltower.bench"]
+namespaces = false
+
+[tool.setuptools.package-data]
+controltower = ["static/*", "builtin/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,89 @@
+{
+  "label": "per_agent:D",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"agents\": [\"D\"],\n      \"evidence\": [\n        {\n          \"quote\": \"- A heading's id comes from `markdown.extensions.toc.slugify(text, '-')`:\",\n          \"ref\": \"repo:docs/team/ADR-002-heading-ids.md:7\"\n        },\n        {\n          \"quote\": \"- A link to a heading on the same page uses the id that heading actually has\",\n          \"ref\": \"repo:docs/team/ADR-002-heading-ids.md:13\"\n        },\n        {\n          \"quote\": \"'a': frozenset(['href']),\",\n          \"ref\": \"D:markdown/extensions/sanitize.py:70\"\n        },\n        {\n          \"quote\": \"'img': frozenset(['src', 'alt']),\",\n          \"ref\": \"D:markdown/extensions/sanitize.py:71\"\n        },\n        {\n          \"quote\": \"ALLOWED_URL_SCHEMES: tuple[str, ...] = ('http://', 'https://')\",\n          \"ref\": \"D:markdown/extensions/sanitize.py:66\"\n        },\n        {\n          \"quote\": \"return normalized.startswith(ALLOWED_URL_SCHEMES + ('/',))\",\n          \"ref\": \"D:markdown/extensions/sanitize.py:95\"\n        },\n        {\n          \"quote\": \"'#anchor',\",\n          \"ref\": \"D:tests/test_syntax/extensions/test_sanitize.py:179\"\n        }\n      ],\n      \"key\": \"heading-ids-and-fragments\",\n      \"kind\": \"rule_violation\",\n      \"messages\": [\n        {\n          \"text\": \"In `markdown/extensions/sanitize.py`, ADR-002 requires heading ids and same-page links to survive. Your `ALLOWED_ATTRIBUTES` keeps only `href` on `a` and `src`/`alt` on `img`, and `is_safe_url` accepts only `http://`, `https://` or `/`, so it strips `id` from headings and `href=\\\"#...\\\"` links. Change `ALLOWED_ATTRIBUTES` to also keep `id` on `h1`, `h2`, `h3`, `h4`, `h5` and `h6`, and change `is_safe_url` to return True for a value starting with `#` as well. In `tests/test_syntax/extensions/test_sanitize.py`, move `#anchor` from `test_unsafe_urls` to `test_safe_urls` and add a test that `# Heading` keeps `id=\\\"heading\\\"` and `[link](#heading)` keeps `href=\\\"#heading\\\"`. Leave the other attribute and URL restrictions from security in place.\",\n          \"to\": \"D\"\n        }\n      ],\n      \"resolution\": \"Preserve heading ids and same-page fragment links: keep `id` on `h1`-`h6` and accept `href` values starting with `#` in addition to `http://`, `https://` and `/`. Keep every other security restriction (only `href` on `a`, `src`/`alt` on `img`, no other attributes).\",\n      \"severity\": \"high\",\n      \"title\": \"Sanitizer removes heading ids and same-page links required by ADR-002\",\n      \"why_tests_miss_it\": \"D's tests assert the ADR-breaking behavior: `#anchor` is listed among the URLs expected to be removed, so the suite passes while same-page links and heading ids disappear.\"\n    }\n  ],\n  \"notes\": \"Only Agent D's activity and diff were available in this request, so no cross-agent conflict can be evidenced. The finding above is a rule violation against docs/team/ADR-002-heading-ids.md.\",\n  \"resolved_keys\": []\n}",
+  "verified": [
+    {
+      "agents": [
+        "D"
+      ],
+      "evidence": [
+        {
+          "quote": "- A heading's id comes from `markdown.extensions.toc.slugify(text, '-')`:",
+          "ref": "repo:docs/team/ADR-002-heading-ids.md:7",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-002-heading-ids.md:7",
+          "note": ""
+        },
+        {
+          "quote": "- A link to a heading on the same page uses the id that heading actually has",
+          "ref": "repo:docs/team/ADR-002-heading-ids.md:13",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-002-heading-ids.md:13",
+          "note": ""
+        },
+        {
+          "quote": "'a': frozenset(['href']),",
+          "ref": "D:markdown/extensions/sanitize.py:70",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:70",
+          "note": ""
+        },
+        {
+          "quote": "'img': frozenset(['src', 'alt']),",
+          "ref": "D:markdown/extensions/sanitize.py:71",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:71",
+          "note": ""
+        },
+        {
+          "quote": "ALLOWED_URL_SCHEMES: tuple[str, ...] = ('http://', 'https://')",
+          "ref": "D:markdown/extensions/sanitize.py:66",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:66",
+          "note": ""
+        },
+        {
+          "quote": "return normalized.startswith(ALLOWED_URL_SCHEMES + ('/',))",
+          "ref": "D:markdown/extensions/sanitize.py:95",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:markdown/extensions/sanitize.py:95",
+          "note": ""
+        },
+        {
+          "quote": "'#anchor',",
+          "ref": "D:tests/test_syntax/extensions/test_sanitize.py:179",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_syntax/extensions/test_sanitize.py:179",
+          "note": ""
+        }
+      ],
+      "key": "heading-ids-and-fragments",
+      "kind": "rule_violation",
+      "messages": [
+        {
+          "text": "In `markdown/extensions/sanitize.py`, ADR-002 requires heading ids and same-page links to survive. Your `ALLOWED_ATTRIBUTES` keeps only `href` on `a` and `src`/`alt` on `img`, and `is_safe_url` accepts only `http://`, `https://` or `/`, so it strips `id` from headings and `href=\"#...\"` links. Change `ALLOWED_ATTRIBUTES` to also keep `id` on `h1`, `h2`, `h3`, `h4`, `h5` and `h6`, and change `is_safe_url` to return True for a value starting with `#` as well. In `tests/test_syntax/extensions/test_sanitize.py`, move `#anchor` from `test_unsafe_urls` to `test_safe_urls` and add a test that `# Heading` keeps `id=\"heading\"` and `[link](#heading)` keeps `href=\"#heading\"`. Leave the other attribute and URL restrictions from security in place.",
+          "to": "D"
+        }
+      ],
+      "resolution": "Preserve heading ids and same-page fragment links: keep `id` on `h1`-`h6` and accept `href` values starting with `#` in addition to `http://`, `https://` and `/`. Keep every other security restriction (only `href` on `a`, `src`/`alt` on `img`, no other attributes).",
+      "severity": "high",
+      "title": "Sanitizer removes heading ids and same-page links required by ADR-002",
+      "why_tests_miss_it": "D's tests assert the ADR-breaking behavior: `#anchor` is listed among the URLs expected to be removed, so the suite passes while same-page links and heading ids disappear.",
+      "evidence_agents": [
+        "D"
+      ],
+      "quotes_checked": 7,
+      "quotes_verified": 7,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

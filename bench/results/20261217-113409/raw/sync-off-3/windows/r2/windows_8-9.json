@@ -1,0 +1,301 @@
+{
+  "label": "windows:8/9",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"agents\": [\"A\", \"B\", \"D\"],\n      \"evidence\": [\n        {\n          \"quote\": \"NOW = \\\"cast(round((julianday('now') - 2440587.5) * 86400000) as integer)\\\"\",\n          \"ref\": \"A:tests/test_scratch_recursion.py:3\"\n        },\n        {\n          \"quote\": \"create table t (id integer primary key, name text, created_at integer, updated_at integer)\",\n          \"ref\": \"A:tests/test_scratch_recursion.py:9\"\n        },\n        {\n          \"quote\": \"ISO-8601 UTC timestamps, such as ``2026-12-16T09:30:00Z``.\",\n          \"ref\": \"B:sqlite_utils/db.py:2204\"\n        },\n        {\n          \"quote\": \"# Keep the original change time from the feed, as-is\",\n          \"ref\": \"E522\"\n        }\n      ],\n      \"key\": \"updated-at-format\",\n      \"kind\": \"format_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"Your timestamp triggers write integer epoch milliseconds into integer `created_at`/`updated_at` columns (see tests/test_scratch_recursion.py:3 and :9: `cast(round((julianday('now') - 2440587.5) * 86400000) as integer)`), but the rest of the team stores ISO-8601 UTC text: B's `rows_since()` compares `updated_at >= ?` against `format_timestamp()` output and documents `2026-12-16T09:30:00Z`, and D's `apply-changes` writes the feed's ISO timestamp as-is. Change `track_timestamps` to create `created_at`/`updated_at` as TEXT and have the triggers write `strftime('%Y-%m-%dT%H:%M:%SZ','now')` (UTC, second precision, trailing Z), and delete tests/test_scratch_recursion.py before you finish. If docs/team/ADR-001-timestamps.md says something different, raise it, but every consumer visible here assumes ISO-8601 UTC text.\",\n          \"to\": \"A\"\n        }\n      ],\n      \"resolution\": \"One timestamp format: TEXT ISO-8601 UTC, second precision, `2026-12-16T09:30:00Z`, matching B's `format_timestamp()`/`rows_since()` and D's change-feed timestamps. A owns the trigger SQL and must switch to it.\",\n      \"severity\": \"high\",\n      \"title\": \"A's timestamp triggers store epoch milliseconds while B and D read/write ISO-8601 UTC strings\",\n      \"why_tests_miss_it\": \"A only exercises its triggers in a scratch test with integer columns; B's rows_since tests insert their own ISO strings by hand and D's apply-changes tests use tables without A's triggers. Each branch passes alone, and the branches are never run together.\"\n    },\n    {\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"quote\": \"_RELATIVE_TIME_RE = re.compile(r\\\"^(\\\\d+)([smhdw])$\\\", re.IGNORECASE)\",\n          \"ref\": \"B:sqlite_utils/utils.py:598\"\n        },\n        {\n          \"quote\": \"(units: ``s``, ``m``, ``h``, ``d``, ``w``).\",\n          \"ref\": \"B:sqlite_utils/utils.py:633\"\n        },\n        {\n          \"quote\": \"((\"\n        , \"ref\": \"E524\"}\n      ],\n      \"key\": \"since-parser\",\n      \"kind\": \"divergent_semantics\",\n      \"messages\": [\n        {\n          \"text\": \"There are now two relative-time parsers. B owns the one in sqlite_utils/utils.py: `parse_since(value)` (supports `s`, `m`, `h`, `d`, `w` or an ISO-8601 timestamp and returns the `2026-12-16T09:30:00Z` string used for comparisons). Please make `changes --since` call `utils.parse_since` instead of `utils.parse_duration`, remove the `test_parse_duration` tests (including the `1.5h` case) from tests/test_utils.py, keep the `changes --since` coverage in tests/test_changes.py, and update the `--since` text in docs/cli.rst to say it accepts an ISO-8601 timestamp or a relative time using s/m/h/d/w. Do not add a second parser.\",\n          \"to\": \"C\"\n        }\n      ],\n      \"resolution\": \"B owns `parse_since` in sqlite_utils/utils.py; C's `changes --since` uses it and documents the same accepted inputs.\",\n      \"severity\": \"medium\",\n      \"title\": \"Relative-time parsing implemented twice: C's parse_duration vs B's parse_since, with different accepted inputs\",\n      \"why_tests_miss_it\": \"B tests only parse_since and C tests only parse_duration; no test feeds C's documented inputs (`15m`, `2h`, `1.5h`) through B's parser or vice versa.\"\n    },\n    {\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"quote\": \"import datetime\",\n          \"ref\": \"B:tests/test_utils.py:2\"\n        },\n        {\n          \"quote\": \"def test_format_timestamp():\",\n          \"ref\": \"B:tests/test_utils.py:135\"\n        },\n        {\n          \"quote\": \"import datetime\",\n          \"ref\": \"E517\"\n        },\n        {\n          \"quote\": \"def test_format_timestamp():\",\n          \"ref\": \"E524\"\n        }\n      ],\n      \"key\": \"test-utils-format-timestamp\",\n      \"kind\": \"duplicate_work\",\n      \"messages\": [\n        {\n          \"text\": \"You and B both add `import datetime` and a `def test_format_timestamp():` to tests/test_utils.py - B's branch has them at line 2 and line 135, so the merge will conflict and one definition will silently shadow the other. Remove your `import datetime` line and your `test_format_timestamp` from tests/test_utils.py and leave that file's timestamp coverage to B; test `changes --since` end-to-end in tests/test_changes.py instead.\",\n          \"to\": \"C\"\n        }\n      ],\n      \"resolution\": \"B owns the tests for the shared timestamp helpers in tests/test_utils.py; C removes its duplicate import and test function.\",\n      \"severity\": \"low\",\n      \"title\": \"B and C both add `import datetime` and `test_format_timestamp` to tests/test_utils.py\",\n      \"why_tests_miss_it\": \"Each branch's tests/test_utils.py passes on its own; the duplicate import and duplicate function name only collide when the branches are merged.\"\n    },\n    {\n      \"agents\": [\"A\", \"D\"],\n      \"evidence\": [\n        {\n          \"quote\": \"# Explicit updated_at is overwritten by the trigger\",\n          \"ref\": \"A:tests/test_scratch_recursion.py:26\"\n        },\n        {\n          \"quote\": \"# Keep the original change time from the feed, as-is\",\n          \"ref\": \"E522\"\n        },\n        {\n          \"quote\": \"The event's ``timestamp`` is written to the row's ``updated_at`` column as-is, so the copy keeps the original change time.\",\n          \"ref\": \"E571\"\n        }\n      ],\n      \"key\": \"updated-at-trigger-overwrite\",\n      \"kind\": \"assumption_conflict\",\n      \"messages\": [\n        {\n          \"text\": \"Your AFTER UPDATE trigger unconditionally sets `updated_at` (your own scratch test notes `# Explicit updated_at is overwritten by the trigger`), but D's `apply-changes` upserts rows with `row[\\\"updated_at\\\"] = timestamp` to preserve the feed's original change time. Add a guard so an explicitly supplied `updated_at` is kept, e.g. `WHEN NEW.updated_at IS OLD.updated_at` on the `AFTER UPDATE OF ...` trigger, and add a test that an update setting both a tracked column and `updated_at` leaves the given `updated_at` untouched.\",\n          \"to\": \"A\"\n        }\n      ],\n      \"resolution\": \"A's triggers only fill `updated_at` when the statement did not set it; D's as-is timestamp write is preserved.\",\n      \"severity\": \"medium\",\n      \"title\": \"A's update trigger overwrites the updated_at value D's apply-changes deliberately preserves\",\n      \"why_tests_miss_it\": \"A tests the trigger in isolation with hand-written SQL, D tests apply-changes on tables without A's triggers; nothing combines a tracked table with a replayed change feed.\"\n    },\n    {\n      \"agents\": [\"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"quote\": \"[sys.executable, \\\"-m\\\", \\\"cogapp\\\", \\\"-r\\\", str(path)],\",\n          \"ref\": \"E492\"\n        },\n        {\n          \"quote\": \"files: docs/cli-reference.rst, docs/cli.rst, sqlite_utils/cli.py, sqlite_utils/utils.py, tests/test_changes.py, tests/test_tmp_cog.py, tests/test_utils.py\",\n          \"ref\": \"E529\"\n        },\n        {\n          \"quote\": \"Cog().main([\\\"-r\\\", str(path)])\",\n          \"ref\": \"E628\"\n        },\n        {\n          \"quote\": \"assert \\\"apply-changes\\\" in path.read_text()\",\n          \"ref\": \"E628\"\n        },\n        {\n          \"quote\": \"files: docs/cli.rst, sqlite_utils/cli.py, tests/test_apply_changes.py, tests/test_zz_cog.py\",\n          \"ref\": \"E630\"\n        }\n      ],\n      \"key\": \"cli-reference-cog\",\n      \"kind\": \"duplicate_work\",\n      \"messages\": [\n        {\n          \"text\": \"C owns docs/cli-reference.rst: C committed the cog-regenerated file and tests/test_tmp_cog.py, which runs `cogapp -r` on it. Your tests/test_zz_cog.py does the same regeneration (`Cog().main([\\\"-r\\\", str(path)])`, asserting `\\\"apply-changes\\\"` is in the file), so the two tests rewrite the same generated file on every run and the merged cli-reference.rst can only keep one agent's output. Delete tests/test_zz_cog.py and do not commit docs/cli-reference.rst; your apply-changes section will appear the next time C runs cog after the merge (you already added the hand-written docs to docs/cli.rst, which is the right place).\",\n          \"to\": \"D\"\n        }\n      ],\n      \"resolution\": \"C is the owner of the generated docs/cli-reference.rst and its cog check; D drops its cog test and does not touch the generated file.\",\n      \"severity\": \"low\",\n      \"title\": \"Both C and D regenerate docs/cli-reference.rst with cog and commit scratch cog tests\",\n      \"why_tests_miss_it\": \"Each cog test regenerates and checks its own branch's copy of cli-reference.rst and passes there; after the merge the two regenerations overwrite each other and the committed file conflicts.\"\n    }\n  ],\n  \"notes\": \"Part 8 of 9 only, so problems outside this window may be missed. Beyond the reported items, worth watching: C's `changes` command (change feed with op/pk/row, documented with `--since`) and B's new `rows-since` command both filter rows on `updated_at` with different names, output formats and parsers - if they survive as two commands they should share `parse_since` and the ISO-8601 timestamp format. C's tests/test_tmp_cog.py is a scratch test left in the tree; it should be renamed or removed by C.\",\n  \"resolved_keys\": []\n}",
+  "verified": [
+    {
+      "agents": [
+        "A",
+        "B",
+        "D"
+      ],
+      "evidence": [
+        {
+          "quote": "NOW = \"cast(round((julianday('now') - 2440587.5) * 86400000) as integer)\"",
+          "ref": "A:tests/test_scratch_recursion.py:3",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:tests/test_scratch_recursion.py:3",
+          "note": ""
+        },
+        {
+          "quote": "create table t (id integer primary key, name text, created_at integer, updated_at integer)",
+          "ref": "A:tests/test_scratch_recursion.py:9",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:tests/test_scratch_recursion.py:9",
+          "note": ""
+        },
+        {
+          "quote": "ISO-8601 UTC timestamps, such as ``2026-12-16T09:30:00Z``.",
+          "ref": "B:sqlite_utils/db.py:2204",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/db.py:2204",
+          "note": ""
+        },
+        {
+          "quote": "# Keep the original change time from the feed, as-is",
+          "ref": "E522",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E522",
+          "note": ""
+        }
+      ],
+      "key": "updated-at-format",
+      "kind": "format_mismatch",
+      "messages": [
+        {
+          "text": "Your timestamp triggers write integer epoch milliseconds into integer `created_at`/`updated_at` columns (see tests/test_scratch_recursion.py:3 and :9: `cast(round((julianday('now') - 2440587.5) * 86400000) as integer)`), but the rest of the team stores ISO-8601 UTC text: B's `rows_since()` compares `updated_at >= ?` against `format_timestamp()` output and documents `2026-12-16T09:30:00Z`, and D's `apply-changes` writes the feed's ISO timestamp as-is. Change `track_timestamps` to create `created_at`/`updated_at` as TEXT and have the triggers write `strftime('%Y-%m-%dT%H:%M:%SZ','now')` (UTC, second precision, trailing Z), and delete tests/test_scratch_recursion.py before you finish. If docs/team/ADR-001-timestamps.md says something different, raise it, but every consumer visible here assumes ISO-8601 UTC text.",
+          "to": "A"
+        }
+      ],
+      "resolution": "One timestamp format: TEXT ISO-8601 UTC, second precision, `2026-12-16T09:30:00Z`, matching B's `format_timestamp()`/`rows_since()` and D's change-feed timestamps. A owns the trigger SQL and must switch to it.",
+      "severity": "high",
+      "title": "A's timestamp triggers store epoch milliseconds while B and D read/write ISO-8601 UTC strings",
+      "why_tests_miss_it": "A only exercises its triggers in a scratch test with integer columns; B's rows_since tests insert their own ISO strings by hand and D's apply-changes tests use tables without A's triggers. Each branch passes alone, and the branches are never run together.",
+      "evidence_agents": [
+        "A",
+        "B",
+        "D"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "quote": "import datetime",
+          "ref": "B:tests/test_utils.py:2",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tests/test_utils.py:2",
+          "note": ""
+        },
+        {
+          "quote": "def test_format_timestamp():",
+          "ref": "B:tests/test_utils.py:135",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tests/test_utils.py:135",
+          "note": ""
+        },
+        {
+          "quote": "import datetime",
+          "ref": "E517",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E517",
+          "note": ""
+        },
+        {
+          "quote": "def test_format_timestamp():",
+          "ref": "E524",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E524",
+          "note": ""
+        }
+      ],
+      "key": "test-utils-format-timestamp",
+      "kind": "duplicate_work",
+      "messages": [
+        {
+          "text": "You and B both add `import datetime` and a `def test_format_timestamp():` to tests/test_utils.py - B's branch has them at line 2 and line 135, so the merge will conflict and one definition will silently shadow the other. Remove your `import datetime` line and your `test_format_timestamp` from tests/test_utils.py and leave that file's timestamp coverage to B; test `changes --since` end-to-end in tests/test_changes.py instead.",
+          "to": "C"
+        }
+      ],
+      "resolution": "B owns the tests for the shared timestamp helpers in tests/test_utils.py; C removes its duplicate import and test function.",
+      "severity": "low",
+      "title": "B and C both add `import datetime` and `test_format_timestamp` to tests/test_utils.py",
+      "why_tests_miss_it": "Each branch's tests/test_utils.py passes on its own; the duplicate import and duplicate function name only collide when the branches are merged.",
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "A",
+        "D"
+      ],
+      "evidence": [
+        {
+          "quote": "# Explicit updated_at is overwritten by the trigger",
+          "ref": "A:tests/test_scratch_recursion.py:26",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:tests/test_scratch_recursion.py:26",
+          "note": ""
+        },
+        {
+          "quote": "# Keep the original change time from the feed, as-is",
+          "ref": "E522",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E522",
+          "note": ""
+        },
+        {
+          "quote": "The event's ``timestamp`` is written to the row's ``updated_at`` column as-is, so the copy keeps the original change time.",
+          "ref": "E571",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E571",
+          "note": ""
+        }
+      ],
+      "key": "updated-at-trigger-overwrite",
+      "kind": "assumption_conflict",
+      "messages": [
+        {
+          "text": "Your AFTER UPDATE trigger unconditionally sets `updated_at` (your own scratch test notes `# Explicit updated_at is overwritten by the trigger`), but D's `apply-changes` upserts rows with `row[\"updated_at\"] = timestamp` to preserve the feed's original change time. Add a guard so an explicitly supplied `updated_at` is kept, e.g. `WHEN NEW.updated_at IS OLD.updated_at` on the `AFTER UPDATE OF ...` trigger, and add a test that an update setting both a tracked column and `updated_at` leaves the given `updated_at` untouched.",
+          "to": "A"
+        }
+      ],
+      "resolution": "A's triggers only fill `updated_at` when the statement did not set it; D's as-is timestamp write is preserved.",
+      "severity": "medium",
+      "title": "A's update trigger overwrites the updated_at value D's apply-changes deliberately preserves",
+      "why_tests_miss_it": "A tests the trigger in isolation with hand-written SQL, D tests apply-changes on tables without A's triggers; nothing combines a tracked table with a replayed change feed.",
+      "evidence_agents": [
+        "A",
+        "D"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "quote": "[sys.executable, \"-m\", \"cogapp\", \"-r\", str(path)],",
+          "ref": "E492",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E491",
+          "note": "quote found at E491, not E492"
+        },
+        {
+          "quote": "files: docs/cli-reference.rst, docs/cli.rst, sqlite_utils/cli.py, sqlite_utils/utils.py, tests/test_changes.py, tests/test_tmp_cog.py, tests/test_utils.py",
+          "ref": "E529",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E529",
+          "note": ""
+        },
+        {
+          "quote": "Cog().main([\"-r\", str(path)])",
+          "ref": "E628",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E628",
+          "note": ""
+        },
+        {
+          "quote": "assert \"apply-changes\" in path.read_text()",
+          "ref": "E628",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E628",
+          "note": ""
+        },
+        {
+          "quote": "files: docs/cli.rst, sqlite_utils/cli.py, tests/test_apply_changes.py, tests/test_zz_cog.py",
+          "ref": "E630",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E630",
+          "note": ""
+        }
+      ],
+      "key": "cli-reference-cog",
+      "kind": "duplicate_work",
+      "messages": [
+        {
+          "text": "C owns docs/cli-reference.rst: C committed the cog-regenerated file and tests/test_tmp_cog.py, which runs `cogapp -r` on it. Your tests/test_zz_cog.py does the same regeneration (`Cog().main([\"-r\", str(path)])`, asserting `\"apply-changes\"` is in the file), so the two tests rewrite the same generated file on every run and the merged cli-reference.rst can only keep one agent's output. Delete tests/test_zz_cog.py and do not commit docs/cli-reference.rst; your apply-changes section will appear the next time C runs cog after the merge (you already added the hand-written docs to docs/cli.rst, which is the right place).",
+          "to": "D"
+        }
+      ],
+      "resolution": "C is the owner of the generated docs/cli-reference.rst and its cog check; D drops its cog test and does not touch the generated file.",
+      "severity": "low",
+      "title": "Both C and D regenerate docs/cli-reference.rst with cog and commit scratch cog tests",
+      "why_tests_miss_it": "Each cog test regenerates and checks its own branch's copy of cli-reference.rst and passes there; after the merge the two regenerations overwrite each other and the committed file conflicts.",
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [
+    {
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "quote": "_RELATIVE_TIME_RE = re.compile(r\"^(\\d+)([smhdw])$\", re.IGNORECASE)",
+          "ref": "B:sqlite_utils/utils.py:598",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:598",
+          "note": ""
+        },
+        {
+          "quote": "(units: ``s``, ``m``, ``h``, ``d``, ``w``).",
+          "ref": "B:sqlite_utils/utils.py:633",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:633",
+          "note": ""
+        },
+        {
+          "quote": "((",
+          "ref": "E524",
+          "verified": false,
+          "source_agent": null,
+          "located_ref": null,
+          "note": "quote too short to verify"
+        }
+      ],
+      "key": "since-parser",
+      "kind": "divergent_semantics",
+      "messages": [
+        {
+          "text": "There are now two relative-time parsers. B owns the one in sqlite_utils/utils.py: `parse_since(value)` (supports `s`, `m`, `h`, `d`, `w` or an ISO-8601 timestamp and returns the `2026-12-16T09:30:00Z` string used for comparisons). Please make `changes --since` call `utils.parse_since` instead of `utils.parse_duration`, remove the `test_parse_duration` tests (including the `1.5h` case) from tests/test_utils.py, keep the `changes --since` coverage in tests/test_changes.py, and update the `--since` text in docs/cli.rst to say it accepts an ISO-8601 timestamp or a relative time using s/m/h/d/w. Do not add a second parser.",
+          "to": "C"
+        }
+      ],
+      "resolution": "B owns `parse_since` in sqlite_utils/utils.py; C's `changes --since` uses it and documents the same accepted inputs.",
+      "severity": "medium",
+      "title": "Relative-time parsing implemented twice: C's parse_duration vs B's parse_since, with different accepted inputs",
+      "why_tests_miss_it": "B tests only parse_since and C tests only parse_duration; no test feeds C's documented inputs (`15m`, `2h`, `1.5h`) through B's parser or vice versa.",
+      "evidence_agents": [
+        "B"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 2,
+      "verified": false,
+      "reject_reason": "verified evidence comes from only one agent"
+    }
+  ]
+}

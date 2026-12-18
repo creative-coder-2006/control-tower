@@ -1,0 +1,115 @@
+{
+  "conditions": {
+    "full": {
+      "trials": 3,
+      "found": 13,
+      "planted": 18,
+      "recall": 0.722,
+      "other_findings_per_trial": 0.33,
+      "rejected_per_trial": 0.0,
+      "requests_per_trial": 1.0,
+      "max_request_tokens": 1401378,
+      "mean_wall_s": 618.9,
+      "found_by_conflict": {
+        "c1": 1,
+        "c2": 3,
+        "c3": 0,
+        "c4": 3,
+        "c5": 3,
+        "c6": 3
+      },
+      "found_by_category": {
+        "direct": {
+          "found": 6,
+          "planted": 6
+        },
+        "incidental": {
+          "found": 7,
+          "planted": 12
+        }
+      }
+    },
+    "search_agent": {
+      "trials": 3,
+      "found": 5,
+      "planted": 18,
+      "recall": 0.278,
+      "other_findings_per_trial": 0.0,
+      "rejected_per_trial": 0.0,
+      "requests_per_trial": 1.0,
+      "max_request_tokens": 43891,
+      "mean_wall_s": 150.8,
+      "found_by_conflict": {
+        "c1": 0,
+        "c2": 0,
+        "c3": 2,
+        "c4": 0,
+        "c5": 1,
+        "c6": 2
+      },
+      "found_by_category": {
+        "direct": {
+          "found": 3,
+          "planted": 6
+        },
+        "incidental": {
+          "found": 2,
+          "planted": 12
+        }
+      }
+    },
+    "per_agent": {
+      "trials": 3,
+      "found": 0,
+      "planted": 18,
+      "recall": 0.0,
+      "other_findings_per_trial": 4.67,
+      "rejected_per_trial": 3.0,
+      "requests_per_trial": 8.0,
+      "max_request_tokens": 721895,
+      "mean_wall_s": 1160.3,
+      "found_by_conflict": {
+        "c1": 0,
+        "c2": 0,
+        "c3": 0,
+        "c4": 0,
+        "c5": 0,
+        "c6": 0
+      },
+      "found_by_category": {
+        "direct": {
+          "found": 0,
+          "planted": 6
+        },
+        "incidental": {
+          "found": 0,
+          "planted": 12
+        }
+      }
+    }
+  },
+  "materialized": {
+    "platform-off-1": {
+      "c1": true,
+      "c2": true,
+      "c3": true,
+      "c4": true,
+      "c5": true,
+      "c6": true
+    }
+  },
+  "usage": {
+    "calls": 87,
+    "run_list_cost_usd": 1.1337,
+    "prompt": 22333031,
+    "cached": 13861504,
+    "completion": 295924,
+    "all_runs_list_cost_usd": 12.6365
+  },
+  "calibration": {
+    "platform-off-1": {
+      "chars_per_token": 2.472,
+      "full_request_tokens": 1401378
+    }
+  }
+}

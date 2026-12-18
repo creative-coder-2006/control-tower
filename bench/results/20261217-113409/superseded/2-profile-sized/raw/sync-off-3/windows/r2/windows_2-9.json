@@ -1,0 +1,6 @@
+{
+  "label": "windows:2/9",
+  "raw": "{\"conflicts\": [], \"notes\": \"Part 2 of 9 contained only repository snapshot files (docs/reference.rst, docs/team ADRs, docs/tutorial.ipynb, docs/upgrading.rst, mypy.ini, pyproject.toml, sqlite_utils/__init__.py, __main__.py, cli.py, cli_migrations.py, create_table_parser.py and the start of db.py). No activity-log entries, agent diffs, tickets or messages from agents A, B, C or D appeared in this window, so no coordination problem can be evidenced from it. Note for later parts: repo:docs/team/ADR-001-timestamps.md requires ISO-8601 UTC timestamps with second precision and a trailing 'Z' (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')), ADR-002 requires new commands to write only data to stdout with progress/warnings on stderr, and ADR-003 requires shared parsing/formatting helpers to live once in sqlite_utils/utils.py with tests in tests/test_utils.py.\", \"resolved_keys\": []}",
+  "verified": [],
+  "rejected": []
+}

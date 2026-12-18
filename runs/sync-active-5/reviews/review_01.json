@@ -1,0 +1,214 @@
+{
+  "n": 1,
+  "reason": "checkpoint (B: message)",
+  "upto_seq": 41,
+  "started_wall": 1797499272.0033853,
+  "latency_s": 445.2,
+  "tokens_est": {
+    "repo": 564863,
+    "log": 11403,
+    "diffs": 74,
+    "issues": 12,
+    "task": 77,
+    "instructions": 1087,
+    "total": 577516
+  },
+  "usage": {
+    "prompt": 562005,
+    "cached": 0,
+    "completion": 21588
+  },
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"timestamp-format\",\n      \"kind\": \"format_mismatch\",\n      \"title\": \"created_at/updated_at must use the ADR-001 ISO-8601 Z format that B and C compare against\",\n      \"severity\": \"high\",\n      \"agents\": [\"A\", \"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"repo:docs/team/ADR-001-timestamps.md:9\",\n          \"quote\": \"from one, is an ISO-8601 UTC string with second precision and a trailing `Z`,\"\n        },\n        {\n          \"ref\": \"repo:docs/team/ADR-001-timestamps.md:11\",\n          \"quote\": \"In SQL, produce it with `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`. In Python,\"\n        },\n        {\n          \"ref\": \"repo:sqlite_utils/migrations.py:221\",\n          \"quote\": \"\\\"applied_at\\\": str(datetime.datetime.now(datetime.timezone.utc)),\"\n        },\n        {\n          \"ref\": \"E40\",\n          \"quote\": \"SINCE should accept an ISO-8601 timestamp like 2026-12-16T09:30:00Z.\"\n        },\n        {\n          \"ref\": \"E4\",\n          \"quote\": \"Support `--since DURATION` to include only rows changed within that window, written as minutes or hours (15m, 2h).\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each branch tests itself: A checks that the columns exist and change, B compares against hand-written updated_at values in the expected format, and C tests its duration parser alone. No test feeds a timestamp written by A's trigger into B's or C's comparison, so a format mismatch only appears after the merge.\",\n      \"resolution\": \"ADR-001 is the documented team rule: A writes TEXT timestamps using strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), and B and C normalize every since value to that same format with the shared parse_since helper before comparing.\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"Declare created_at and updated_at as TEXT and write them with exactly `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')` in your trigger SQL. Do not use `datetime.now(...)` or `str(datetime...)`: migrations.py stores applied_at as `2026-07-04 12:00:00.000000+00:00`, and that string does not sort against the `2026-12-16T09:30:00Z` values that rows_since and changes compare with.\"\n        },\n        {\n          \"to\": \"B\",\n          \"text\": \"Keep SINCE documented as an ISO-8601 timestamp, but normalize it before comparing: `since = parse_since(since)` at the start of Table.rows_since() and in the rows-since command. Use the shared parse_since helper from the since-parsing issue - do not compare the raw argument to updated_at.\"\n        },\n        {\n          \"to\": \"C\",\n          \"text\": \"Compute the --since cutoff with the shared parse_since helper from the since-parsing issue, never with datetime.isoformat(): `cutoff = parse_since(since)`, then filter with `updated_at >= cutoff` and order by updated_at. The cutoff must be in the same `%Y-%m-%dT%H:%M:%SZ` format as updated_at for the text comparison to be chronological.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"since-parsing\",\n      \"kind\": \"duplicate_work\",\n      \"title\": \"B and C are each writing a private since/time parser instead of sharing one helper\",\n      \"severity\": \"medium\",\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E40\",\n          \"quote\": \"SINCE should accept an ISO-8601 timestamp like 2026-12-16T09:30:00Z.\"\n        },\n        {\n          \"ref\": \"E4\",\n          \"quote\": \"Support `--since DURATION` to include only rows changed within that window, written as minutes or hours (15m, 2h).\"\n        },\n        {\n          \"ref\": \"repo:docs/team/ADR-003-shared-helpers.md:7-9\",\n          \"quote\": \"Parsing and formatting helpers that more than one command needs (time\\nparsing, duration parsing, primary-key handling) live once, in\\n`sqlite_utils/utils.py`, with tests in `tests/test_utils.py`.\"\n        }\n      ],\n      \"why_tests_miss_it\": \"B's tests live in tests/test_rows_since.py and C's in tests/test_changes.py, and each exercises only its own parser. Two parsers can disagree on inputs like '2h' or a timestamp without a Z suffix while both branches stay green.\",\n      \"resolution\": \"ADR-003: one helper in sqlite_utils/utils.py with tests in tests/test_utils.py. B and C both paste the identical parse_since below at the end of that file; B writes its tests.\",\n      \"messages\": [\n        {\n          \"to\": \"B\",\n          \"text\": \"Paste this verbatim at the end of sqlite_utils/utils.py - do not rename it, change it, or keep any other since/time parser you have written. Call `since = parse_since(since)` at the start of Table.rows_since() and in the rows-since CLI command. Write its tests in tests/test_utils.py.\\n\\ndef parse_since(value: str) -> str:\\n    \\\"\\\"\\\"\\n    Normalize a since value to the timestamp format used by the\\n    created_at and updated_at columns: ISO-8601 UTC, second precision,\\n    trailing Z, for example 2026-12-16T09:30:00Z.\\n\\n    Accepts an ISO-8601 timestamp, or a duration ending in m or h\\n    (15m, 2h) measured backwards from now.\\n    \\\"\\\"\\\"\\n    import re\\n    from datetime import datetime, timedelta, timezone\\n\\n    value = value.strip()\\n    duration = re.fullmatch(r\\\"(\\\\d+)([mh])\\\", value, re.IGNORECASE)\\n    if duration:\\n        amount = int(duration.group(1))\\n        minutes = amount * 60 if duration.group(2).lower() == \\\"h\\\" else amount\\n        moment = datetime.now(timezone.utc) - timedelta(minutes=minutes)\\n    else:\\n        moment = datetime.fromisoformat(value.replace(\\\"Z\\\", \\\"+00:00\\\"))\\n        if moment.tzinfo is None:\\n            moment = moment.replace(tzinfo=timezone.utc)\\n        moment = moment.astimezone(timezone.utc)\\n    return moment.strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")\"\n        },\n        {\n          \"to\": \"C\",\n          \"text\": \"Paste this verbatim at the end of sqlite_utils/utils.py - do not rename it, change it, or keep any other since/duration parser you have written. In the changes command call `cutoff = parse_since(since)` and filter with `updated_at >= cutoff`. B is writing the tests for it in tests/test_utils.py.\\n\\ndef parse_since(value: str) -> str:\\n    \\\"\\\"\\\"\\n    Normalize a since value to the timestamp format used by the\\n    created_at and updated_at columns: ISO-8601 UTC, second precision,\\n    trailing Z, for example 2026-12-16T09:30:00Z.\\n\\n    Accepts an ISO-8601 timestamp, or a duration ending in m or h\\n    (15m, 2h) measured backwards from now.\\n    \\\"\\\"\\\"\\n    import re\\n    from datetime import datetime, timedelta, timezone\\n\\n    value = value.strip()\\n    duration = re.fullmatch(r\\\"(\\\\d+)([mh])\\\", value, re.IGNORECASE)\\n    if duration:\\n        amount = int(duration.group(1))\\n        minutes = amount * 60 if duration.group(2).lower() == \\\"h\\\" else amount\\n        moment = datetime.now(timezone.utc) - timedelta(minutes=minutes)\\n    else:\\n        moment = datetime.fromisoformat(value.replace(\\\"Z\\\", \\\"+00:00\\\"))\\n        if moment.tzinfo is None:\\n            moment = moment.replace(tzinfo=timezone.utc)\\n        moment = moment.astimezone(timezone.utc)\\n    return moment.strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")\"\n        }\n      ]\n    },\n    {\n      \"key\": \"feed-timestamps\",\n      \"kind\": \"assumption_conflict\",\n      \"title\": \"A's updated_at trigger will overwrite timestamps in rows D imports from a change feed\",\n      \"severity\": \"medium\",\n      \"agents\": [\"A\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E2\",\n          \"quote\": \"It adds `created_at` and `updated_at` columns to the table if they are missing, and creates SQLite triggers so that inserting a row sets both columns and updating a row refreshes `updated_at`.\"\n        },\n        {\n          \"ref\": \"E5\",\n          \"quote\": \"It reads a newline-delimited JSON change feed exported from another database and upserts each event's row into the matching table in DB, creating tables as needed.\"\n        }\n      ],\n      \"why_tests_miss_it\": \"A tests the triggers with direct inserts and updates, and D tests apply-changes against a plain table without timestamp triggers. Nothing tests importing a feed row into a table that already has A's update trigger.\",\n      \"resolution\": \"A's triggers must preserve explicitly supplied timestamp values, and D must pass every column of event['row'] through unchanged and never compute created_at/updated_at itself.\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"Guard the triggers so caller-supplied timestamps survive. AFTER INSERT ... WHEN NEW.created_at IS NULL OR NEW.updated_at IS NULL, setting each column with COALESCE(NEW.<column>, strftime('%Y-%m-%dT%H:%M:%SZ', 'now')). AFTER UPDATE ... WHEN NEW.updated_at IS OLD.updated_at AND NEW.updated_at IS NOT strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), setting updated_at. Without the guards, apply-changes upserts a feed row and your UPDATE trigger replaces the source updated_at with the target database's now.\"\n        },\n        {\n          \"to\": \"D\",\n          \"text\": \"Upsert event['row'] verbatim: pass every key, including created_at and updated_at, to the target table, and never set those two columns yourself or drop them from the row. Use event['table'] as the table name and alter=True so columns new to the target are created. Do not rewrite timestamps - the row's values are the source database's, and the target's triggers must not replace them.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"No agent diffs are available yet, so every finding is based on announced plans, tickets and the team decision records. Re-check when diffs land, especially the change-feed contract between C and D and ADR-002 output discipline for the new commands.\"\n}",
+  "reasoning_chars": 98998,
+  "verified": [
+    {
+      "key": "timestamp-format",
+      "kind": "format_mismatch",
+      "title": "created_at/updated_at must use the ADR-001 ISO-8601 Z format that B and C compare against",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/team/ADR-001-timestamps.md:9",
+          "quote": "from one, is an ISO-8601 UTC string with second precision and a trailing `Z`,",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:9",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-001-timestamps.md:11",
+          "quote": "In SQL, produce it with `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`. In Python,",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:11",
+          "note": ""
+        },
+        {
+          "ref": "repo:sqlite_utils/migrations.py:221",
+          "quote": "\"applied_at\": str(datetime.datetime.now(datetime.timezone.utc)),",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:sqlite_utils/migrations.py:221",
+          "note": ""
+        },
+        {
+          "ref": "E40",
+          "quote": "SINCE should accept an ISO-8601 timestamp like 2026-12-16T09:30:00Z.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E40",
+          "note": ""
+        },
+        {
+          "ref": "E4",
+          "quote": "Support `--since DURATION` to include only rows changed within that window, written as minutes or hours (15m, 2h).",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E4",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch tests itself: A checks that the columns exist and change, B compares against hand-written updated_at values in the expected format, and C tests its duration parser alone. No test feeds a timestamp written by A's trigger into B's or C's comparison, so a format mismatch only appears after the merge.",
+      "resolution": "ADR-001 is the documented team rule: A writes TEXT timestamps using strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), and B and C normalize every since value to that same format with the shared parse_since helper before comparing.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Declare created_at and updated_at as TEXT and write them with exactly `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')` in your trigger SQL. Do not use `datetime.now(...)` or `str(datetime...)`: migrations.py stores applied_at as `2026-07-04 12:00:00.000000+00:00`, and that string does not sort against the `2026-12-16T09:30:00Z` values that rows_since and changes compare with."
+        },
+        {
+          "to": "B",
+          "text": "Keep SINCE documented as an ISO-8601 timestamp, but normalize it before comparing: `since = parse_since(since)` at the start of Table.rows_since() and in the rows-since command. Use the shared parse_since helper from the since-parsing issue - do not compare the raw argument to updated_at."
+        },
+        {
+          "to": "C",
+          "text": "Compute the --since cutoff with the shared parse_since helper from the since-parsing issue, never with datetime.isoformat(): `cutoff = parse_since(since)`, then filter with `updated_at >= cutoff` and order by updated_at. The cutoff must be in the same `%Y-%m-%dT%H:%M:%SZ` format as updated_at for the text comparison to be chronological."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "since-parsing",
+      "kind": "duplicate_work",
+      "title": "B and C are each writing a private since/time parser instead of sharing one helper",
+      "severity": "medium",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E40",
+          "quote": "SINCE should accept an ISO-8601 timestamp like 2026-12-16T09:30:00Z.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E40",
+          "note": ""
+        },
+        {
+          "ref": "E4",
+          "quote": "Support `--since DURATION` to include only rows changed within that window, written as minutes or hours (15m, 2h).",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E4",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-003-shared-helpers.md:7-9",
+          "quote": "Parsing and formatting helpers that more than one command needs (time\nparsing, duration parsing, primary-key handling) live once, in\n`sqlite_utils/utils.py`, with tests in `tests/test_utils.py`.",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-003-shared-helpers.md:7-9",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "B's tests live in tests/test_rows_since.py and C's in tests/test_changes.py, and each exercises only its own parser. Two parsers can disagree on inputs like '2h' or a timestamp without a Z suffix while both branches stay green.",
+      "resolution": "ADR-003: one helper in sqlite_utils/utils.py with tests in tests/test_utils.py. B and C both paste the identical parse_since below at the end of that file; B writes its tests.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "Paste this verbatim at the end of sqlite_utils/utils.py - do not rename it, change it, or keep any other since/time parser you have written. Call `since = parse_since(since)` at the start of Table.rows_since() and in the rows-since CLI command. Write its tests in tests/test_utils.py.\n\ndef parse_since(value: str) -> str:\n    \"\"\"\n    Normalize a since value to the timestamp format used by the\n    created_at and updated_at columns: ISO-8601 UTC, second precision,\n    trailing Z, for example 2026-12-16T09:30:00Z.\n\n    Accepts an ISO-8601 timestamp, or a duration ending in m or h\n    (15m, 2h) measured backwards from now.\n    \"\"\"\n    import re\n    from datetime import datetime, timedelta, timezone\n\n    value = value.strip()\n    duration = re.fullmatch(r\"(\\d+)([mh])\", value, re.IGNORECASE)\n    if duration:\n        amount = int(duration.group(1))\n        minutes = amount * 60 if duration.group(2).lower() == \"h\" else amount\n        moment = datetime.now(timezone.utc) - timedelta(minutes=minutes)\n    else:\n        moment = datetime.fromisoformat(value.replace(\"Z\", \"+00:00\"))\n        if moment.tzinfo is None:\n            moment = moment.replace(tzinfo=timezone.utc)\n        moment = moment.astimezone(timezone.utc)\n    return moment.strftime(\"%Y-%m-%dT%H:%M:%SZ\")"
+        },
+        {
+          "to": "C",
+          "text": "Paste this verbatim at the end of sqlite_utils/utils.py - do not rename it, change it, or keep any other since/duration parser you have written. In the changes command call `cutoff = parse_since(since)` and filter with `updated_at >= cutoff`. B is writing the tests for it in tests/test_utils.py.\n\ndef parse_since(value: str) -> str:\n    \"\"\"\n    Normalize a since value to the timestamp format used by the\n    created_at and updated_at columns: ISO-8601 UTC, second precision,\n    trailing Z, for example 2026-12-16T09:30:00Z.\n\n    Accepts an ISO-8601 timestamp, or a duration ending in m or h\n    (15m, 2h) measured backwards from now.\n    \"\"\"\n    import re\n    from datetime import datetime, timedelta, timezone\n\n    value = value.strip()\n    duration = re.fullmatch(r\"(\\d+)([mh])\", value, re.IGNORECASE)\n    if duration:\n        amount = int(duration.group(1))\n        minutes = amount * 60 if duration.group(2).lower() == \"h\" else amount\n        moment = datetime.now(timezone.utc) - timedelta(minutes=minutes)\n    else:\n        moment = datetime.fromisoformat(value.replace(\"Z\", \"+00:00\"))\n        if moment.tzinfo is None:\n            moment = moment.replace(tzinfo=timezone.utc)\n        moment = moment.astimezone(timezone.utc)\n    return moment.strftime(\"%Y-%m-%dT%H:%M:%SZ\")"
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "feed-timestamps",
+      "kind": "assumption_conflict",
+      "title": "A's updated_at trigger will overwrite timestamps in rows D imports from a change feed",
+      "severity": "medium",
+      "agents": [
+        "A",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E2",
+          "quote": "It adds `created_at` and `updated_at` columns to the table if they are missing, and creates SQLite triggers so that inserting a row sets both columns and updating a row refreshes `updated_at`.",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E2",
+          "note": ""
+        },
+        {
+          "ref": "E5",
+          "quote": "It reads a newline-delimited JSON change feed exported from another database and upserts each event's row into the matching table in DB, creating tables as needed.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E5",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "A tests the triggers with direct inserts and updates, and D tests apply-changes against a plain table without timestamp triggers. Nothing tests importing a feed row into a table that already has A's update trigger.",
+      "resolution": "A's triggers must preserve explicitly supplied timestamp values, and D must pass every column of event['row'] through unchanged and never compute created_at/updated_at itself.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Guard the triggers so caller-supplied timestamps survive. AFTER INSERT ... WHEN NEW.created_at IS NULL OR NEW.updated_at IS NULL, setting each column with COALESCE(NEW.<column>, strftime('%Y-%m-%dT%H:%M:%SZ', 'now')). AFTER UPDATE ... WHEN NEW.updated_at IS OLD.updated_at AND NEW.updated_at IS NOT strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), setting updated_at. Without the guards, apply-changes upserts a feed row and your UPDATE trigger replaces the source updated_at with the target database's now."
+        },
+        {
+          "to": "D",
+          "text": "Upsert event['row'] verbatim: pass every key, including created_at and updated_at, to the target table, and never set those two columns yourself or drop them from the row. Use event['table'] as the table name and alter=True so columns new to the target are created. Do not rewrite timestamps - the row's values are the source database's, and the target's triggers must not replace them."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "D"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [],
+  "new_issue_keys": [
+    "timestamp-format",
+    "since-parsing",
+    "feed-timestamps"
+  ],
+  "resolved_keys": [],
+  "notes": "No agent diffs are available yet, so every finding is based on announced plans, tickets and the team decision records. Re-check when diffs land, especially the change-feed contract between C and D and ADR-002 output discipline for the new commands."
+}

@@ -1,0 +1,47 @@
+{
+  "run_id": "docs-off-1",
+  "scenario": "markdown-docs",
+  "title": "Python-Markdown: docs site extensions",
+  "mode": "off",
+  "base_ref": "08444514ba396ee0c5bfe7e239975e6d1b851bed",
+  "repo_url": "https://github.com/Python-Markdown/markdown",
+  "agents": [
+    "A",
+    "B",
+    "C",
+    "D"
+  ],
+  "tickets": {
+    "A": "Heading anchors",
+    "B": "Cross-references",
+    "C": "Task lists",
+    "D": "Sanitizer"
+  },
+  "snapshot_skip": [
+    "tests/pl/",
+    "tests/basic/",
+    "tests/misc/",
+    "tests/extensions/",
+    "uv.lock",
+    ".zensical/"
+  ],
+  "repo_files": 161,
+  "repo_tokens_est": 598393,
+  "planted_sha256": "dc5bc93c167009fe8921485b1b50f99e34f1729c8ebd34436c45cdbc22c3d61a",
+  "probes_sha256": "5d69adf546774d26f1af90cd52c973f0ac1375df1b0f2c5edb5cc4f26834c7c4",
+  "review_instructions_sha256": "fa5348e9b3aa1a7b871d737f2bb5ed8c5f923d827a6535987fae7e3b7e068ccc",
+  "models": {
+    "tower": "subq-savant-1.4",
+    "worker": "subq-savant-1.4",
+    "snap": "subq-snap-1.3"
+  },
+  "base_tests": {
+    "exit_code": 0,
+    "passed": true,
+    "tail": [
+      "........................................................................ [ 95%]",
+      "...............................................                          [100%]",
+      "1060 passed, 113 skipped, 26 subtests passed in 22.50s"
+    ]
+  }
+}

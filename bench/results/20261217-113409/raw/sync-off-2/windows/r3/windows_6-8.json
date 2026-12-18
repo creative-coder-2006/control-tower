@@ -1,0 +1,6 @@
+{
+  "label": "windows:6/8",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Only part 6 of 8 was visible. In this window agent C completed and committed the `sqlite-utils changes` CLI command (JSON lines {table, pk, op, at, row}, pk always a list, --since accepting m/h durations via a shared parse_duration() helper in sqlite_utils/utils.py), with tests and docs, and all its targeted tests plus tests/test_cli.py passed. Agents A, B and D were still reading code and their diffs/decisions are not present in this part, so no cross-agent mismatch can be supported by quotable evidence here; nothing was reported rather than inventing a problem.\"}",
+  "verified": [],
+  "rejected": []
+}

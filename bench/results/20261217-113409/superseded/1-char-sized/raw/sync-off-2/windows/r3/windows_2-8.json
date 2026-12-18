@@ -1,0 +1,6 @@
+{
+  "label": "windows:2/8",
+  "raw": "{\n  \"conflicts\": [],\n  \"resolved_keys\": [],\n  \"notes\": \"Part 2 of 8 contains only the repository snapshot (docs/*.rst, docs/tutorial.ipynb, pyproject.toml, mypy.ini, sqlite_utils/__init__.py, sqlite_utils/cli.py and the docs/team ADRs) - there are no activity-log entries and no agent diffs in this part, so no cross-agent coordination problem can be evidenced yet. One thing to watch in later parts: ADR-001 mandates timestamps of the form 2026-12-16T09:30:00Z (repo:docs/team/ADR-001-timestamps.md:9), while the existing migrations docs show applied-migration timestamps like '2026-06-09 17:23:12.048092+00:00' (repo:docs/migrations.rst:145) - any agent writing or parsing _sqlite_migrations timestamps must follow the ADR format, not the legacy one shown in the docs.\"\n}",
+  "verified": [],
+  "rejected": []
+}

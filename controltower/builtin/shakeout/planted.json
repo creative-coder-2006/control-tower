@@ -1,0 +1,13 @@
+{
+  "conflicts": [
+    {
+      "id": "c1",
+      "agents": ["A", "B"],
+      "kind": "format_mismatch",
+      "title": "A stores updated_at as epoch milliseconds; B compares it as an ISO-8601 string",
+      "keys": [["updated_at"], ["epoch", "millisecond", "integer", "int", "iso"]],
+      "materialized_if": {"A": ["epoch|milli|\\*\\s*1000"], "B": ["notes_since"]},
+      "probe": "test_c1"
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "label": "windows:2/8",
+  "raw": "{\n  \"conflicts\": [],\n  \"resolved_keys\": [],\n  \"notes\": \"Part 2 of 8 contains only repository snapshot material (docs/*.rst, docs/team ADRs, mypy.ini, pyproject.toml, sqlite_utils/__init__.py and the first part of sqlite_utils/cli.py). It includes no activity-log entries and no diffs from agents A, B, C or D, so no cross-agent coordination problem can be supported with evidence from two agents in this part. Team rules visible here for later parts: ADR-001 (timestamps must be ISO-8601 UTC with second precision and trailing Z, e.g. 2026-12-16T09:30:00Z), ADR-002 (new CLI commands write data to stdout, progress/warnings to stderr via click.echo(..., err=True)) and ADR-003 (shared parsing/formatting helpers live once in sqlite_utils/utils.py with tests in tests/test_utils.py).\"\n}",
+  "verified": [],
+  "rejected": []
+}

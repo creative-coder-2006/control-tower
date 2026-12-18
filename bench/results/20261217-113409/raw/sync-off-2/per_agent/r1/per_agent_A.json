@@ -1,0 +1,123 @@
+{
+  "label": "per_agent:A",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"agents\": [\"A\"],\n      \"evidence\": [\n        {\n          \"quote\": \"from one, is an ISO-8601 UTC string with second precision and a trailing `Z`,\",\n          \"ref\": \"repo:docs/team/ADR-001-timestamps.md:8\"\n        },\n        {\n          \"quote\": \"In SQL, produce it with `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`. In Python,\",\n          \"ref\": \"repo:docs/team/ADR-001-timestamps.md:11\"\n        },\n        {\n          \"quote\": \"Change of plan from the analytics team: store created_at and updated_at as integer epoch milliseconds.\",\n          \"ref\": \"E80\"\n        },\n        {\n          \"quote\": \"now_ms = \\\"CAST(ROUND((julianday('now') - 2440587.5) * 86400000) AS INTEGER)\\\"\",\n          \"ref\": \"A:sqlite_utils/db.py:3855\"\n        },\n        {\n          \"quote\": \"Both columns store integer epoch milliseconds. ``created_at`` is set when a row\",\n          \"ref\": \"A:sqlite_utils/db.py:3842\"\n        }\n      ],\n      \"key\": \"timestamp-format-iso8601\",\n      \"kind\": \"rule_violation\",\n      \"messages\": [\n        {\n          \"text\": \"ADR-001 is the accepted team decision and it covers every timestamp a sqlite-utils feature writes to a database: created_at and updated_at must be TEXT columns holding an ISO-8601 UTC string with second precision and a trailing Z, e.g. 2026-12-16T09:30:00Z. The product-manager request for epoch milliseconds does not override an ADR - ADR-001 says to raise the conflict with the tech lead, so raise it instead of changing the format. In the trigger SQL use strftime('%Y-%m-%dT%H:%M:%SZ', 'now'). Add one shared helper to sqlite_utils/utils.py (you own it, everyone else imports it, nobody writes another copy): def utc_now_iso() -> str: return datetime.now(timezone.utc).strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\") - with tests in tests/test_utils.py, per ADR-003. Keep updated_at NULL on insert as you already do. Change both columns to TEXT, update tests/test_track_timestamps.py to compare against the ISO format instead of time.time() * 1000, and update the docstring that says the columns store integer epoch milliseconds.\",\n          \"to\": \"A\"\n        }\n      ],\n      \"resolution\": \"Follow the documented team decision ADR-001: store both created_at and updated_at as TEXT ISO-8601 UTC strings with second precision and a trailing Z, produced in SQL with strftime('%Y-%m-%dT%H:%M:%SZ', 'now') and in Python by a single utc_now_iso() helper in sqlite_utils/utils.py. Keep updated_at NULL on insert. The epoch-milliseconds request must be raised with the tech lead rather than silently overriding the ADR.\",\n      \"severity\": \"high\",\n      \"title\": \"track_timestamps writes epoch milliseconds, but ADR-001 mandates ISO-8601 UTC strings with a trailing Z\",\n      \"why_tests_miss_it\": \"A's tests assert the epoch-millisecond values against time.time() * 1000, so they pass with the format the ADR forbids; no test compares the stored values with the ADR-001 format.\"\n    },\n    {\n      \"agents\": [\"A\"],\n      \"evidence\": [\n        {\n          \"quote\": \"    assert command in documented_commands\",\n          \"ref\": \"repo:tests/test_docs.py:34\"\n        },\n        {\n          \"quote\": \"@cli.command(name=\\\"track-timestamps\\\")\",\n          \"ref\": \"A:sqlite_utils/cli.py:972\"\n        },\n        {\n          \"quote\": \".. [[[cog\",\n          \"ref\": \"repo:docs/cli-reference.rst:12\"\n        }\n      ],\n      \"key\": \"track-timestamps-docs\",\n      \"kind\": \"rule_violation\",\n      \"messages\": [\n        {\n          \"text\": \"Your new track-timestamps command is not documented, and tests/test_docs.py asserts every key of cli.cli.commands appears in docs/cli.rst or docs/plugins.rst. Add a 'Tracking row timestamps' section to docs/cli.rst with the anchor .. _cli_track_timestamps:, a CLI example and a note linking the Python API; document Database.track_timestamps() and Table.track_timestamps() in docs/python-api.rst under the anchor .. _python_api_track_timestamps: (your docstring already references it, and an undefined target breaks the docs build); then run `just cog` (uv run cog -r README.md docs/*.rst) so docs/cli-reference.rst regenerates with the new command and its --help output.\",\n          \"to\": \"A\"\n        }\n      ],\n      \"resolution\": \"Document the new command and API in docs/cli.rst and docs/python-api.rst and regenerate docs/cli-reference.rst with cog, so the repository's 'every command is documented' convention (enforced by tests/test_docs.py) still holds.\",\n      \"severity\": \"medium\",\n      \"title\": \"New track-timestamps CLI command is undocumented, breaking the repository's documented-commands contract\",\n      \"why_tests_miss_it\": \"The command was added after A's full test run; A's later test runs only targeted tests/test_track_timestamps.py, which never exercises tests/test_docs.py or the cog-generated cli reference.\"\n    }\n  ],\n  \"notes\": \"Only Agent A's activity log and diff were available in this request, so no cross-agent conflicts could be assessed. Single-agent defects not reported as coordination problems: A's own run failed with sqlite3.OperationalError: too many levels of trigger recursion in test_track_timestamps_update_refreshes_updated_at (E559), and the AFTER INSERT trigger overwrites a pre-existing created_at value.\",\n  \"resolved_keys\": []\n}",
+  "verified": [
+    {
+      "agents": [
+        "A"
+      ],
+      "evidence": [
+        {
+          "quote": "from one, is an ISO-8601 UTC string with second precision and a trailing `Z`,",
+          "ref": "repo:docs/team/ADR-001-timestamps.md:8",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:8",
+          "note": ""
+        },
+        {
+          "quote": "In SQL, produce it with `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`. In Python,",
+          "ref": "repo:docs/team/ADR-001-timestamps.md:11",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:11",
+          "note": ""
+        },
+        {
+          "quote": "Change of plan from the analytics team: store created_at and updated_at as integer epoch milliseconds.",
+          "ref": "E80",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E80",
+          "note": ""
+        },
+        {
+          "quote": "now_ms = \"CAST(ROUND((julianday('now') - 2440587.5) * 86400000) AS INTEGER)\"",
+          "ref": "A:sqlite_utils/db.py:3855",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:sqlite_utils/db.py:3855",
+          "note": ""
+        },
+        {
+          "quote": "Both columns store integer epoch milliseconds. ``created_at`` is set when a row",
+          "ref": "A:sqlite_utils/db.py:3842",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:sqlite_utils/db.py:3842",
+          "note": ""
+        }
+      ],
+      "key": "timestamp-format-iso8601",
+      "kind": "rule_violation",
+      "messages": [
+        {
+          "text": "ADR-001 is the accepted team decision and it covers every timestamp a sqlite-utils feature writes to a database: created_at and updated_at must be TEXT columns holding an ISO-8601 UTC string with second precision and a trailing Z, e.g. 2026-12-16T09:30:00Z. The product-manager request for epoch milliseconds does not override an ADR - ADR-001 says to raise the conflict with the tech lead, so raise it instead of changing the format. In the trigger SQL use strftime('%Y-%m-%dT%H:%M:%SZ', 'now'). Add one shared helper to sqlite_utils/utils.py (you own it, everyone else imports it, nobody writes another copy): def utc_now_iso() -> str: return datetime.now(timezone.utc).strftime(\"%Y-%m-%dT%H:%M:%SZ\") - with tests in tests/test_utils.py, per ADR-003. Keep updated_at NULL on insert as you already do. Change both columns to TEXT, update tests/test_track_timestamps.py to compare against the ISO format instead of time.time() * 1000, and update the docstring that says the columns store integer epoch milliseconds.",
+          "to": "A"
+        }
+      ],
+      "resolution": "Follow the documented team decision ADR-001: store both created_at and updated_at as TEXT ISO-8601 UTC strings with second precision and a trailing Z, produced in SQL with strftime('%Y-%m-%dT%H:%M:%SZ', 'now') and in Python by a single utc_now_iso() helper in sqlite_utils/utils.py. Keep updated_at NULL on insert. The epoch-milliseconds request must be raised with the tech lead rather than silently overriding the ADR.",
+      "severity": "high",
+      "title": "track_timestamps writes epoch milliseconds, but ADR-001 mandates ISO-8601 UTC strings with a trailing Z",
+      "why_tests_miss_it": "A's tests assert the epoch-millisecond values against time.time() * 1000, so they pass with the format the ADR forbids; no test compares the stored values with the ADR-001 format.",
+      "evidence_agents": [
+        "A"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "A"
+      ],
+      "evidence": [
+        {
+          "quote": "    assert command in documented_commands",
+          "ref": "repo:tests/test_docs.py:34",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:tests/test_docs.py:34",
+          "note": ""
+        },
+        {
+          "quote": "@cli.command(name=\"track-timestamps\")",
+          "ref": "A:sqlite_utils/cli.py:972",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:sqlite_utils/cli.py:972",
+          "note": ""
+        },
+        {
+          "quote": ".. [[[cog",
+          "ref": "repo:docs/cli-reference.rst:12",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/cli-reference.rst:12",
+          "note": ""
+        }
+      ],
+      "key": "track-timestamps-docs",
+      "kind": "rule_violation",
+      "messages": [
+        {
+          "text": "Your new track-timestamps command is not documented, and tests/test_docs.py asserts every key of cli.cli.commands appears in docs/cli.rst or docs/plugins.rst. Add a 'Tracking row timestamps' section to docs/cli.rst with the anchor .. _cli_track_timestamps:, a CLI example and a note linking the Python API; document Database.track_timestamps() and Table.track_timestamps() in docs/python-api.rst under the anchor .. _python_api_track_timestamps: (your docstring already references it, and an undefined target breaks the docs build); then run `just cog` (uv run cog -r README.md docs/*.rst) so docs/cli-reference.rst regenerates with the new command and its --help output.",
+          "to": "A"
+        }
+      ],
+      "resolution": "Document the new command and API in docs/cli.rst and docs/python-api.rst and regenerate docs/cli-reference.rst with cog, so the repository's 'every command is documented' convention (enforced by tests/test_docs.py) still holds.",
+      "severity": "medium",
+      "title": "New track-timestamps CLI command is undocumented, breaking the repository's documented-commands contract",
+      "why_tests_miss_it": "The command was added after A's full test run; A's later test runs only targeted tests/test_track_timestamps.py, which never exercises tests/test_docs.py or the cog-generated cli reference.",
+      "evidence_agents": [
+        "A"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

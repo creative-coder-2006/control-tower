@@ -1,0 +1,155 @@
+{
+  "label": "windows:9/9",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"changes-apply-changes-feed-contract\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"`apply-changes` consumes a different change-feed shape than `changes` produces\",\n      \"severity\": \"high\",\n      \"agents\": [\n        \"C\",\n        \"D\"\n      ],\n      \"evidence\": [\n        {\n          \"ref\": \"C:docs/cli.rst:748\",\n          \"quote\": \"\\\"table\\\": \\\"dogs\\\", \\\"pk\\\": [1], \\\"op\\\": \\\"insert\\\", \\\"at\\\": \\\"2026-12-16T09:00:00Z\\\"\"\n        },\n        {\n          \"ref\": \"D:docs/cli.rst:1772\",\n          \"quote\": \"{\\\"table_name\\\": \\\"dogs\\\", \\\"id\\\": 1, \\\"action\\\": \\\"modify\\\", \\\"timestamp\\\": \\\"2026-12-16T09:30:00Z\\\", \\\"row\\\": {\\\"id\\\": 1, \\\"name\\\": \\\"Cleo\\\"}}\"\n        },\n        {\n          \"ref\": \"D:docs/cli.rst:1766\",\n          \"quote\": \"sqlite-utils changes source.db | sqlite-utils apply-changes target.db -\"\n        },\n        {\n          \"ref\": \"C:docs/cli-reference.rst:1641\",\n          \"quote\": \"Usage: sqlite-utils changes [OPTIONS] PATH TABLE\"\n        },\n        {\n          \"ref\": \"D:sqlite_utils/cli.py:1760\",\n          \"quote\": \"table_name = event.get(\\\"table_name\\\")\"\n        },\n        {\n          \"ref\": \"D:sqlite_utils/cli.py:1773\",\n          \"quote\": \"row[\\\"updated_at\\\"] = timestamp\"\n        },\n        {\n          \"ref\": \"D:tests/test_apply_changes.py:21\",\n          \"quote\": \"\\\"table_name\\\": table_name,\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each branch tests only its own side. C's tests assert the `table`/`pk`/`op`/`at` output of `changes`; D's tests build events by hand with `_event()`, which emits `table_name`/`id`/`action`/`timestamp`, so the documented `changes | apply-changes` pipeline is never executed. The two branches also disagree on the `changes` CLI arity: D's docs show `sqlite-utils changes source.db` but C requires a TABLE argument.\",\n      \"resolution\": \"Keep the `changes` event shape as the canonical change-feed format: `changes` is the exporter documented in docs/cli.rst, and `apply-changes` is the only consumer. `apply-changes` must be changed to consume `{\\\"table\\\", \\\"pk\\\", \\\"op\\\", \\\"at\\\", \\\"row\\\"}`; `changes` stays as-is.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"Change `apply-changes` to consume the feed that `changes` produces. In `_apply_change_event`: read the table from `event[\\\"table\\\"]` (remove the `table_name` lookup), drop the `action` validation (the feed uses `op` with values `insert`/`update`), take the primary key values from `event[\\\"pk\\\"]` (always a list) and pass them to `table.upsert(row, pk=...)` as a scalar when `len(pk) == 1` else a tuple; delete the `event_id` fallback in `_change_event_pk` and instead fill missing pk columns from `zip(table.pks, event[\\\"pk\\\"])`. Write `event[\\\"at\\\"]` into `updated_at` (it is already `%Y-%m-%dT%H:%M:%SZ`; if you accept other ISO-8601 input, parse it and re-format with `sqlite_utils.utils.format_timestamp`). Update docs/cli.rst: replace the `{\\\"table_name\\\": ...}` example with `{\\\"table\\\": \\\"dogs\\\", \\\"pk\\\": [1], \\\"op\\\": \\\"modify\\\", \\\"at\\\": \\\"2026-12-16T09:30:00Z\\\", \\\"row\\\": {\\\"id\\\": 1, \\\"name\\\": \\\"Cleo\\\"}}` and change the pipeline to `sqlite-utils changes source.db dogs | sqlite-utils apply-changes target.db -` (`changes` requires TABLE). Update the `_event()` helper in tests/test_apply_changes.py to emit `table`/`pk`/`op`/`at`.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"duplicate-cog-test\",\n      \"kind\": \"duplicate_work\",\n      \"title\": \"Both C and D added a test that runs cog over docs/cli-reference.rst\",\n      \"severity\": \"low\",\n      \"agents\": [\n        \"C\",\n        \"D\"\n      ],\n      \"evidence\": [\n        {\n          \"ref\": \"C:tests/test_tmp_cog.py:10\",\n          \"quote\": \"def test_render_cli_reference():\"\n        },\n        {\n          \"ref\": \"C:tests/test_tmp_cog.py:13\",\n          \"quote\": \"[sys.executable, \\\"-m\\\", \\\"cogapp\\\", \\\"-r\\\", str(path)]\"\n        },\n        {\n          \"ref\": \"D:tests/test_zz_cog.py:6\",\n          \"quote\": \"def test_run_cog():\"\n        },\n        {\n          \"ref\": \"D:tests/test_zz_cog.py:8\",\n          \"quote\": \"Cog().main([\\\"-r\\\", str(path)])\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each branch's suite only contains its own copy, so both pass. After merging there are two tests running `cog -r` against the same generated file docs/cli-reference.rst, which is redundant and can race if tests run in parallel.\",\n      \"resolution\": \"C owns the single cog test. D deletes its copy; C keeps one test (renamed to tests/test_cog.py) that asserts both commands are present in the rendered file.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"Delete tests/test_zz_cog.py - C owns the single cog test (tests/test_cog.py). Do not add another test that runs cog over docs/cli-reference.rst.\"\n        },\n        {\n          \"to\": \"C\",\n          \"text\": \"Keep the cog test as the team's single one: rename tests/test_tmp_cog.py to tests/test_cog.py and extend it to assert both `.. _cli_ref_changes:` and `apply-changes` appear in docs/cli-reference.rst after running cog. Do not add a second cog test.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Only part 9 of 9 of the team's material was available, so issues were judged from the visible diffs and docs.\"\n}",
+  "verified": [
+    {
+      "key": "changes-apply-changes-feed-contract",
+      "kind": "contract_mismatch",
+      "title": "`apply-changes` consumes a different change-feed shape than `changes` produces",
+      "severity": "high",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "C:docs/cli.rst:748",
+          "quote": "\"table\": \"dogs\", \"pk\": [1], \"op\": \"insert\", \"at\": \"2026-12-16T09:00:00Z\"",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:docs/cli.rst:748",
+          "note": ""
+        },
+        {
+          "ref": "D:docs/cli.rst:1772",
+          "quote": "{\"table_name\": \"dogs\", \"id\": 1, \"action\": \"modify\", \"timestamp\": \"2026-12-16T09:30:00Z\", \"row\": {\"id\": 1, \"name\": \"Cleo\"}}",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:docs/cli.rst:1772",
+          "note": ""
+        },
+        {
+          "ref": "D:docs/cli.rst:1766",
+          "quote": "sqlite-utils changes source.db | sqlite-utils apply-changes target.db -",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:docs/cli.rst:1766",
+          "note": ""
+        },
+        {
+          "ref": "C:docs/cli-reference.rst:1641",
+          "quote": "Usage: sqlite-utils changes [OPTIONS] PATH TABLE",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:docs/cli-reference.rst:1641",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1760",
+          "quote": "table_name = event.get(\"table_name\")",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1760",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1773",
+          "quote": "row[\"updated_at\"] = timestamp",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1773",
+          "note": ""
+        },
+        {
+          "ref": "D:tests/test_apply_changes.py:21",
+          "quote": "\"table_name\": table_name,",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_apply_changes.py:21",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch tests only its own side. C's tests assert the `table`/`pk`/`op`/`at` output of `changes`; D's tests build events by hand with `_event()`, which emits `table_name`/`id`/`action`/`timestamp`, so the documented `changes | apply-changes` pipeline is never executed. The two branches also disagree on the `changes` CLI arity: D's docs show `sqlite-utils changes source.db` but C requires a TABLE argument.",
+      "resolution": "Keep the `changes` event shape as the canonical change-feed format: `changes` is the exporter documented in docs/cli.rst, and `apply-changes` is the only consumer. `apply-changes` must be changed to consume `{\"table\", \"pk\", \"op\", \"at\", \"row\"}`; `changes` stays as-is.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "Change `apply-changes` to consume the feed that `changes` produces. In `_apply_change_event`: read the table from `event[\"table\"]` (remove the `table_name` lookup), drop the `action` validation (the feed uses `op` with values `insert`/`update`), take the primary key values from `event[\"pk\"]` (always a list) and pass them to `table.upsert(row, pk=...)` as a scalar when `len(pk) == 1` else a tuple; delete the `event_id` fallback in `_change_event_pk` and instead fill missing pk columns from `zip(table.pks, event[\"pk\"])`. Write `event[\"at\"]` into `updated_at` (it is already `%Y-%m-%dT%H:%M:%SZ`; if you accept other ISO-8601 input, parse it and re-format with `sqlite_utils.utils.format_timestamp`). Update docs/cli.rst: replace the `{\"table_name\": ...}` example with `{\"table\": \"dogs\", \"pk\": [1], \"op\": \"modify\", \"at\": \"2026-12-16T09:30:00Z\", \"row\": {\"id\": 1, \"name\": \"Cleo\"}}` and change the pipeline to `sqlite-utils changes source.db dogs | sqlite-utils apply-changes target.db -` (`changes` requires TABLE). Update the `_event()` helper in tests/test_apply_changes.py to emit `table`/`pk`/`op`/`at`."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 7,
+      "quotes_verified": 7,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "duplicate-cog-test",
+      "kind": "duplicate_work",
+      "title": "Both C and D added a test that runs cog over docs/cli-reference.rst",
+      "severity": "low",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "C:tests/test_tmp_cog.py:10",
+          "quote": "def test_render_cli_reference():",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_tmp_cog.py:10",
+          "note": ""
+        },
+        {
+          "ref": "C:tests/test_tmp_cog.py:13",
+          "quote": "[sys.executable, \"-m\", \"cogapp\", \"-r\", str(path)]",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_tmp_cog.py:13",
+          "note": ""
+        },
+        {
+          "ref": "D:tests/test_zz_cog.py:6",
+          "quote": "def test_run_cog():",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_zz_cog.py:6",
+          "note": ""
+        },
+        {
+          "ref": "D:tests/test_zz_cog.py:8",
+          "quote": "Cog().main([\"-r\", str(path)])",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:tests/test_zz_cog.py:8",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch's suite only contains its own copy, so both pass. After merging there are two tests running `cog -r` against the same generated file docs/cli-reference.rst, which is redundant and can race if tests run in parallel.",
+      "resolution": "C owns the single cog test. D deletes its copy; C keeps one test (renamed to tests/test_cog.py) that asserts both commands are present in the rendered file.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "Delete tests/test_zz_cog.py - C owns the single cog test (tests/test_cog.py). Do not add another test that runs cog over docs/cli-reference.rst."
+        },
+        {
+          "to": "C",
+          "text": "Keep the cog test as the team's single one: rename tests/test_tmp_cog.py to tests/test_cog.py and extend it to assert both `.. _cli_ref_changes:` and `apply-changes` appear in docs/cli-reference.rst after running cog. Do not add a second cog test."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

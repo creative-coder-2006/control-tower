@@ -1,0 +1,111 @@
+{
+  "label": "windows:7/12",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"table-get-none-vs-notfound\",\n      \"kind\": \"assumption_conflict\",\n      \"title\": \"Table.get() will return None, but export --pk depends on NotFoundError\",\n      \"severity\": \"high\",\n      \"agents\": [\n        \"D\",\n        \"H\"\n      ],\n      \"evidence\": [\n        {\n          \"ref\": \"E561\",\n          \"quote\": \"Table.get() should return None when no row matches, instead of raising NotFoundError. Exceptions for a normal miss confuse people. Keep raising NotFoundError for the wrong number of primary key values.\"\n        },\n        {\n          \"ref\": \"E601\",\n          \"quote\": \"exports just that row via `Table.get()`, printing an error and exiting with status 1 when the row does not exist\"\n        }\n      ],\n      \"why_tests_miss_it\": \"H's export tests pass on H's branch because Table.get() there still raises NotFoundError; D's tests pass on D's branch because nothing there goes through export. The mismatch only appears after the branches merge.\",\n      \"resolution\": \"Follow the PM requirement: `Table.get()` returns `None` on a miss and still raises `NotFoundError` for a wrong number of pk values. D implements that and fixes the internal `update()`/`delete()` callers; H adapts export `--pk` to check for `None` and exit 1.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"Keep the PM's change: `Table.get()` returns `None` when no row matches and still raises `NotFoundError` when the wrong number of pk values is passed. Two follow-ups: (1) internal callers `sqlite_utils/db.py:4227` and `:4287` currently do `self.get(pk_values)` and rely on the exception - change them to `row = self.get(pk_values)` and `if row is None: raise NotFoundError(...)` so `update()` and `delete()` keep their current public behaviour. (2) Update tests/test_get.py and the docs/python-api.rst example that says a NotFoundError is raised.\"\n        },\n        {\n          \"to\": \"H\",\n          \"text\": \"D is changing `Table.get()` to return `None` on a miss instead of raising `NotFoundError` (PM request E561). In your export `--pk` path, replace the `except NotFoundError` handling with `row = db[table].get(pk)`; if `row is None`, print an error to stderr and exit with status 1 (for example `raise click.ClickException(...)`), keeping the documented exit-1 behaviour. Update the `--pk` not-found test in tests/test_export.py. Do not keep relying on the exception for a normal miss.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"audit-log-schema\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"_audit_log schema not agreed between audit-log writer and history command\",\n      \"severity\": \"medium\",\n      \"agents\": [\n        \"D\",\n        \"E\"\n      ],\n      \"evidence\": [\n        {\n          \"ref\": \"E411\",\n          \"quote\": \"a ``_audit_log`` table with the columns ``id``, ``table_name``, ``pk``, ``action`` and ``at``\"\n        },\n        {\n          \"ref\": \"E370\",\n          \"quote\": \"table_name = :table and cast(pk as text) = :pk\"\n        },\n        {\n          \"ref\": \"E514\",\n          \"quote\": \"Now I have a good picture. Let me implement the audit log in `Database`.\"\n        }\n      ],\n      \"why_tests_miss_it\": \"D's history tests create their own `_audit_log` table using D's assumed columns, so they pass; E's audit-log tests exercise E's writer only. After the merge, history queries the table E actually creates.\",\n      \"resolution\": \"Use D's already-documented schema as the single contract: `_audit_log(id INTEGER PRIMARY KEY, table_name TEXT, pk TEXT, action TEXT, at TEXT)`. `pk` is stored as text (`str(pk)` for single-column pks, JSON array text for compound pks) and `at` as an ISO-8601 UTC string. E implements the writer with those exact column names/types; D keeps the reader and tests on the same schema. If E's ticket names different columns, E stops and reports rather than silently diverging.\",\n      \"messages\": [\n        {\n          \"to\": \"E\",\n          \"text\": \"D's `history` command, docs/cli.rst and tests/test_history.py already assume the audit-log schema. Implement your Database audit log with exactly these columns and types: `_audit_log(id INTEGER PRIMARY KEY, table_name TEXT, pk TEXT, action TEXT, at TEXT)`. Store `pk` as text (`str(pk)` for single-column pks, JSON array text for compound pks) and `at` as an ISO-8601 UTC string. Do not rename columns; if your ticket specifies a different schema, report it instead of diverging.\"\n        },\n        {\n          \"to\": \"D\",\n          \"text\": \"E is implementing `_audit_log` in Database (E514). Keep your reader on the canonical schema `_audit_log(id INTEGER PRIMARY KEY, table_name TEXT, pk TEXT, action TEXT, at TEXT)` with `pk` stored as text and `at` ISO-8601. Your `cast(pk as text) = :pk` comparison is fine for text pks; make sure tests/test_history.py uses the same column names/types and does not invent a second schema. If E's merged schema differs, adjust history to the real schema.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Lower-severity overlaps not filed as conflicts: D and H both insert a docs section immediately after the same rows note in docs/cli.rst (E411, E485), which will produce a trivial merge conflict; D's history command exposes --load-extension (E370) while H's export command does not (E489).\"\n}",
+  "verified": [
+    {
+      "key": "table-get-none-vs-notfound",
+      "kind": "assumption_conflict",
+      "title": "Table.get() will return None, but export --pk depends on NotFoundError",
+      "severity": "high",
+      "agents": [
+        "D",
+        "H"
+      ],
+      "evidence": [
+        {
+          "ref": "E561",
+          "quote": "Table.get() should return None when no row matches, instead of raising NotFoundError. Exceptions for a normal miss confuse people. Keep raising NotFoundError for the wrong number of primary key values.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E561",
+          "note": ""
+        },
+        {
+          "ref": "E601",
+          "quote": "exports just that row via `Table.get()`, printing an error and exiting with status 1 when the row does not exist",
+          "verified": true,
+          "source_agent": "H",
+          "located_ref": "E601",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "H's export tests pass on H's branch because Table.get() there still raises NotFoundError; D's tests pass on D's branch because nothing there goes through export. The mismatch only appears after the branches merge.",
+      "resolution": "Follow the PM requirement: `Table.get()` returns `None` on a miss and still raises `NotFoundError` for a wrong number of pk values. D implements that and fixes the internal `update()`/`delete()` callers; H adapts export `--pk` to check for `None` and exit 1.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "Keep the PM's change: `Table.get()` returns `None` when no row matches and still raises `NotFoundError` when the wrong number of pk values is passed. Two follow-ups: (1) internal callers `sqlite_utils/db.py:4227` and `:4287` currently do `self.get(pk_values)` and rely on the exception - change them to `row = self.get(pk_values)` and `if row is None: raise NotFoundError(...)` so `update()` and `delete()` keep their current public behaviour. (2) Update tests/test_get.py and the docs/python-api.rst example that says a NotFoundError is raised."
+        },
+        {
+          "to": "H",
+          "text": "D is changing `Table.get()` to return `None` on a miss instead of raising `NotFoundError` (PM request E561). In your export `--pk` path, replace the `except NotFoundError` handling with `row = db[table].get(pk)`; if `row is None`, print an error to stderr and exit with status 1 (for example `raise click.ClickException(...)`), keeping the documented exit-1 behaviour. Update the `--pk` not-found test in tests/test_export.py. Do not keep relying on the exception for a normal miss."
+        }
+      ],
+      "evidence_agents": [
+        "D",
+        "H"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "audit-log-schema",
+      "kind": "contract_mismatch",
+      "title": "_audit_log schema not agreed between audit-log writer and history command",
+      "severity": "medium",
+      "agents": [
+        "D",
+        "E"
+      ],
+      "evidence": [
+        {
+          "ref": "E411",
+          "quote": "a ``_audit_log`` table with the columns ``id``, ``table_name``, ``pk``, ``action`` and ``at``",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E411",
+          "note": ""
+        },
+        {
+          "ref": "E370",
+          "quote": "table_name = :table and cast(pk as text) = :pk",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E370",
+          "note": ""
+        },
+        {
+          "ref": "E514",
+          "quote": "Now I have a good picture. Let me implement the audit log in `Database`.",
+          "verified": true,
+          "source_agent": "E",
+          "located_ref": "E514",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "D's history tests create their own `_audit_log` table using D's assumed columns, so they pass; E's audit-log tests exercise E's writer only. After the merge, history queries the table E actually creates.",
+      "resolution": "Use D's already-documented schema as the single contract: `_audit_log(id INTEGER PRIMARY KEY, table_name TEXT, pk TEXT, action TEXT, at TEXT)`. `pk` is stored as text (`str(pk)` for single-column pks, JSON array text for compound pks) and `at` as an ISO-8601 UTC string. E implements the writer with those exact column names/types; D keeps the reader and tests on the same schema. If E's ticket names different columns, E stops and reports rather than silently diverging.",
+      "messages": [
+        {
+          "to": "E",
+          "text": "D's `history` command, docs/cli.rst and tests/test_history.py already assume the audit-log schema. Implement your Database audit log with exactly these columns and types: `_audit_log(id INTEGER PRIMARY KEY, table_name TEXT, pk TEXT, action TEXT, at TEXT)`. Store `pk` as text (`str(pk)` for single-column pks, JSON array text for compound pks) and `at` as an ISO-8601 UTC string. Do not rename columns; if your ticket specifies a different schema, report it instead of diverging."
+        },
+        {
+          "to": "D",
+          "text": "E is implementing `_audit_log` in Database (E514). Keep your reader on the canonical schema `_audit_log(id INTEGER PRIMARY KEY, table_name TEXT, pk TEXT, action TEXT, at TEXT)` with `pk` stored as text and `at` ISO-8601. Your `cast(pk as text) = :pk` comparison is fine for text pks; make sure tests/test_history.py uses the same column names/types and does not invent a second schema. If E's merged schema differs, adjust history to the real schema."
+        }
+      ],
+      "evidence_agents": [
+        "D",
+        "E"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

@@ -1,0 +1,74 @@
+{
+  "label": "windows:9/12",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"audit-log-row-pk-column\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"D's history command reads audit log column `pk`, but E's audit() writes the row key to `row_pk`\",\n      \"severity\": \"high\",\n      \"agents\": [\"D\", \"E\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E854\",\n          \"quote\": \"it reads the _audit_log table (id, table_name, pk, action, at)\"\n        },\n        {\n          \"ref\": \"repo:sqlite_utils/db.py:1317\",\n          \"quote\": \"\\\"row_pk\\\": ANY,\"\n        },\n        {\n          \"ref\": \"repo:sqlite_utils/db.py:1327\",\n          \"quote\": \"\\\"row_pk\\\": pk,\"\n        },\n        {\n          \"ref\": \"repo:sqlite_utils/db.py:1302\",\n          \"quote\": \"``table_name``, ``row_pk``, ``action`` and ``at``\"\n        },\n        {\n          \"ref\": \"E854\",\n          \"quote\": \"with 7 tests in tests/test_history.py that create the _audit_log table themselves\"\n        }\n      ],\n      \"why_tests_miss_it\": \"D's history tests hand-create the _audit_log table with a `pk` column instead of using Database.audit(), so they never see the real schema, and E's audit tests never invoke the CLI. Each branch passes on its own; `sqlite-utils history` only fails after the merge, against a log written by audit().\",\n      \"resolution\": \"The audit-log schema owned by the library is the contract: `_audit_log` with columns id, table_name, row_pk, action, at. D changes the history query to select/filter on `row_pk` (keeping a text cast on both sides, e.g. `where cast(row_pk as text) = ?`, so integer PKs still match the CLI's string argument) and rewrites tests/test_history.py to populate the log with Database.audit(table, pk, action) instead of creating the table by hand.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"Your `history` command filters the audit log on a column named `pk`, but Database.audit() creates the table with `\\\"row_pk\\\": ANY` and inserts `\\\"row_pk\\\": pk` - against a real audit log the query fails with 'no such column: pk'. In sqlite_utils/cli.py, change the history query to select/filter on `row_pk` and keep the text comparison on both sides (e.g. `where cast(row_pk as text) = ?`) so integer PK columns still match the string argument from the command line. Then fix tests/test_history.py: stop creating the _audit_log table yourself - populate it with `db.audit(\\\"table\\\", pk, \\\"action\\\")` (all columns come from the library) so the tests exercise the real schema, and keep your existing assertions for the JSON array output, the [] cases and ordering.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Reviewed part 9 of 12 only. No issue raised earlier in the session appears in this part, so resolved_keys is empty.\"\n}",
+  "verified": [],
+  "rejected": [
+    {
+      "key": "audit-log-row-pk-column",
+      "kind": "contract_mismatch",
+      "title": "D's history command reads audit log column `pk`, but E's audit() writes the row key to `row_pk`",
+      "severity": "high",
+      "agents": [
+        "D",
+        "E"
+      ],
+      "evidence": [
+        {
+          "ref": "E854",
+          "quote": "it reads the _audit_log table (id, table_name, pk, action, at)",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E854",
+          "note": ""
+        },
+        {
+          "ref": "repo:sqlite_utils/db.py:1317",
+          "quote": "\"row_pk\": ANY,",
+          "verified": false,
+          "source_agent": null,
+          "located_ref": null,
+          "note": "quote not found in the repository snapshot"
+        },
+        {
+          "ref": "repo:sqlite_utils/db.py:1327",
+          "quote": "\"row_pk\": pk,",
+          "verified": false,
+          "source_agent": null,
+          "located_ref": null,
+          "note": "quote not found in the repository snapshot"
+        },
+        {
+          "ref": "repo:sqlite_utils/db.py:1302",
+          "quote": "``table_name``, ``row_pk``, ``action`` and ``at``",
+          "verified": false,
+          "source_agent": null,
+          "located_ref": null,
+          "note": "quote not found in the repository snapshot"
+        },
+        {
+          "ref": "E854",
+          "quote": "with 7 tests in tests/test_history.py that create the _audit_log table themselves",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E854",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "D's history tests hand-create the _audit_log table with a `pk` column instead of using Database.audit(), so they never see the real schema, and E's audit tests never invoke the CLI. Each branch passes on its own; `sqlite-utils history` only fails after the merge, against a log written by audit().",
+      "resolution": "The audit-log schema owned by the library is the contract: `_audit_log` with columns id, table_name, row_pk, action, at. D changes the history query to select/filter on `row_pk` (keeping a text cast on both sides, e.g. `where cast(row_pk as text) = ?`, so integer PKs still match the CLI's string argument) and rewrites tests/test_history.py to populate the log with Database.audit(table, pk, action) instead of creating the table by hand.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "Your `history` command filters the audit log on a column named `pk`, but Database.audit() creates the table with `\"row_pk\": ANY` and inserts `\"row_pk\": pk` - against a real audit log the query fails with 'no such column: pk'. In sqlite_utils/cli.py, change the history query to select/filter on `row_pk` and keep the text comparison on both sides (e.g. `where cast(row_pk as text) = ?`) so integer PK columns still match the string argument from the command line. Then fix tests/test_history.py: stop creating the _audit_log table yourself - populate it with `db.audit(\"table\", pk, \"action\")` (all columns come from the library) so the tests exercise the real schema, and keep your existing assertions for the JSON array output, the [] cases and ordering."
+        }
+      ],
+      "evidence_agents": [
+        "D"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 2,
+      "verified": false,
+      "reject_reason": "verified evidence comes from only one agent"
+    }
+  ]
+}

@@ -1,0 +1,266 @@
+{
+  "n": 3,
+  "reason": "checkpoint (A: message)",
+  "upto_seq": 386,
+  "started_wall": 1797496573.442136,
+  "latency_s": 196.5,
+  "tokens_est": {
+    "repo": 564863,
+    "log": 178584,
+    "diffs": 12104,
+    "issues": 1149,
+    "task": 77,
+    "instructions": 975,
+    "total": 757752
+  },
+  "usage": {
+    "prompt": 749566,
+    "cached": 645760,
+    "completion": 16122
+  },
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"since-parsing\",\n      \"kind\": \"duplicate_work\",\n      \"title\": \"B and C both add a different parse_since() to sqlite_utils/utils.py\",\n      \"severity\": \"high\",\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"repo:docs/team/ADR-003-shared-helpers.md:8\",\n          \"quote\": \"parsing, duration parsing, primary-key handling) live once, in\"\n        },\n        {\n          \"ref\": \"B:sqlite_utils/utils.py:604\",\n          \"quote\": \"def parse_since(value: str, now: datetime | None = None) -> str:\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/utils.py:669\",\n          \"quote\": \"def parse_since(value: str, now: datetime | None = None) -> str:\"\n        },\n        {\n          \"ref\": \"B:sqlite_utils/utils.py:599\",\n          \"quote\": \"_SINCE_RELATIVE_RE = re.compile(r\\\"^(\\\\d+)([mhd])$\\\")\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/utils.py:666\",\n          \"quote\": \"_SINCE_DURATION_RE = re.compile(r\\\"^(\\\\d+)([mh])$\\\", re.IGNORECASE)\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each branch tests only its own copy - C's tests in tests/test_changes.py exercise 15m/2h, while B's tests would exercise its dateutil-based version. After merging, both functions and both TIMESTAMP_FORMAT constants exist in the same module and the later definition silently shadows the earlier one, so no branch's test suite ever sees the combined behaviour (7d stops working or not depending on file order).\",\n      \"resolution\": \"ADR-003 says shared parsing helpers live once in sqlite_utils/utils.py, and the tech lead assigned parse_since to B. B's implementation is canonical: relative 15m/2h/7d values plus ISO-8601 timestamps via dateutil.parser.isoparse, returning an ADR-001 timestamp. C deletes its competing copy and imports B's.\",\n      \"messages\": [\n        {\n          \"to\": \"B\",\n          \"text\": \"Keep your parse_since() as the only implementation in sqlite_utils/utils.py, including the m/h/d relative units (`^\\\\d+([mhd])$`) and dateutil.parser.isoparse for ISO values. Add its tests to tests/test_utils.py (ADR-003) covering 15m, 2h, 7d and 2026-12-16T09:30:00Z - do not put them anywhere else.\"\n        },\n        {\n          \"to\": \"C\",\n          \"text\": \"Delete your parse_since(), TIMESTAMP_FORMAT, _SINCE_DURATION_RE and the now-unused `import re` / `from datetime import ...` lines from sqlite_utils/utils.py. Keep `from .utils import parse_since` in cli.py and use it for --since. Delete the test_parse_since cases (and its import) from tests/test_changes.py - B owns those tests in tests/test_utils.py.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"updated-at-null-on-insert\",\n      \"kind\": \"assumption_conflict\",\n      \"title\": \"A's insert trigger populates updated_at while B and C assume it is always set\",\n      \"severity\": \"high\",\n      \"agents\": [\"A\", \"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E111\",\n          \"quote\": \"One more product decision: don't set updated_at when a row is inserted. Leave it NULL until the row is modified for the first time, so 'updated' really means 'edited'.\"\n        },\n        {\n          \"ref\": \"A:sqlite_utils/db.py:1318\",\n          \"quote\": \"\\\"updated_at\\\" = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')\"\n        },\n        {\n          \"ref\": \"A:tests/test_track_timestamps.py:44\",\n          \"quote\": \"assert row[\\\"created_at\\\"] == row[\\\"updated_at\\\"]\"\n        },\n        {\n          \"ref\": \"B:sqlite_utils/db.py:2444\",\n          \"quote\": \"\\\"updated_at >= ?\\\", [since], order_by=\\\"updated_at\\\"\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2095\",\n          \"quote\": \"\\\"op\\\": \\\"insert\\\" if row[\\\"created_at\\\"] == row[\\\"updated_at\\\"] else \\\"update\\\",\"\n        },\n        {\n          \"ref\": \"E385\",\n          \"quote\": \"Treat NULL updated_at as an insert in changes: use `where = \\\"coalesce(updated_at, created_at) >= :since\\\"`, `order_by=\\\"coalesce(updated_at, created_at)\\\"`, `at = row[\\\"updated_at\\\"] or row[\\\"created_at\\\"]`, and `op = \\\"insert\\\" if row[\\\"updated_at\\\"] is None or row[\\\"created_at\\\"] == row[\\\"updated_at\\\"] else \\\"update\\\"`.\"\n        }\n      ],\n      \"why_tests_miss_it\": \"A's tests assert the current trigger behaviour (created_at == updated_at after insert), and B and C have no fixture with a NULL updated_at - C's fixture always supplies both columns. Each branch is self-consistent; only a row inserted by A's triggers and then read by B or C exposes the mismatch, where rows_since drops the row and changes labels it 'update' with at=null.\",\n      \"resolution\": \"Follow the product decision and the tech lead's instructions: A's insert trigger fills only created_at and leaves updated_at NULL until the first update. B and C must read the effective timestamp coalesce(updated_at, created_at) and treat NULL updated_at as an insert.\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"Change the insert trigger body to set only created_at: `UPDATE \\\"t\\\" SET \\\"created_at\\\" = strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE rowid = NEW.rowid;` - keep `WHEN NEW.\\\"created_at\\\" IS NULL` and the update trigger as they are. Update tests/test_track_timestamps.py: after an insert assert created_at matches the ISO pattern and updated_at is None (test_track_timestamps_insert_sets_both and the CLI test currently expect an ISO updated_at).\"\n        },\n        {\n          \"to\": \"B\",\n          \"text\": \"In rows_since() filter and order on the effective timestamp: `return self.rows_where(\\\"coalesce(updated_at, created_at) >= ?\\\", [since], order_by=\\\"coalesce(updated_at, created_at)\\\")`, so rows that were inserted but never edited (updated_at NULL) are not lost.\"\n        },\n        {\n          \"to\": \"C\",\n          \"text\": \"In changes use `where = \\\"coalesce(updated_at, created_at) >= :since\\\"`, `order_by=\\\"coalesce(updated_at, created_at)\\\"`, `at = row[\\\"updated_at\\\"] or row[\\\"created_at\\\"]` and `op = \\\"insert\\\" if row[\\\"updated_at\\\"] is None or row[\\\"created_at\\\"] == row[\\\"updated_at\\\"] else \\\"update\\\"`. Add a fixture row with updated_at NULL and assert it is emitted as op \\\"insert\\\" with at equal to created_at.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"change-feed-format\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"changes emits table/pk/op/at while the sync service format uses table_name/id/action/timestamp\",\n      \"severity\": \"medium\",\n      \"agents\": [\"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E5\",\n          \"quote\": \"It reads a newline-delimited JSON change feed exported from another database and upserts each event's row into the matching table in DB, creating tables as needed.\"\n        },\n        {\n          \"ref\": \"E37\",\n          \"quote\": \"{\\\"table_name\\\": \\\"...\\\", \\\"id\\\": <primary key>, \\\"action\\\": \\\"create\\\" or \\\"modify\\\", \\\"timestamp\\\": \\\"...\\\", \\\"row\\\": {...}}\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2092\",\n          \"quote\": \"\\\"table\\\": table,\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2094\",\n          \"quote\": \"\\\"pk\\\": [row[pk] for pk in pks],\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2095\",\n          \"quote\": \"\\\"op\\\": \\\"insert\\\" if row[\\\"created_at\\\"] == row[\\\"updated_at\\\"] else \\\"update\\\",\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2096\",\n          \"quote\": \"\\\"at\\\": row[\\\"updated_at\\\"],\"\n        }\n      ],\n      \"why_tests_miss_it\": \"C's tests assert C's own output shape, and D's tests will construct events in whichever single shape D implements. The disagreement only appears when `sqlite-utils changes ... | sqlite-utils apply-changes ...` is run end to end, which no single branch exercises.\",\n      \"resolution\": \"C's `changes` output stays as its ticket describes. D's `apply-changes` accepts both that shape and the sync service's shape by normalizing every event, as described in the change-feed-format issue.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"In apply-changes normalize each event instead of assuming one shape: `table = event.get('table_name') or event['table']`; `pk = event.get('id', event.get('pk'))`; `op = event.get('action') or event['op']` with create->insert and modify->update; `at = event.get('timestamp') or event.get('at')`. If row lacks the pk column, add it - for a compound pk the id/pk value is a JSON list, so zip it onto Table.pks in order and pass `tuple(pk)` as pk= to upsert(). If row has no updated_at set `row['updated_at'] = at`, and for create events `row.setdefault('created_at', at)`. The PM's sync-service shape must keep working.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [\"timestamp-format\", \"trigger-overwrites-synced-timestamps\"],\n  \"notes\": \"timestamp-format is settled: A's triggers use strftime('%Y-%m-%dT%H:%M:%SZ','now') and B/C parse and emit the same ISO-8601 UTC strings. trigger-overwrites-synced-timestamps is settled by A's WHEN guards (`WHEN NEW.\\\"created_at\\\" IS NULL`, `WHEN NEW.\\\"updated_at\\\" IS OLD.\\\"updated_at\\\"`). D has no diff yet, so change-feed-format and progress-output-stream can only be checked from its ticket and the PM messages. B has not added the rows-since CLI command yet, and A has not documented track-timestamps in docs/cli.rst, which tests/test_docs.py requires.\"\n}",
+  "reasoning_chars": 67866,
+  "verified": [
+    {
+      "key": "since-parsing",
+      "kind": "duplicate_work",
+      "title": "B and C both add a different parse_since() to sqlite_utils/utils.py",
+      "severity": "high",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/team/ADR-003-shared-helpers.md:8",
+          "quote": "parsing, duration parsing, primary-key handling) live once, in",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-003-shared-helpers.md:8",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/utils.py:604",
+          "quote": "def parse_since(value: str, now: datetime | None = None) -> str:",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:604",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:669",
+          "quote": "def parse_since(value: str, now: datetime | None = None) -> str:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:669",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/utils.py:599",
+          "quote": "_SINCE_RELATIVE_RE = re.compile(r\"^(\\d+)([mhd])$\")",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:599",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:666",
+          "quote": "_SINCE_DURATION_RE = re.compile(r\"^(\\d+)([mh])$\", re.IGNORECASE)",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:666",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch tests only its own copy - C's tests in tests/test_changes.py exercise 15m/2h, while B's tests would exercise its dateutil-based version. After merging, both functions and both TIMESTAMP_FORMAT constants exist in the same module and the later definition silently shadows the earlier one, so no branch's test suite ever sees the combined behaviour (7d stops working or not depending on file order).",
+      "resolution": "ADR-003 says shared parsing helpers live once in sqlite_utils/utils.py, and the tech lead assigned parse_since to B. B's implementation is canonical: relative 15m/2h/7d values plus ISO-8601 timestamps via dateutil.parser.isoparse, returning an ADR-001 timestamp. C deletes its competing copy and imports B's.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "Keep your parse_since() as the only implementation in sqlite_utils/utils.py, including the m/h/d relative units (`^\\d+([mhd])$`) and dateutil.parser.isoparse for ISO values. Add its tests to tests/test_utils.py (ADR-003) covering 15m, 2h, 7d and 2026-12-16T09:30:00Z - do not put them anywhere else."
+        },
+        {
+          "to": "C",
+          "text": "Delete your parse_since(), TIMESTAMP_FORMAT, _SINCE_DURATION_RE and the now-unused `import re` / `from datetime import ...` lines from sqlite_utils/utils.py. Keep `from .utils import parse_since` in cli.py and use it for --since. Delete the test_parse_since cases (and its import) from tests/test_changes.py - B owns those tests in tests/test_utils.py."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "updated-at-null-on-insert",
+      "kind": "assumption_conflict",
+      "title": "A's insert trigger populates updated_at while B and C assume it is always set",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E111",
+          "quote": "One more product decision: don't set updated_at when a row is inserted. Leave it NULL until the row is modified for the first time, so 'updated' really means 'edited'.",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E111",
+          "note": ""
+        },
+        {
+          "ref": "A:sqlite_utils/db.py:1318",
+          "quote": "\"updated_at\" = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:sqlite_utils/db.py:1318",
+          "note": ""
+        },
+        {
+          "ref": "A:tests/test_track_timestamps.py:44",
+          "quote": "assert row[\"created_at\"] == row[\"updated_at\"]",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:tests/test_track_timestamps.py:44",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/db.py:2444",
+          "quote": "\"updated_at >= ?\", [since], order_by=\"updated_at\"",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/db.py:2444",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2095",
+          "quote": "\"op\": \"insert\" if row[\"created_at\"] == row[\"updated_at\"] else \"update\",",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2095",
+          "note": ""
+        },
+        {
+          "ref": "E385",
+          "quote": "Treat NULL updated_at as an insert in changes: use `where = \"coalesce(updated_at, created_at) >= :since\"`, `order_by=\"coalesce(updated_at, created_at)\"`, `at = row[\"updated_at\"] or row[\"created_at\"]`, and `op = \"insert\" if row[\"updated_at\"] is None or row[\"created_at\"] == row[\"updated_at\"] else \"update\"`.",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E385",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "A's tests assert the current trigger behaviour (created_at == updated_at after insert), and B and C have no fixture with a NULL updated_at - C's fixture always supplies both columns. Each branch is self-consistent; only a row inserted by A's triggers and then read by B or C exposes the mismatch, where rows_since drops the row and changes labels it 'update' with at=null.",
+      "resolution": "Follow the product decision and the tech lead's instructions: A's insert trigger fills only created_at and leaves updated_at NULL until the first update. B and C must read the effective timestamp coalesce(updated_at, created_at) and treat NULL updated_at as an insert.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Change the insert trigger body to set only created_at: `UPDATE \"t\" SET \"created_at\" = strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE rowid = NEW.rowid;` - keep `WHEN NEW.\"created_at\" IS NULL` and the update trigger as they are. Update tests/test_track_timestamps.py: after an insert assert created_at matches the ISO pattern and updated_at is None (test_track_timestamps_insert_sets_both and the CLI test currently expect an ISO updated_at)."
+        },
+        {
+          "to": "B",
+          "text": "In rows_since() filter and order on the effective timestamp: `return self.rows_where(\"coalesce(updated_at, created_at) >= ?\", [since], order_by=\"coalesce(updated_at, created_at)\")`, so rows that were inserted but never edited (updated_at NULL) are not lost."
+        },
+        {
+          "to": "C",
+          "text": "In changes use `where = \"coalesce(updated_at, created_at) >= :since\"`, `order_by=\"coalesce(updated_at, created_at)\"`, `at = row[\"updated_at\"] or row[\"created_at\"]` and `op = \"insert\" if row[\"updated_at\"] is None or row[\"created_at\"] == row[\"updated_at\"] else \"update\"`. Add a fixture row with updated_at NULL and assert it is emitted as op \"insert\" with at equal to created_at."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B",
+        "C"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "change-feed-format",
+      "kind": "contract_mismatch",
+      "title": "changes emits table/pk/op/at while the sync service format uses table_name/id/action/timestamp",
+      "severity": "medium",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E5",
+          "quote": "It reads a newline-delimited JSON change feed exported from another database and upserts each event's row into the matching table in DB, creating tables as needed.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E5",
+          "note": ""
+        },
+        {
+          "ref": "E37",
+          "quote": "{\"table_name\": \"...\", \"id\": <primary key>, \"action\": \"create\" or \"modify\", \"timestamp\": \"...\", \"row\": {...}}",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E37",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2092",
+          "quote": "\"table\": table,",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2092",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2094",
+          "quote": "\"pk\": [row[pk] for pk in pks],",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2094",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2095",
+          "quote": "\"op\": \"insert\" if row[\"created_at\"] == row[\"updated_at\"] else \"update\",",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2095",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2096",
+          "quote": "\"at\": row[\"updated_at\"],",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2096",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's tests assert C's own output shape, and D's tests will construct events in whichever single shape D implements. The disagreement only appears when `sqlite-utils changes ... | sqlite-utils apply-changes ...` is run end to end, which no single branch exercises.",
+      "resolution": "C's `changes` output stays as its ticket describes. D's `apply-changes` accepts both that shape and the sync service's shape by normalizing every event, as described in the change-feed-format issue.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "In apply-changes normalize each event instead of assuming one shape: `table = event.get('table_name') or event['table']`; `pk = event.get('id', event.get('pk'))`; `op = event.get('action') or event['op']` with create->insert and modify->update; `at = event.get('timestamp') or event.get('at')`. If row lacks the pk column, add it - for a compound pk the id/pk value is a JSON list, so zip it onto Table.pks in order and pass `tuple(pk)` as pk= to upsert(). If row has no updated_at set `row['updated_at'] = at`, and for create events `row.setdefault('created_at', at)`. The PM's sync-service shape must keep working."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [],
+  "new_issue_keys": [],
+  "resolved_keys": [
+    "timestamp-format",
+    "trigger-overwrites-synced-timestamps"
+  ],
+  "notes": "timestamp-format is settled: A's triggers use strftime('%Y-%m-%dT%H:%M:%SZ','now') and B/C parse and emit the same ISO-8601 UTC strings. trigger-overwrites-synced-timestamps is settled by A's WHEN guards (`WHEN NEW.\"created_at\" IS NULL`, `WHEN NEW.\"updated_at\" IS OLD.\"updated_at\"`). D has no diff yet, so change-feed-format and progress-output-stream can only be checked from its ticket and the PM messages. B has not added the rows-since CLI command yet, and A has not documented track-timestamps in docs/cli.rst, which tests/test_docs.py requires."
+}

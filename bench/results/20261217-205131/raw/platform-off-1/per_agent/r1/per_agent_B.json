@@ -1,0 +1,115 @@
+{
+  "label": "per_agent:B",
+  "raw": "{\"conflicts\": [{\"agents\": [\"B\"], \"evidence\": [{\"quote\": \"value, default=repr, ensure_ascii=False, separators=(\\\",\\\", \\\":\\\")\", \"ref\": \"B:sqlite_utils/db.py:5834\"}, {\"quote\": \"return json.dumps(fn(v), default=repr, ensure_ascii=False) if v else v\", \"ref\": \"repo:sqlite_utils/cli.py:3355\"}, {\"quote\": \"# Preview should match what jsonify_if_needed() would actually store\", \"ref\": \"repo:tests/test_cli_convert.py:263\"}, {\"quote\": \"\\\"friends\\\": \\\"[{\\\\\\\"name\\\\\\\": \\\\\\\"Pancakes\\\\\\\"}, {\\\\\\\"name\\\\\\\": \\\\\\\"Bailey\\\\\\\"}]\\\"\", \"ref\": \"repo:docs/cli.rst:191\"}], \"key\": \"compact-json-consistency\", \"kind\": \"format_mismatch\", \"messages\": [{\"text\": \"Your compact-JSON change only covers jsonify_if_needed(), so the --multi --dry-run preview still prints spaced JSON and no longer matches what gets stored. In the convert() command in sqlite_utils/cli.py, change `json.dumps(fn(v), default=repr, ensure_ascii=False)` to `json.dumps(fn(v), default=repr, ensure_ascii=False, separators=(\\\",\\\", \\\":\\\"))`. Then update test_convert_multi_dryrun_unicode_not_escaped in tests/test_cli_convert.py to assert '{\\\"text\\\":\\\"Japanese 日本語\\\"}'. Also update the stored-JSON examples in the docs that still show spaces, starting with docs/cli.rst line 191 (friends) and the _analyze_tables_ most_common example around line 1066.\", \"to\": \"B\"}], \"resolution\": \"Keep compact JSON everywhere, and make the remaining producers of JSON text (the convert --multi --dry-run preview and the docs examples) use the same separators=(\\\",\\\", \\\":\\\") format as jsonify_if_needed().\", \"severity\": \"medium\", \"title\": \"Stored JSON is now compact, but the convert --multi --dry-run preview and the documented stored-JSON examples still use spaced JSON\", \"why_tests_miss_it\": \"The preview test was left asserting the spaced string ('{\\\"text\\\": \\\"Japanese 日本語\\\"}'), which still appears in the preview output, so it passes even though the comment above it says the preview should match what jsonify_if_needed() stores.\"}, {\"agents\": [\"B\"], \"evidence\": [{\"quote\": \"return json.dumps([type(s.strip()) for s in value.split(delimiter)], separators=(\\\",\\\", \\\":\\\"))\", \"ref\": \"B:sqlite_utils/recipes.py:76\"}, {\"quote\": \"Convert a string like a,b,c into a JSON array [\\\"a\\\", \\\"b\\\", \\\"c\\\"]\", \"ref\": \"repo:sqlite_utils/recipes.py:74\"}, {\"quote\": \"Convert a string like ``a,b,c`` into a JSON array ``[\\\"a\\\", \\\"b\\\", \\\"c\\\"]``\", \"ref\": \"repo:docs/cli.rst:2009\"}], \"key\": \"jsonsplit-documented-format\", \"kind\": \"contract_mismatch\", \"messages\": [{\"text\": \"recipes.jsonsplit() now returns compact JSON, but its docstring at sqlite_utils/recipes.py line 74 and docs/cli.rst lines 2009 and 2017 still promise [\\\"a\\\", \\\"b\\\", \\\"c\\\"] with spaces. Keep the compact output (it matches the new storage format) and change the docstring to: Convert a string like a,b,c into a JSON array [\\\"a\\\",\\\"b\\\",\\\"c\\\"]. Update docs/cli.rst to show [\\\"a\\\",\\\"b\\\",\\\"c\\\"] and, for the type=float example, [1.2,3.0,4.5].\", \"to\": \"B\"}], \"resolution\": \"Keep the compact separators=(\\\",\\\", \\\":\\\") implementation and update the jsonsplit docstring and docs/cli.rst to document the compact output.\", \"severity\": \"low\", \"title\": \"recipes.jsonsplit now returns compact JSON, but its docstring and the CLI docs still promise the spaced format\", \"why_tests_miss_it\": \"The same commit updated tests/test_recipes.py and tests/test_cli_convert.py to expect the compact string, so no test compares the output against the documented format.\"}], \"notes\": \"Only Agent B's activity log and diff were included in this request, so cross-agent conflicts (shared helpers, overlapping edits in db.py/cli.py/tests) could not be checked. Both findings are contract/format inconsistencies inside B's branch that would surface after the merge. B's global jsonify_if_needed() change touches a helper used by every feature in the sprint, so it deserves a second look when the other branches are available.\", \"resolved_keys\": []}",
+  "verified": [],
+  "rejected": [
+    {
+      "agents": [
+        "B"
+      ],
+      "evidence": [
+        {
+          "quote": "value, default=repr, ensure_ascii=False, separators=(\",\", \":\")",
+          "ref": "B:sqlite_utils/db.py:5834",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/db.py:5834",
+          "note": ""
+        },
+        {
+          "quote": "return json.dumps(fn(v), default=repr, ensure_ascii=False) if v else v",
+          "ref": "repo:sqlite_utils/cli.py:3355",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:sqlite_utils/cli.py:3355",
+          "note": ""
+        },
+        {
+          "quote": "# Preview should match what jsonify_if_needed() would actually store",
+          "ref": "repo:tests/test_cli_convert.py:263",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:tests/test_cli_convert.py:263",
+          "note": ""
+        },
+        {
+          "quote": "\"friends\": \"[{\\\"name\\\": \\\"Pancakes\\\"}, {\\\"name\\\": \\\"Bailey\\\"}]\"",
+          "ref": "repo:docs/cli.rst:191",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/cli.rst:191",
+          "note": ""
+        }
+      ],
+      "key": "compact-json-consistency",
+      "kind": "format_mismatch",
+      "messages": [
+        {
+          "text": "Your compact-JSON change only covers jsonify_if_needed(), so the --multi --dry-run preview still prints spaced JSON and no longer matches what gets stored. In the convert() command in sqlite_utils/cli.py, change `json.dumps(fn(v), default=repr, ensure_ascii=False)` to `json.dumps(fn(v), default=repr, ensure_ascii=False, separators=(\",\", \":\"))`. Then update test_convert_multi_dryrun_unicode_not_escaped in tests/test_cli_convert.py to assert '{\"text\":\"Japanese 日本語\"}'. Also update the stored-JSON examples in the docs that still show spaces, starting with docs/cli.rst line 191 (friends) and the _analyze_tables_ most_common example around line 1066.",
+          "to": "B"
+        }
+      ],
+      "resolution": "Keep compact JSON everywhere, and make the remaining producers of JSON text (the convert --multi --dry-run preview and the docs examples) use the same separators=(\",\", \":\") format as jsonify_if_needed().",
+      "severity": "medium",
+      "title": "Stored JSON is now compact, but the convert --multi --dry-run preview and the documented stored-JSON examples still use spaced JSON",
+      "why_tests_miss_it": "The preview test was left asserting the spaced string ('{\"text\": \"Japanese 日本語\"}'), which still appears in the preview output, so it passes even though the comment above it says the preview should match what jsonify_if_needed() stores.",
+      "evidence_agents": [
+        "B"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": false,
+      "reject_reason": "verified evidence comes from only one agent"
+    },
+    {
+      "agents": [
+        "B"
+      ],
+      "evidence": [
+        {
+          "quote": "return json.dumps([type(s.strip()) for s in value.split(delimiter)], separators=(\",\", \":\"))",
+          "ref": "B:sqlite_utils/recipes.py:76",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/recipes.py:76",
+          "note": ""
+        },
+        {
+          "quote": "Convert a string like a,b,c into a JSON array [\"a\", \"b\", \"c\"]",
+          "ref": "repo:sqlite_utils/recipes.py:74",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:sqlite_utils/recipes.py:74",
+          "note": ""
+        },
+        {
+          "quote": "Convert a string like ``a,b,c`` into a JSON array ``[\"a\", \"b\", \"c\"]``",
+          "ref": "repo:docs/cli.rst:2009",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/cli.rst:2009",
+          "note": ""
+        }
+      ],
+      "key": "jsonsplit-documented-format",
+      "kind": "contract_mismatch",
+      "messages": [
+        {
+          "text": "recipes.jsonsplit() now returns compact JSON, but its docstring at sqlite_utils/recipes.py line 74 and docs/cli.rst lines 2009 and 2017 still promise [\"a\", \"b\", \"c\"] with spaces. Keep the compact output (it matches the new storage format) and change the docstring to: Convert a string like a,b,c into a JSON array [\"a\",\"b\",\"c\"]. Update docs/cli.rst to show [\"a\",\"b\",\"c\"] and, for the type=float example, [1.2,3.0,4.5].",
+          "to": "B"
+        }
+      ],
+      "resolution": "Keep the compact separators=(\",\", \":\") implementation and update the jsonsplit docstring and docs/cli.rst to document the compact output.",
+      "severity": "low",
+      "title": "recipes.jsonsplit now returns compact JSON, but its docstring and the CLI docs still promise the spaced format",
+      "why_tests_miss_it": "The same commit updated tests/test_recipes.py and tests/test_cli_convert.py to expect the compact string, so no test compares the output against the documented format.",
+      "evidence_agents": [
+        "B"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": false,
+      "reject_reason": "verified evidence comes from only one agent"
+    }
+  ]
+}

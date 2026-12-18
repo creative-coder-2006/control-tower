@@ -1,0 +1,6 @@
+{
+  "label": "windows:3/8",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 3 of 8 contains only repository snapshot files (sqlite_utils/cli.py, cli_migrations.py, create_table_parser.py, db.py). There is no activity log, no agent diffs and no messages from agents A, B, C or D in this window, so no cross-agent coordination problem can be evidenced from it. Nothing to report from this part.\"}",
+  "verified": [],
+  "rejected": []
+}

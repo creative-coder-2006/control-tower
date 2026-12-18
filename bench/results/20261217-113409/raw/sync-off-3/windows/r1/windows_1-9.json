@@ -1,0 +1,6 @@
+{
+  "label": "windows:1/9",
+  "raw": "{\n  \"conflicts\": [],\n  \"resolved_keys\": [],\n  \"notes\": \"Part 1 of 9 contains only the repository snapshot at base commit d8c7ad10af91 (docs, Justfile, changelog, CLI/Python API references, migrations documentation). No agent activity log entries, diffs, tickets or messages appear in this part, so there is no cross-agent evidence to support a coordination problem. Nothing reported; later parts may contain the agents' work.\"\n}",
+  "verified": [],
+  "rejected": []
+}

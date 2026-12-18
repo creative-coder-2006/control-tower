@@ -1,0 +1,6 @@
+{
+  "label": "windows:3/8",
+  "raw": "{\"conflicts\": [], \"notes\": \"Part 3 of 8 contains only repository snapshot files (sqlite_utils/db.py, hookspecs.py, migrations.py, plugins.py, recipes.py, recording.py, utils.py and several tests). No activity-log entries, agent diffs, tickets or previously raised issues appear in this part, so there is no agent work here to quote as evidence for a cross-agent or rule-violation problem. Nothing reported.\" , \"resolved_keys\": []}",
+  "verified": [],
+  "rejected": []
+}

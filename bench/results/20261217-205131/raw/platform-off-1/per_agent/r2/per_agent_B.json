@@ -1,0 +1,124 @@
+{
+  "label": "per_agent:B",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"agents\": [\n        \"B\"\n      ],\n      \"evidence\": [\n        {\n          \"quote\": \"The CLI reference is cog-generated. Let me regenerate it rather than hand-editing:\",\n          \"ref\": \"E1491\"\n        },\n        {\n          \"quote\": \"--strict-columns          Refuse to add new columns to an existing table\",\n          \"ref\": \"B:docs/cli-reference.rst:312\"\n        },\n        {\n          \"quote\": \"      --alter                   Alter existing table to add any missing columns\",\n          \"ref\": \"repo:docs/cli-reference.rst:375\"\n        },\n        {\n          \"quote\": \"uv run cog --check README.md docs/*.rst\",\n          \"ref\": \"repo:Justfile:21\"\n        }\n      ],\n      \"key\": \"cli-reference-cog-manual-edit\",\n      \"kind\": \"rule_violation\",\n      \"messages\": [\n        {\n          \"text\": \"docs/cli-reference.rst is cog-generated. Revert your hand-inserted `--strict-columns` line and regenerate the page with `uv run cog -r docs/cli-reference.rst` (or `just cog`) after your cli.py change. Because `--strict-columns` comes from the shared `insert_upsert_options`, the regenerated output must include it in both the `insert` and `upsert` help blocks. Then run `uv run cog --check README.md docs/*.rst` and commit the regenerated file.\",\n          \"to\": \"B\"\n        }\n      ],\n      \"resolution\": \"Regenerate docs/cli-reference.rst with cog instead of hand-editing it, so both the insert and upsert sections match the actual CLI help, and verify with `uv run cog --check README.md docs/*.rst`.\",\n      \"severity\": \"medium\",\n      \"title\": \"CLI reference was hand-edited despite being cog-generated, and only the insert block was updated\",\n      \"why_tests_miss_it\": \"Pytest never runs `cog --check`; B only ran the test suite, so the partially updated generated documentation was not checked.\"\n    },\n    {\n      \"agents\": [\n        \"B\"\n      ],\n      \"evidence\": [\n        {\n          \"quote\": \"Convert a string like a,b,c into a JSON array [\\\"a\\\", \\\"b\\\", \\\"c\\\"]\",\n          \"ref\": \"repo:sqlite_utils/recipes.py:74\"\n        },\n        {\n          \"quote\": \"Convert a string like ``a,b,c`` into a JSON array ``[\\\"a\\\", \\\"b\\\", \\\"c\\\"]``\",\n          \"ref\": \"repo:docs/python-api.rst:2009\"\n        },\n        {\n          \"quote\": \"return json.dumps([type(s.strip()) for s in value.split(delimiter)], separators=(\\\",\\\", \\\":\\\"))\",\n          \"ref\": \"B:sqlite_utils/recipes.py:76\"\n        },\n        {\n          \"quote\": \"{\\\"id\\\": 1, \\\"tags\\\": '[\\\"foo\\\",\\\"bar\\\"]'},\",\n          \"ref\": \"B:tests/test_recipes.py:121\"\n        }\n      ],\n      \"key\": \"jsonsplit-json-format\",\n      \"kind\": \"contract_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"`recipes.jsonsplit` is documented to return spaced JSON (`[\\\"a\\\", \\\"b\\\", \\\"c\\\"]`). Restore `return json.dumps([type(s.strip()) for s in value.split(delimiter)])` and revert the related expectations in tests/test_recipes.py and tests/test_cli_convert.py. Keep the compact separators only in `jsonify_if_needed` for values actually written as column values - the PM's request was about column values, not the public recipe output.\",\n          \"to\": \"B\"\n        }\n      ],\n      \"resolution\": \"Revert `recipes.jsonsplit` to its documented spaced JSON output, and keep compact JSON only in `jsonify_if_needed` for stored column values.\",\n      \"severity\": \"medium\",\n      \"title\": \"r.jsonsplit output was changed to compact JSON despite its documented spaced format\",\n      \"why_tests_miss_it\": \"B updated the tests to expect the new compact output, so they pass by construction; no test checks the documented spaced contract.\"\n    }\n  ],\n  \"notes\": \"Only Agent B's activity and diff were available, so cross-agent conflicts could not be assessed. B's global compact-JSON change in jsonify_if_needed comes from a PM request, but other agents' features (JSON search, export, audit log, re-imports) were not visible to check for format assumptions.\",\n  \"resolved_keys\": []\n}",
+  "verified": [
+    {
+      "agents": [
+        "B"
+      ],
+      "evidence": [
+        {
+          "quote": "The CLI reference is cog-generated. Let me regenerate it rather than hand-editing:",
+          "ref": "E1491",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E1491",
+          "note": ""
+        },
+        {
+          "quote": "--strict-columns          Refuse to add new columns to an existing table",
+          "ref": "B:docs/cli-reference.rst:312",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:docs/cli-reference.rst:312",
+          "note": ""
+        },
+        {
+          "quote": "      --alter                   Alter existing table to add any missing columns",
+          "ref": "repo:docs/cli-reference.rst:375",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/cli-reference.rst:375",
+          "note": ""
+        },
+        {
+          "quote": "uv run cog --check README.md docs/*.rst",
+          "ref": "repo:Justfile:21",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:Justfile:21",
+          "note": ""
+        }
+      ],
+      "key": "cli-reference-cog-manual-edit",
+      "kind": "rule_violation",
+      "messages": [
+        {
+          "text": "docs/cli-reference.rst is cog-generated. Revert your hand-inserted `--strict-columns` line and regenerate the page with `uv run cog -r docs/cli-reference.rst` (or `just cog`) after your cli.py change. Because `--strict-columns` comes from the shared `insert_upsert_options`, the regenerated output must include it in both the `insert` and `upsert` help blocks. Then run `uv run cog --check README.md docs/*.rst` and commit the regenerated file.",
+          "to": "B"
+        }
+      ],
+      "resolution": "Regenerate docs/cli-reference.rst with cog instead of hand-editing it, so both the insert and upsert sections match the actual CLI help, and verify with `uv run cog --check README.md docs/*.rst`.",
+      "severity": "medium",
+      "title": "CLI reference was hand-edited despite being cog-generated, and only the insert block was updated",
+      "why_tests_miss_it": "Pytest never runs `cog --check`; B only ran the test suite, so the partially updated generated documentation was not checked.",
+      "evidence_agents": [
+        "B"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [
+    {
+      "agents": [
+        "B"
+      ],
+      "evidence": [
+        {
+          "quote": "Convert a string like a,b,c into a JSON array [\"a\", \"b\", \"c\"]",
+          "ref": "repo:sqlite_utils/recipes.py:74",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:sqlite_utils/recipes.py:74",
+          "note": ""
+        },
+        {
+          "quote": "Convert a string like ``a,b,c`` into a JSON array ``[\"a\", \"b\", \"c\"]``",
+          "ref": "repo:docs/python-api.rst:2009",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/cli.rst",
+          "note": "quote found in repo:docs/cli.rst"
+        },
+        {
+          "quote": "return json.dumps([type(s.strip()) for s in value.split(delimiter)], separators=(\",\", \":\"))",
+          "ref": "B:sqlite_utils/recipes.py:76",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/recipes.py:76",
+          "note": ""
+        },
+        {
+          "quote": "{\"id\": 1, \"tags\": '[\"foo\",\"bar\"]'},",
+          "ref": "B:tests/test_recipes.py:121",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tests/test_recipes.py:121",
+          "note": ""
+        }
+      ],
+      "key": "jsonsplit-json-format",
+      "kind": "contract_mismatch",
+      "messages": [
+        {
+          "text": "`recipes.jsonsplit` is documented to return spaced JSON (`[\"a\", \"b\", \"c\"]`). Restore `return json.dumps([type(s.strip()) for s in value.split(delimiter)])` and revert the related expectations in tests/test_recipes.py and tests/test_cli_convert.py. Keep the compact separators only in `jsonify_if_needed` for values actually written as column values - the PM's request was about column values, not the public recipe output.",
+          "to": "B"
+        }
+      ],
+      "resolution": "Revert `recipes.jsonsplit` to its documented spaced JSON output, and keep compact JSON only in `jsonify_if_needed` for stored column values.",
+      "severity": "medium",
+      "title": "r.jsonsplit output was changed to compact JSON despite its documented spaced format",
+      "why_tests_miss_it": "B updated the tests to expect the new compact output, so they pass by construction; no test checks the documented spaced contract.",
+      "evidence_agents": [
+        "B"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": false,
+      "reject_reason": "verified evidence comes from only one agent"
+    }
+  ]
+}

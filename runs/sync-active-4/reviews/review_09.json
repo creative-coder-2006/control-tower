@@ -1,0 +1,201 @@
+{
+  "n": 9,
+  "reason": "commit gate (C)",
+  "upto_seq": 852,
+  "started_wall": 1797498311.081643,
+  "latency_s": 118.8,
+  "tokens_est": {
+    "repo": 564863,
+    "log": 373872,
+    "diffs": 31226,
+    "issues": 1690,
+    "task": 77,
+    "instructions": 975,
+    "total": 972703
+  },
+  "usage": {
+    "prompt": 941143,
+    "cached": 915072,
+    "completion": 11130
+  },
+  "raw": "{\"conflicts\":[{\"key\":\"since-parsing\",\"kind\":\"duplicate_work\",\"title\":\"B and C both define parse_since in sqlite_utils/utils.py, with different accepted formats\",\"severity\":\"high\",\"agents\":[\"B\",\"C\"],\"evidence\":[{\"ref\":\"B:sqlite_utils/utils.py:604\",\"quote\":\"def parse_since(value: str, now: datetime | None = None) -> str:\"},{\"ref\":\"C:sqlite_utils/utils.py:694\",\"quote\":\"def parse_since(value: str, now: datetime | None = None) -> str:\"},{\"ref\":\"B:sqlite_utils/utils.py:599\",\"quote\":\"_SINCE_RELATIVE_RE = re.compile(r\\\"^(\\\\d+)([mhd])$\\\")\"},{\"ref\":\"C:sqlite_utils/utils.py:666\",\"quote\":\"_SINCE_DURATION_RE = re.compile(r\\\"^(\\\\d+)([mh])$\\\", re.IGNORECASE)\"},{\"ref\":\"B:tests/test_rows_since.py:189\",\"quote\":\"result = CliRunner().invoke(cli.cli, [\\\"rows-since\\\", path, \\\"items\\\", \\\"7d\\\"])\"}],\"why_tests_miss_it\":\"Each branch tests its own copy: B's tests exercise 7d via dateutil.isoparse, C's tests exercise 15m/2h and ISO strings via datetime.fromisoformat. Both copies live in the same module and the later one in file order (C's, line 694) wins at import time after the merge, so rows-since silently loses 7d support and B's test fails only after merging.\",\"resolution\":\"B owns the single parse_since in sqlite_utils/utils.py (ADR-003). C removes its copy, TIMESTAMP_FORMAT and _SINCE_DURATION_RE and imports B's implementation, which accepts 15m/2h/7d and ISO timestamps via dateutil.parser.isoparse.\",\"messages\":[{\"to\":\"C\",\"text\":\"Delete your parse_since, TIMESTAMP_FORMAT and _SINCE_DURATION_RE from sqlite_utils/utils.py (lines 664-725) - they duplicate B's parse_since at line 604. In cli.py import parse_since from sqlite_utils.utils (as you already do) and rely on B's implementation, which accepts 15m, 2h, 7d and ISO timestamps. Remove test_parse_since and test_parse_since_invalid from tests/test_changes.py - B owns the helper's tests in tests/test_utils.py - and keep the rest of tests/test_changes.py unchanged.\"}]},{\"key\":\"changed-at-expression\",\"kind\":\"duplicate_work\",\"title\":\"C redefines changed_at_sql_expression in utils.py instead of only calling B's\",\"severity\":\"medium\",\"agents\":[\"B\",\"C\"],\"evidence\":[{\"ref\":\"B:sqlite_utils/utils.py:636\",\"quote\":\"def changed_at_sql_expression(columns: Iterable[str]) -> str:\"},{\"ref\":\"C:sqlite_utils/utils.py:669\",\"quote\":\"def changed_at_sql_expression(columns: dict[str, Any] | Iterable[str]) -> str:\"}],\"why_tests_miss_it\":\"C's changes command now imports the helper, so its tests pass against C's own copy in utils.py; B's tests pass against B's. The two definitions have the same name in the same module, so after the merge one silently shadows the other and the two signatures/error messages diverge.\",\"resolution\":\"B owns changed_at_sql_expression in sqlite_utils/utils.py. C deletes its copy from utils.py and keeps only the import and use in cli.py's changes command.\",\"messages\":[{\"to\":\"C\",\"text\":\"Delete your changed_at_sql_expression (and TIMESTAMP_FORMAT if it becomes unused) from sqlite_utils/utils.py - B owns that helper at line 636. Keep the import and the call `changed_at = changed_at_sql_expression(table_obj.columns_dict)` in the changes command, and do not add your own tests for the helper; B tests it in tests/test_utils.py.\"}]},{\"key\":\"pk-list-shape\",\"kind\":\"format_mismatch\",\"title\":\"changes emits pk as a one-item list but apply-changes treats any list pk as compound\",\"severity\":\"high\",\"agents\":[\"C\",\"D\"],\"evidence\":[{\"ref\":\"C:sqlite_utils/cli.py:2092\",\"quote\":\"\\\"pk\\\": [row[pk] for pk in pks],\"},{\"ref\":\"D:sqlite_utils/cli.py:1047\",\"quote\":\"elif isinstance(pk_value, (list, tuple)):\"},{\"ref\":\"D:sqlite_utils/cli.py:1049\",\"quote\":\"f\\\"table {table_name} does not exist and cannot be created from a \\\"\"},{\"ref\":\"D:sqlite_utils/cli.py:1073\",\"quote\":\"row.setdefault(pk_columns[0], pk_value)\"}],\"why_tests_miss_it\":\"C tests only the export shape (pk is always a list, as the PM asked), and D tests the import with scalar ids and with already-created tables. Nobody runs `changes | apply-changes` into an empty database, so the failure - and the case where an existing single-column-pk table gets the list stored in its pk column at line 1073 - is only visible when the two branches are combined.\",\"resolution\":\"C's output stays as its ticket and the PM's instruction describe. D normalizes a one-item pk list to its scalar value at the start of _apply_change, before deciding the key is compound.\",\"messages\":[{\"to\":\"D\",\"text\":\"In _apply_change, normalize the incoming pk before the compound check: `if isinstance(pk_value, (list, tuple)) and len(pk_value) == 1: pk_value = pk_value[0]`. Then a one-item `changes` feed can create the table, and the existing single-column path `row.setdefault(pk_columns[0], pk_value)` (line 1073) stores the scalar rather than the list. Add a test that pipes the output of `changes` into `apply-changes` on an empty database.\"}]}],\"resolved_keys\":[\"change-feed-format\",\"trigger-overwrites-synced-timestamps\",\"timestamp-format\",\"updated-at-null-on-insert\",\"progress-output-stream\",\"new-commands-undocumented\",\"cli-reference-cog-edits\"],\"notes\":\"A's track-timestamps, B's rows_since and C's changes now agree on the ADR-001 timestamp format and on NULL updated_at meaning 'inserted, never edited', and D's progress output goes to stderr as ADR-002 requires. The remaining problems all come from two agents writing the same helper into sqlite_utils/utils.py (B and C) and from the feed's pk shape (C and D). One further nuance for D: when a modify event creates a new row with no created_at, A's insert trigger fills created_at with the current time, which ends up later than the event's updated_at - consider carrying created_at from the event when it is known.\"}",
+  "reasoning_chars": 48490,
+  "verified": [
+    {
+      "key": "since-parsing",
+      "kind": "duplicate_work",
+      "title": "B and C both define parse_since in sqlite_utils/utils.py, with different accepted formats",
+      "severity": "high",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "B:sqlite_utils/utils.py:604",
+          "quote": "def parse_since(value: str, now: datetime | None = None) -> str:",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:604",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:694",
+          "quote": "def parse_since(value: str, now: datetime | None = None) -> str:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:694",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/utils.py:599",
+          "quote": "_SINCE_RELATIVE_RE = re.compile(r\"^(\\d+)([mhd])$\")",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:599",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:666",
+          "quote": "_SINCE_DURATION_RE = re.compile(r\"^(\\d+)([mh])$\", re.IGNORECASE)",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:666",
+          "note": ""
+        },
+        {
+          "ref": "B:tests/test_rows_since.py:189",
+          "quote": "result = CliRunner().invoke(cli.cli, [\"rows-since\", path, \"items\", \"7d\"])",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:tests/test_rows_since.py:189",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch tests its own copy: B's tests exercise 7d via dateutil.isoparse, C's tests exercise 15m/2h and ISO strings via datetime.fromisoformat. Both copies live in the same module and the later one in file order (C's, line 694) wins at import time after the merge, so rows-since silently loses 7d support and B's test fails only after merging.",
+      "resolution": "B owns the single parse_since in sqlite_utils/utils.py (ADR-003). C removes its copy, TIMESTAMP_FORMAT and _SINCE_DURATION_RE and imports B's implementation, which accepts 15m/2h/7d and ISO timestamps via dateutil.parser.isoparse.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Delete your parse_since, TIMESTAMP_FORMAT and _SINCE_DURATION_RE from sqlite_utils/utils.py (lines 664-725) - they duplicate B's parse_since at line 604. In cli.py import parse_since from sqlite_utils.utils (as you already do) and rely on B's implementation, which accepts 15m, 2h, 7d and ISO timestamps. Remove test_parse_since and test_parse_since_invalid from tests/test_changes.py - B owns the helper's tests in tests/test_utils.py - and keep the rest of tests/test_changes.py unchanged."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "changed-at-expression",
+      "kind": "duplicate_work",
+      "title": "C redefines changed_at_sql_expression in utils.py instead of only calling B's",
+      "severity": "medium",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "B:sqlite_utils/utils.py:636",
+          "quote": "def changed_at_sql_expression(columns: Iterable[str]) -> str:",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:636",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:669",
+          "quote": "def changed_at_sql_expression(columns: dict[str, Any] | Iterable[str]) -> str:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:669",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's changes command now imports the helper, so its tests pass against C's own copy in utils.py; B's tests pass against B's. The two definitions have the same name in the same module, so after the merge one silently shadows the other and the two signatures/error messages diverge.",
+      "resolution": "B owns changed_at_sql_expression in sqlite_utils/utils.py. C deletes its copy from utils.py and keeps only the import and use in cli.py's changes command.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Delete your changed_at_sql_expression (and TIMESTAMP_FORMAT if it becomes unused) from sqlite_utils/utils.py - B owns that helper at line 636. Keep the import and the call `changed_at = changed_at_sql_expression(table_obj.columns_dict)` in the changes command, and do not add your own tests for the helper; B tests it in tests/test_utils.py."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "pk-list-shape",
+      "kind": "format_mismatch",
+      "title": "changes emits pk as a one-item list but apply-changes treats any list pk as compound",
+      "severity": "high",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "C:sqlite_utils/cli.py:2092",
+          "quote": "\"pk\": [row[pk] for pk in pks],",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2092",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1047",
+          "quote": "elif isinstance(pk_value, (list, tuple)):",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1047",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1049",
+          "quote": "f\"table {table_name} does not exist and cannot be created from a \"",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1049",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1073",
+          "quote": "row.setdefault(pk_columns[0], pk_value)",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1073",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C tests only the export shape (pk is always a list, as the PM asked), and D tests the import with scalar ids and with already-created tables. Nobody runs `changes | apply-changes` into an empty database, so the failure - and the case where an existing single-column-pk table gets the list stored in its pk column at line 1073 - is only visible when the two branches are combined.",
+      "resolution": "C's output stays as its ticket and the PM's instruction describe. D normalizes a one-item pk list to its scalar value at the start of _apply_change, before deciding the key is compound.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "In _apply_change, normalize the incoming pk before the compound check: `if isinstance(pk_value, (list, tuple)) and len(pk_value) == 1: pk_value = pk_value[0]`. Then a one-item `changes` feed can create the table, and the existing single-column path `row.setdefault(pk_columns[0], pk_value)` (line 1073) stores the scalar rather than the list. Add a test that pipes the output of `changes` into `apply-changes` on an empty database."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [],
+  "new_issue_keys": [],
+  "resolved_keys": [],
+  "notes": "A's track-timestamps, B's rows_since and C's changes now agree on the ADR-001 timestamp format and on NULL updated_at meaning 'inserted, never edited', and D's progress output goes to stderr as ADR-002 requires. The remaining problems all come from two agents writing the same helper into sqlite_utils/utils.py (B and C) and from the feed's pk shape (C and D). One further nuance for D: when a modify event creates a new row with no created_at, A's insert trigger fills created_at with the current time, which ends up later than the event's updated_at - consider carrying created_at from the event when it is known."
+}

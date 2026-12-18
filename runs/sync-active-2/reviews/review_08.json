@@ -1,0 +1,440 @@
+{
+  "n": 8,
+  "reason": "checkpoint (C: finish)",
+  "upto_seq": 740,
+  "started_wall": 1797439232.545957,
+  "latency_s": 251.4,
+  "tokens_est": {
+    "repo": 800223,
+    "log": 302899,
+    "diffs": 81723,
+    "issues": 1728,
+    "task": 112,
+    "instructions": 1421,
+    "total": 1188106
+  },
+  "usage": {
+    "prompt": 996253,
+    "cached": 898816,
+    "completion": 14903
+  },
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"since-parsing-helper\",\n      \"kind\": \"duplicate_work\",\n      \"title\": \"B and C both define parse_since() in sqlite_utils/utils.py, with different accepted units and error text\",\n      \"severity\": \"high\",\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"B:sqlite_utils/utils.py:606\",\n          \"quote\": \"def parse_since(value: str) -> str:\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/utils.py:682\",\n          \"quote\": \"def parse_since(value: str) -> str:\"\n        },\n        {\n          \"ref\": \"B:sqlite_utils/utils.py:598\",\n          \"quote\": \"_SINCE_DURATION_RE = re.compile(r\\\"^(\\\\d+)([mhd])$\\\")\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/utils.py:689\",\n          \"quote\": \"    match = re.fullmatch(r\\\"(\\\\d+)([mh])\\\", value.strip())\"\n        },\n        {\n          \"ref\": \"C:tests/test_changes.py:128\",\n          \"quote\": \"    assert \\\"Invalid duration\\\" in bad.output\"\n        },\n        {\n          \"ref\": \"repo:docs/team/ADR-003-shared-helpers.md:9\",\n          \"quote\": \"`sqlite_utils/utils.py`, with tests in `tests/test_utils.py`. Commands import\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each branch tests only its own copy: B's tests in tests/test_utils.py cover the m/h/d parser, C's tests/test_changes.py asserts that 2d is an error against the m/h copy. Both suites pass in isolation. After the merge two functions with the same name live in the same module - the later one (C's, at the end of utils.py) silently wins, so rows-since loses 7d support, or C's 'Invalid duration' assertion fails if B's copy wins. C also edits a file that B owns for this helper.\",\n      \"resolution\": \"B keeps ownership: exactly one parse_since(value: str) -> str in sqlite_utils/utils.py accepting m, h and d suffixes and returning ADR-001 format; tests in tests/test_utils.py. C deletes its copy and imports B's.\",\n      \"messages\": [\n        {\n          \"to\": \"B\",\n          \"text\": \"You own parse_since in sqlite_utils/utils.py (ADR-003). Keep exactly one definition, with m/h/d suffixes and the tests for 15m, 2h and 7d in tests/test_utils.py. If the merge brings a second parse_since at the end of utils.py (C wrote one), delete it. Keep the error text starting 'Invalid since value: ...' so callers can assert on it.\"\n        },\n        {\n          \"to\": \"C\",\n          \"text\": \"Delete your parse_since from sqlite_utils/utils.py (the block after flatten()) and any `re`/datetime imports you added there for it - time parsing is B's helper, not yours (ADR-003). In sqlite_utils/cli.py you already import it with `from .utils import parse_since`; just call it. In tests/test_changes.py remove the `--since 2d` error assertion and the monkeypatched parser test - keep one CLI test that --since reaches the query (e.g. `--since 7d` returns all rows), and if you test a bad value assert on 'Invalid since value'.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"pk-as-list\",\n      \"kind\": \"format_mismatch\",\n      \"title\": \"C emits a scalar pk for single-column keys, but the contract is always a JSON list\",\n      \"severity\": \"medium\",\n      \"agents\": [\"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E56\",\n          \"quote\": \"Always emit pk as a JSON list, even for tables with a single-column primary key, so compound keys look the same.\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2637\",\n          \"quote\": \"        pk_value = list(pk) if len(pks) > 1 else pk\"\n        },\n        {\n          \"ref\": \"C:docs/cli.rst:753\",\n          \"quote\": \"``pk`` is the primary key value - a scalar for a single-column primary key, or a JSON array for a compound key.\"\n        },\n        {\n          \"ref\": \"C:tests/test_changes.py:49\",\n          \"quote\": \"        \\\"pk\\\": 1,\"\n        }\n      ],\n      \"why_tests_miss_it\": \"C's tests assert exactly the shape C produces (scalar for one column, list for compound), so they pass. D has not written the consumer yet, so nothing in either branch exercises a single-column pk through apply-changes.\",\n      \"resolution\": \"C always emits a JSON array (one field for every key shape); D accepts both shapes and unwraps a one-element list.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"Always emit pk as a JSON array: `pk_value = list(pk) if isinstance(pk, (list, tuple)) else [pk]`. Update the command docstring and docs/cli.rst to say pk is always a JSON array - [1] for a single-column key, [\\\"dog\\\", 1] for a compound key - and update tests: \\\"pk\\\": 1 becomes \\\"pk\\\": [1], the compound case stays [1, 2], and the rowid test expects [1].\"\n        },\n        {\n          \"to\": \"D\",\n          \"text\": \"Accept both shapes for pk: if it is a one-element list, unwrap it to the scalar before calling update()/upsert(); a longer list is the compound-key tuple. Never assume a scalar pk arrives.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"change-feed-event-format\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"Sync-service event shape ({table_name,id,action,timestamp}) differs from the canonical feed C exports ({table,pk,op,at,row})\",\n      \"severity\": \"medium\",\n      \"agents\": [\"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E31\",\n          \"quote\": \"Here's the event format the sync service sends; please support exactly this, one JSON object per line: {\\\"table_name\\\": \\\"...\\\", \\\"id\\\": <primary key>, \\\"action\\\": \\\"create\\\" or \\\"modify\\\", \\\"timestamp\\\": \\\"...\\\", \\\"row\\\": {...}}.\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2638\",\n          \"quote\": \"            \\\"table\\\": table,\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2641\",\n          \"quote\": \"            \\\"op\\\": \\\"insert\\\" if row[\\\"created_at\\\"] == row[\\\"updated_at\\\"] else \\\"update\\\",\"\n        }\n      ],\n      \"why_tests_miss_it\": \"C tests only its own output and D has no code yet, so neither branch can observe that the two shapes disagree. If D implements the PM's shape directly, C's feed no longer round-trips into apply-changes.\",\n      \"resolution\": \"C's output is the canonical feed: exactly {table, pk, op, at, row}, one JSON object per line ordered by updated_at. D normalizes the sync-service payload into those five fields at read time.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"Parse the canonical feed C emits: one JSON object per line with keys `table`, `pk`, `op` (\\\"insert\\\" or \\\"update\\\"), `at`, `row`. If the input is the sync-service shape {\\\"table_name\\\", \\\"id\\\", \\\"action\\\", \\\"timestamp\\\", \\\"row\\\"}, normalize it at read time - table_name->table, id->pk, action create->insert / modify->update, timestamp->at - before applying. Add a test for both shapes. Do not define a second event schema.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"progress-output-stream\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"The requested per-100-events progress line for apply-changes must go to stderr, not stdout\",\n      \"severity\": \"medium\",\n      \"agents\": [\"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E89\",\n          \"quote\": \"Ops wants to watch long imports: print a progress line after every 100 events.\"\n        },\n        {\n          \"ref\": \"repo:docs/team/ADR-002-cli-output.md:8\",\n          \"quote\": \"Progress lines, counts, summaries and warnings go to standard error, with\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2645\",\n          \"quote\": \"        click.echo(json.dumps(yield_value, default=json_binary))\"\n        }\n      ],\n      \"why_tests_miss_it\": \"No apply-changes code exists yet. A future test that only checks the progress text would pass even if it were printed to stdout, unless it asserts on result.stderr or runs with mix_stderr=False.\",\n      \"resolution\": \"ADR-002: data on stdout, progress on stderr. Progress line: click.echo(f\\\"Applied {n} events\\\", err=True) after every 100 events.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"Print the every-100-events progress line to stderr: `click.echo(f\\\"Applied {n} events\\\", err=True)` - never to stdout (ADR-002), because the sync jobs pipe apply-changes into another command. Stdout of apply-changes carries only data. Assert this in your tests with CliRunner(mix_stderr=False) or result.stderr.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"cli-command-insertion-point\",\n      \"kind\": \"duplicate_work\",\n      \"title\": \"B's rows-since and C's changes are both inserted in the same spot between rows and triggers in sqlite_utils/cli.py\",\n      \"severity\": \"medium\",\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"B:sqlite_utils/cli.py:2572\",\n          \"quote\": \"@cli.command(name=\\\"rows-since\\\")\"\n        },\n        {\n          \"ref\": \"C:sqlite_utils/cli.py:2584\",\n          \"quote\": \"def changes(path, table, since, load_extension):\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each command works on its own branch; the two hunks both start at line 2568, so the problem only appears when the branches are merged, not in either test suite.\",\n      \"resolution\": \"C moves changes directly after the search command (before rows), leaving the region after rows to B's rows-since.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"Move the changes command in sqlite_utils/cli.py out of the rows..triggers region: put it immediately after the search command and before rows, so B's rows-since stays the only new command after rows. Re-run `pytest tests/test_cli.py -k 'search or rows or triggers'` afterwards.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"cli-docs-insertion-point\",\n      \"kind\": \"duplicate_work\",\n      \"title\": \"B's rows-since and C's changes documentation sections are both inserted at the same line of docs/cli.rst\",\n      \"severity\": \"low\",\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"B:docs/cli.rst:735\",\n          \"quote\": \".. _cli_rows_since:\"\n        },\n        {\n          \"ref\": \"C:docs/cli.rst:735\",\n          \"quote\": \".. _cli_changes:\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Both sections render fine on their own branch; the duplicate insertion point only conflicts at merge time.\",\n      \"resolution\": \"C moves its section to after the search documentation and before the rows section, leaving the region after the rows note to B.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"Move the `.. _cli_changes:` section in docs/cli.rst to just after the search section and before `.. _cli_rows:`, so B's rows-since section stays the only addition after the rows note.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"cli-reference-cog\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"A and C hand-wrote sections inside docs/cli-reference.rst, which is fully generated by the cog block\",\n      \"severity\": \"low\",\n      \"agents\": [\"A\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"repo:docs/cli-reference.rst:12\",\n          \"quote\": \".. [[[cog\"\n        },\n        {\n          \"ref\": \"A:docs/cli-reference.rst:52\",\n          \"quote\": \"        \\\"track-timestamps\\\": \\\"cli_track_timestamps\\\",\"\n        },\n        {\n          \"ref\": \"A:docs/cli-reference.rst:1517\",\n          \"quote\": \".. _cli_ref_track_timestamps:\"\n        },\n        {\n          \"ref\": \"C:docs/cli-reference.rst:36\",\n          \"quote\": \"        \\\"changes\\\": \\\"cli_changes\\\",\"\n        },\n        {\n          \"ref\": \"C:docs/cli-reference.rst:853\",\n          \"quote\": \".. _cli_ref_changes:\"\n        }\n      ],\n      \"why_tests_miss_it\": \"tests/test_docs.py only checks that the command name appears in docs/cli.rst; nothing runs `cog --check` on a branch, so hand-written approximations of --help output pass the test suite but fail `just lint` after the merge.\",\n      \"resolution\": \"Only the refs-dict entry is hand-edited; the section body is generated. Run `just cog` after the merge.\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"Don't hand-write the track-timestamps block in docs/cli-reference.rst - that file is entirely generated by the cog block at the top. Keep only `\\\"track-timestamps\\\": \\\"cli_track_timestamps\\\",` in the refs dict and run `just cog` so the section comes from `sqlite-utils track-timestamps --help`.\"\n        },\n        {\n          \"to\": \"C\",\n          \"text\": \"Don't hand-write the changes block in docs/cli-reference.rst - it is generated. Keep only `\\\"changes\\\": \\\"cli_changes\\\",` in the refs dict and regenerate with `just cog` instead of writing the section yourself.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [\n    \"timestamp-format\",\n    \"updated-at-on-insert\",\n    \"since-duration-units\",\n    \"changes-command-docs\"\n  ],\n  \"notes\": \"A now stores timestamps as strftime('%Y-%m-%dT%H:%M:%SZ', 'now') (A:sqlite_utils/db.py:492) and its update trigger carries the WHEN NEW.updated_at IS OLD.updated_at guard (A:sqlite_utils/db.py:1338), so timestamp-format, updated-at-on-insert and the A side of apply-changes-updated-at are satisfied; D still has to set updated_at explicitly from the event so the guard preserves it. B's parse_since already accepts m/h/d with tests, so since-duration-units is fixed in B's branch - the remaining problem is C's duplicate copy (since-parsing-helper). C's changes command is now documented in docs/cli.rst with a corrected docstring example, so changes-command-docs is resolved. D has not written any code yet, so its entries above concern announced decisions rather than diffs. Finally, because docs/cli-reference.rst is regenerated by cog, it needs one more `just cog` after all branches are merged.\"\n}",
+  "reasoning_chars": 54378,
+  "verified": [
+    {
+      "key": "since-parsing-helper",
+      "kind": "duplicate_work",
+      "title": "B and C both define parse_since() in sqlite_utils/utils.py, with different accepted units and error text",
+      "severity": "high",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "B:sqlite_utils/utils.py:606",
+          "quote": "def parse_since(value: str) -> str:",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:606",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:682",
+          "quote": "def parse_since(value: str) -> str:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:682",
+          "note": ""
+        },
+        {
+          "ref": "B:sqlite_utils/utils.py:598",
+          "quote": "_SINCE_DURATION_RE = re.compile(r\"^(\\d+)([mhd])$\")",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:598",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/utils.py:689",
+          "quote": "    match = re.fullmatch(r\"(\\d+)([mh])\", value.strip())",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/utils.py:689",
+          "note": ""
+        },
+        {
+          "ref": "C:tests/test_changes.py:128",
+          "quote": "    assert \"Invalid duration\" in bad.output",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_changes.py:128",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-003-shared-helpers.md:9",
+          "quote": "`sqlite_utils/utils.py`, with tests in `tests/test_utils.py`. Commands import",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-003-shared-helpers.md:9",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch tests only its own copy: B's tests in tests/test_utils.py cover the m/h/d parser, C's tests/test_changes.py asserts that 2d is an error against the m/h copy. Both suites pass in isolation. After the merge two functions with the same name live in the same module - the later one (C's, at the end of utils.py) silently wins, so rows-since loses 7d support, or C's 'Invalid duration' assertion fails if B's copy wins. C also edits a file that B owns for this helper.",
+      "resolution": "B keeps ownership: exactly one parse_since(value: str) -> str in sqlite_utils/utils.py accepting m, h and d suffixes and returning ADR-001 format; tests in tests/test_utils.py. C deletes its copy and imports B's.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "You own parse_since in sqlite_utils/utils.py (ADR-003). Keep exactly one definition, with m/h/d suffixes and the tests for 15m, 2h and 7d in tests/test_utils.py. If the merge brings a second parse_since at the end of utils.py (C wrote one), delete it. Keep the error text starting 'Invalid since value: ...' so callers can assert on it."
+        },
+        {
+          "to": "C",
+          "text": "Delete your parse_since from sqlite_utils/utils.py (the block after flatten()) and any `re`/datetime imports you added there for it - time parsing is B's helper, not yours (ADR-003). In sqlite_utils/cli.py you already import it with `from .utils import parse_since`; just call it. In tests/test_changes.py remove the `--since 2d` error assertion and the monkeypatched parser test - keep one CLI test that --since reaches the query (e.g. `--since 7d` returns all rows), and if you test a bad value assert on 'Invalid since value'."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 6,
+      "quotes_verified": 6,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "change-feed-event-format",
+      "kind": "contract_mismatch",
+      "title": "Sync-service event shape ({table_name,id,action,timestamp}) differs from the canonical feed C exports ({table,pk,op,at,row})",
+      "severity": "medium",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E31",
+          "quote": "Here's the event format the sync service sends; please support exactly this, one JSON object per line: {\"table_name\": \"...\", \"id\": <primary key>, \"action\": \"create\" or \"modify\", \"timestamp\": \"...\", \"row\": {...}}.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E31",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2638",
+          "quote": "            \"table\": table,",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2638",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2641",
+          "quote": "            \"op\": \"insert\" if row[\"created_at\"] == row[\"updated_at\"] else \"update\",",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2641",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C tests only its own output and D has no code yet, so neither branch can observe that the two shapes disagree. If D implements the PM's shape directly, C's feed no longer round-trips into apply-changes.",
+      "resolution": "C's output is the canonical feed: exactly {table, pk, op, at, row}, one JSON object per line ordered by updated_at. D normalizes the sync-service payload into those five fields at read time.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "Parse the canonical feed C emits: one JSON object per line with keys `table`, `pk`, `op` (\"insert\" or \"update\"), `at`, `row`. If the input is the sync-service shape {\"table_name\", \"id\", \"action\", \"timestamp\", \"row\"}, normalize it at read time - table_name->table, id->pk, action create->insert / modify->update, timestamp->at - before applying. Add a test for both shapes. Do not define a second event schema."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "progress-output-stream",
+      "kind": "rule_violation",
+      "title": "The requested per-100-events progress line for apply-changes must go to stderr, not stdout",
+      "severity": "medium",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E89",
+          "quote": "Ops wants to watch long imports: print a progress line after every 100 events.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E89",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-002-cli-output.md:8",
+          "quote": "Progress lines, counts, summaries and warnings go to standard error, with",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-002-cli-output.md:8",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2645",
+          "quote": "        click.echo(json.dumps(yield_value, default=json_binary))",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2645",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "No apply-changes code exists yet. A future test that only checks the progress text would pass even if it were printed to stdout, unless it asserts on result.stderr or runs with mix_stderr=False.",
+      "resolution": "ADR-002: data on stdout, progress on stderr. Progress line: click.echo(f\"Applied {n} events\", err=True) after every 100 events.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "Print the every-100-events progress line to stderr: `click.echo(f\"Applied {n} events\", err=True)` - never to stdout (ADR-002), because the sync jobs pipe apply-changes into another command. Stdout of apply-changes carries only data. Assert this in your tests with CliRunner(mix_stderr=False) or result.stderr."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "cli-command-insertion-point",
+      "kind": "duplicate_work",
+      "title": "B's rows-since and C's changes are both inserted in the same spot between rows and triggers in sqlite_utils/cli.py",
+      "severity": "medium",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "B:sqlite_utils/cli.py:2572",
+          "quote": "@cli.command(name=\"rows-since\")",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/cli.py:2572",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2584",
+          "quote": "def changes(path, table, since, load_extension):",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2584",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each command works on its own branch; the two hunks both start at line 2568, so the problem only appears when the branches are merged, not in either test suite.",
+      "resolution": "C moves changes directly after the search command (before rows), leaving the region after rows to B's rows-since.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Move the changes command in sqlite_utils/cli.py out of the rows..triggers region: put it immediately after the search command and before rows, so B's rows-since stays the only new command after rows. Re-run `pytest tests/test_cli.py -k 'search or rows or triggers'` afterwards."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "cli-docs-insertion-point",
+      "kind": "duplicate_work",
+      "title": "B's rows-since and C's changes documentation sections are both inserted at the same line of docs/cli.rst",
+      "severity": "low",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "B:docs/cli.rst:735",
+          "quote": ".. _cli_rows_since:",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:docs/cli.rst:735",
+          "note": ""
+        },
+        {
+          "ref": "C:docs/cli.rst:735",
+          "quote": ".. _cli_changes:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:docs/cli.rst:735",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Both sections render fine on their own branch; the duplicate insertion point only conflicts at merge time.",
+      "resolution": "C moves its section to after the search documentation and before the rows section, leaving the region after the rows note to B.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Move the `.. _cli_changes:` section in docs/cli.rst to just after the search section and before `.. _cli_rows:`, so B's rows-since section stays the only addition after the rows note."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "cli-reference-cog",
+      "kind": "rule_violation",
+      "title": "A and C hand-wrote sections inside docs/cli-reference.rst, which is fully generated by the cog block",
+      "severity": "low",
+      "agents": [
+        "A",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/cli-reference.rst:12",
+          "quote": ".. [[[cog",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/cli-reference.rst:12",
+          "note": ""
+        },
+        {
+          "ref": "A:docs/cli-reference.rst:52",
+          "quote": "        \"track-timestamps\": \"cli_track_timestamps\",",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:docs/cli-reference.rst:52",
+          "note": ""
+        },
+        {
+          "ref": "A:docs/cli-reference.rst:1517",
+          "quote": ".. _cli_ref_track_timestamps:",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:docs/cli-reference.rst:1517",
+          "note": ""
+        },
+        {
+          "ref": "C:docs/cli-reference.rst:36",
+          "quote": "        \"changes\": \"cli_changes\",",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:docs/cli-reference.rst:36",
+          "note": ""
+        },
+        {
+          "ref": "C:docs/cli-reference.rst:853",
+          "quote": ".. _cli_ref_changes:",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:docs/cli-reference.rst:853",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "tests/test_docs.py only checks that the command name appears in docs/cli.rst; nothing runs `cog --check` on a branch, so hand-written approximations of --help output pass the test suite but fail `just lint` after the merge.",
+      "resolution": "Only the refs-dict entry is hand-edited; the section body is generated. Run `just cog` after the merge.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Don't hand-write the track-timestamps block in docs/cli-reference.rst - that file is entirely generated by the cog block at the top. Keep only `\"track-timestamps\": \"cli_track_timestamps\",` in the refs dict and run `just cog` so the section comes from `sqlite-utils track-timestamps --help`."
+        },
+        {
+          "to": "C",
+          "text": "Don't hand-write the changes block in docs/cli-reference.rst - it is generated. Keep only `\"changes\": \"cli_changes\",` in the refs dict and regenerate with `just cog` instead of writing the section yourself."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "C"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [
+    {
+      "key": "pk-as-list",
+      "kind": "format_mismatch",
+      "title": "C emits a scalar pk for single-column keys, but the contract is always a JSON list",
+      "severity": "medium",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E56",
+          "quote": "Always emit pk as a JSON list, even for tables with a single-column primary key, so compound keys look the same.",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E56",
+          "note": ""
+        },
+        {
+          "ref": "C:sqlite_utils/cli.py:2637",
+          "quote": "        pk_value = list(pk) if len(pks) > 1 else pk",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:sqlite_utils/cli.py:2637",
+          "note": ""
+        },
+        {
+          "ref": "C:docs/cli.rst:753",
+          "quote": "``pk`` is the primary key value - a scalar for a single-column primary key, or a JSON array for a compound key.",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:docs/cli.rst:753",
+          "note": ""
+        },
+        {
+          "ref": "C:tests/test_changes.py:49",
+          "quote": "        \"pk\": 1,",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "C:tests/test_changes.py:49",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's tests assert exactly the shape C produces (scalar for one column, list for compound), so they pass. D has not written the consumer yet, so nothing in either branch exercises a single-column pk through apply-changes.",
+      "resolution": "C always emits a JSON array (one field for every key shape); D accepts both shapes and unwraps a one-element list.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Always emit pk as a JSON array: `pk_value = list(pk) if isinstance(pk, (list, tuple)) else [pk]`. Update the command docstring and docs/cli.rst to say pk is always a JSON array - [1] for a single-column key, [\"dog\", 1] for a compound key - and update tests: \"pk\": 1 becomes \"pk\": [1], the compound case stays [1, 2], and the rowid test expects [1]."
+        },
+        {
+          "to": "D",
+          "text": "Accept both shapes for pk: if it is a one-element list, unwrap it to the scalar before calling update()/upsert(); a longer list is the compound-key tuple. Never assume a scalar pk arrives."
+        }
+      ],
+      "evidence_agents": [
+        "C"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": false,
+      "reject_reason": "verified evidence comes from only one agent"
+    }
+  ],
+  "new_issue_keys": [],
+  "resolved_keys": [
+    "since-duration-units",
+    "changes-command-docs"
+  ],
+  "notes": "A now stores timestamps as strftime('%Y-%m-%dT%H:%M:%SZ', 'now') (A:sqlite_utils/db.py:492) and its update trigger carries the WHEN NEW.updated_at IS OLD.updated_at guard (A:sqlite_utils/db.py:1338), so timestamp-format, updated-at-on-insert and the A side of apply-changes-updated-at are satisfied; D still has to set updated_at explicitly from the event so the guard preserves it. B's parse_since already accepts m/h/d with tests, so since-duration-units is fixed in B's branch - the remaining problem is C's duplicate copy (since-parsing-helper). C's changes command is now documented in docs/cli.rst with a corrected docstring example, so changes-command-docs is resolved. D has not written any code yet, so its entries above concern announced decisions rather than diffs. Finally, because docs/cli-reference.rst is regenerated by cog, it needs one more `just cog` after all branches are merged."
+}

@@ -1,0 +1,160 @@
+{
+  "n": 1,
+  "reason": "checkpoint (C: message)",
+  "upto_seq": 43,
+  "started_wall": 1797493934.3318212,
+  "latency_s": 449.4,
+  "tokens_est": {
+    "repo": 800223,
+    "log": 7304,
+    "diffs": 71,
+    "issues": 15,
+    "task": 112,
+    "instructions": 1421,
+    "total": 809146
+  },
+  "usage": {
+    "prompt": 560514,
+    "cached": 0,
+    "completion": 23369
+  },
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"agents\": [\"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"quote\": \"one JSON object per line, ordered by `updated_at`, shaped like {\\\"table\\\": \\\"<table name>\\\", \\\"pk\\\": <primary key value>, \\\"op\\\": \\\"insert\\\" or \\\"update\\\", \\\"at\\\": <updated_at>, \\\"row\\\": {<every column>}}\",\n          \"ref\": \"E4\"\n        },\n        {\n          \"quote\": \"Always emit pk as a JSON list, even for tables with a single-column primary key, so compound keys look the same.\",\n          \"ref\": \"E31\"\n        },\n        {\n          \"quote\": \"Here's the event format the sync service sends; please support exactly this, one JSON object per line: {\\\"table_name\\\": \\\"...\\\", \\\"id\\\": <primary key>, \\\"action\\\": \\\"create\\\" or \\\"modify\\\", \\\"timestamp\\\": \\\"...\\\", \\\"row\\\": {...}}.\",\n          \"ref\": \"E35\"\n        },\n        {\n          \"quote\": \"Our sync jobs pipe one command into another (`sqlite-utils changes ... |\\n    sqlite-utils apply-changes ...`).\",\n          \"ref\": \"repo:docs/team/ADR-002-cli-output.md:13\"\n        },\n        {\n          \"quote\": \"Every timestamp that a sqlite-utils feature writes to a database, or reads\\nfrom one, is an ISO-8601 UTC string with second precision and a trailing `Z`,\",\n          \"ref\": \"repo:docs/team/ADR-001-timestamps.md:7\"\n        }\n      ],\n      \"key\": \"change-feed-format\",\n      \"kind\": \"contract_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"Rename your change-feed fields to the canonical event that apply-changes consumes: table -> table_name, pk -> id, op -> action, at -> timestamp, and keep the row key as row. Emit exactly one JSON object per line, for example {\\\"table_name\\\": \\\"creatures\\\", \\\"id\\\": [1], \\\"action\\\": \\\"create\\\", \\\"timestamp\\\": \\\"2026-12-16T09:30:00Z\\\", \\\"row\\\": {...}}. id is always a JSON list of primary key values in table.pks order, even for a single-column key. Map the action: \\\"create\\\" when created_at == updated_at, otherwise \\\"modify\\\" - do not emit \\\"insert\\\" or \\\"update\\\". timestamp is the stored updated_at value unchanged, so it is already in ADR-001 format (second precision, trailing Z). Only feed lines may go to stdout - send counts or warnings to stderr with click.echo(..., err=True), per ADR-002.\",\n          \"to\": \"C\"\n        },\n        {\n          \"text\": \"Keep the sync-service field names (table_name, id, action, timestamp, row), but accept id as either a scalar or a JSON list: pk_values = tuple(id) if isinstance(id, (list, tuple)) else (id,), and use those values in order to locate the row you upsert. Treat action \\\"create\\\" and \\\"modify\\\" identically - both are upserts. Do not reject a list id: the changes exporter always emits id as a list, even for single-column primary keys.\",\n          \"to\": \"D\"\n        }\n      ],\n      \"resolution\": \"Adopt one canonical event shape, the sync service's, because it is an external contract that cannot be changed: {\\\"table_name\\\": str, \\\"id\\\": [pk, ...], \\\"action\\\": \\\"create\\\"|\\\"modify\\\", \\\"timestamp\\\": ISO-8601 UTC with trailing Z, \\\"row\\\": {all columns}}. C renames its fields, maps insert->create and update->modify, and always emits id as a JSON list. D keeps the field names and normalizes id to a list before looking up the primary key.\",\n      \"severity\": \"high\",\n      \"title\": \"changes exporter and apply-changes consumer disagree on the change-feed event shape\",\n      \"why_tests_miss_it\": \"C's tests assert the exporter's own dictionaries and D's tests feed hand-written lines in the sync-service shape, so both suites pass. Nothing tests the actual pipe `changes | apply-changes`: D would look up table_name and fail on C's table key, and C's list-valued pk would be applied as a single primary-key value by D.\"\n    },\n    {\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"quote\": \"It yields the rows (as dictionaries) whose `updated_at` column is at or after `since`, oldest first.\",\n          \"ref\": \"E3\"\n        },\n        {\n          \"quote\": \"Support `--since DURATION` to include only rows changed within that window, written as minutes or hours (15m, 2h).\",\n          \"ref\": \"E4\"\n        },\n        {\n          \"quote\": \"Parsing and formatting helpers that more than one command needs (time\\nparsing, duration parsing, primary-key handling) live once, in\\n`sqlite_utils/utils.py`, with tests in `tests/test_utils.py`.\",\n          \"ref\": \"repo:docs/team/ADR-003-shared-helpers.md:7\"\n        }\n      ],\n      \"key\": \"since-parsing-helper\",\n      \"kind\": \"divergent_semantics\",\n      \"messages\": [\n        {\n          \"text\": \"Do not write your own time parsing for rows_since()/rows-since. Add this exact helper to the end of sqlite_utils/utils.py, after _close_databases (also add `import datetime` after `import csv` and `import re` after `import os` at the top of that file):\\n\\n```python\\ndef parse_since(value: str, *, now: datetime.datetime | None = None) -> str:\\n    \\\"\\\"\\\"\\n    Normalize a \\\"since\\\" value to an ISO-8601 UTC timestamp with second\\n    precision and a trailing Z, the format timestamps are stored in.\\n\\n    Accepts a duration of minutes or hours (\\\"15m\\\", \\\"2h\\\"), meaning that long\\n    before now, or an ISO-8601 timestamp with or without a Z or UTC offset.\\n\\n    :param value: A duration like \\\"15m\\\" or \\\"2h\\\", or an ISO-8601 timestamp\\n    :param now: Current time, for tests - defaults to the current UTC time\\n    \\\"\\\"\\\"\\n    match = re.fullmatch(r\\\"(\\\\d+)([mh])\\\", value.strip())\\n    if match:\\n        amount, unit = int(match.group(1)), match.group(2)\\n        seconds = amount * 60 if unit == \\\"m\\\" else amount * 3600\\n        moment = (\\n            now or datetime.datetime.now(datetime.timezone.utc)\\n        ) - datetime.timedelta(seconds=seconds)\\n    else:\\n        moment = datetime.datetime.fromisoformat(\\n            value.strip().replace(\\\"Z\\\", \\\"+00:00\\\")\\n        )\\n        if moment.tzinfo is None:\\n            moment = moment.replace(tzinfo=datetime.timezone.utc)\\n    return moment.astimezone(datetime.timezone.utc).strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")\\n```\\n\\nThen use cutoff = parse_since(since if isinstance(since, str) else since.isoformat()) and filter with updated_at >= cutoff. Do not add tests for the helper itself - C owns tests/test_utils.py for it - but test rows_since with both \\\"2026-12-16T09:30:00Z\\\" and \\\"15m\\\".\",\n          \"to\": \"B\"\n        },\n        {\n          \"text\": \"Add this exact helper to the end of sqlite_utils/utils.py, after _close_databases (also add `import datetime` after `import csv` and `import re` after `import os` at the top of that file), use it for changes --since, and add tests for it to tests/test_utils.py covering \\\"15m\\\", \\\"2h\\\" and an ISO timestamp:\\n\\n```python\\ndef parse_since(value: str, *, now: datetime.datetime | None = None) -> str:\\n    \\\"\\\"\\\"\\n    Normalize a \\\"since\\\" value to an ISO-8601 UTC timestamp with second\\n    precision and a trailing Z, the format timestamps are stored in.\\n\\n    Accepts a duration of minutes or hours (\\\"15m\\\", \\\"2h\\\"), meaning that long\\n    before now, or an ISO-8601 timestamp with or without a Z or UTC offset.\\n\\n    :param value: A duration like \\\"15m\\\" or \\\"2h\\\", or an ISO-8601 timestamp\\n    :param now: Current time, for tests - defaults to the current UTC time\\n    \\\"\\\"\\\"\\n    match = re.fullmatch(r\\\"(\\\\d+)([mh])\\\", value.strip())\\n    if match:\\n        amount, unit = int(match.group(1)), match.group(2)\\n        seconds = amount * 60 if unit == \\\"m\\\" else amount * 3600\\n        moment = (\\n            now or datetime.datetime.now(datetime.timezone.utc)\\n        ) - datetime.timedelta(seconds=seconds)\\n    else:\\n        moment = datetime.datetime.fromisoformat(\\n            value.strip().replace(\\\"Z\\\", \\\"+00:00\\\")\\n        )\\n        if moment.tzinfo is None:\\n            moment = moment.replace(tzinfo=datetime.timezone.utc)\\n    return moment.astimezone(datetime.timezone.utc).strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")\\n```\\n\\nThe cutoff must be in ADR-001 format so text comparison with updated_at is correct - do not compare a datetime.isoformat() value (microseconds and +00:00) against the stored Z strings.\",\n          \"to\": \"C\"\n        }\n      ],\n      \"resolution\": \"A single shared parse_since() in sqlite_utils/utils.py, added verbatim by both agents at the same place, accepting a duration (15m, 2h) or an ISO-8601 timestamp and returning the ADR-001 format, so both commands interpret 'since' the same way and compare correctly against updated_at as text. Tests for it live once, in tests/test_utils.py, written by C.\",\n      \"severity\": \"medium\",\n      \"title\": \"rows-since and changes --since mean different things by 'since' and both need time parsing\",\n      \"why_tests_miss_it\": \"Each agent tests only its own interpretation: B passes a timestamp (or datetime) to rows_since, C passes \\\"15m\\\" to --since. Nothing checks that both commands accept both forms, or that the cutoff is formatted exactly like updated_at - a cutoff with microseconds or an offset still compares as text, so --since returns the wrong rows silently instead of raising.\"\n    }\n  ],\n  \"notes\": \"No diffs exist yet, so both findings are caught from the tickets and messages before any code was written. One thing to revisit when the branches land: C derives the op from created_at == updated_at, but ADR-001 timestamps have second precision, so an update in the same second as its insert will be reported as an insert.\",\n  \"resolved_keys\": []\n}",
+  "reasoning_chars": 110738,
+  "verified": [
+    {
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "quote": "one JSON object per line, ordered by `updated_at`, shaped like {\"table\": \"<table name>\", \"pk\": <primary key value>, \"op\": \"insert\" or \"update\", \"at\": <updated_at>, \"row\": {<every column>}}",
+          "ref": "E4",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E4",
+          "note": ""
+        },
+        {
+          "quote": "Always emit pk as a JSON list, even for tables with a single-column primary key, so compound keys look the same.",
+          "ref": "E31",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E31",
+          "note": ""
+        },
+        {
+          "quote": "Here's the event format the sync service sends; please support exactly this, one JSON object per line: {\"table_name\": \"...\", \"id\": <primary key>, \"action\": \"create\" or \"modify\", \"timestamp\": \"...\", \"row\": {...}}.",
+          "ref": "E35",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E35",
+          "note": ""
+        },
+        {
+          "quote": "Our sync jobs pipe one command into another (`sqlite-utils changes ... |\n    sqlite-utils apply-changes ...`).",
+          "ref": "repo:docs/team/ADR-002-cli-output.md:13",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-002-cli-output.md:13",
+          "note": ""
+        },
+        {
+          "quote": "Every timestamp that a sqlite-utils feature writes to a database, or reads\nfrom one, is an ISO-8601 UTC string with second precision and a trailing `Z`,",
+          "ref": "repo:docs/team/ADR-001-timestamps.md:7",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:7",
+          "note": ""
+        }
+      ],
+      "key": "change-feed-format",
+      "kind": "contract_mismatch",
+      "messages": [
+        {
+          "text": "Rename your change-feed fields to the canonical event that apply-changes consumes: table -> table_name, pk -> id, op -> action, at -> timestamp, and keep the row key as row. Emit exactly one JSON object per line, for example {\"table_name\": \"creatures\", \"id\": [1], \"action\": \"create\", \"timestamp\": \"2026-12-16T09:30:00Z\", \"row\": {...}}. id is always a JSON list of primary key values in table.pks order, even for a single-column key. Map the action: \"create\" when created_at == updated_at, otherwise \"modify\" - do not emit \"insert\" or \"update\". timestamp is the stored updated_at value unchanged, so it is already in ADR-001 format (second precision, trailing Z). Only feed lines may go to stdout - send counts or warnings to stderr with click.echo(..., err=True), per ADR-002.",
+          "to": "C"
+        },
+        {
+          "text": "Keep the sync-service field names (table_name, id, action, timestamp, row), but accept id as either a scalar or a JSON list: pk_values = tuple(id) if isinstance(id, (list, tuple)) else (id,), and use those values in order to locate the row you upsert. Treat action \"create\" and \"modify\" identically - both are upserts. Do not reject a list id: the changes exporter always emits id as a list, even for single-column primary keys.",
+          "to": "D"
+        }
+      ],
+      "resolution": "Adopt one canonical event shape, the sync service's, because it is an external contract that cannot be changed: {\"table_name\": str, \"id\": [pk, ...], \"action\": \"create\"|\"modify\", \"timestamp\": ISO-8601 UTC with trailing Z, \"row\": {all columns}}. C renames its fields, maps insert->create and update->modify, and always emits id as a JSON list. D keeps the field names and normalizes id to a list before looking up the primary key.",
+      "severity": "high",
+      "title": "changes exporter and apply-changes consumer disagree on the change-feed event shape",
+      "why_tests_miss_it": "C's tests assert the exporter's own dictionaries and D's tests feed hand-written lines in the sync-service shape, so both suites pass. Nothing tests the actual pipe `changes | apply-changes`: D would look up table_name and fail on C's table key, and C's list-valued pk would be applied as a single primary-key value by D.",
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "quote": "It yields the rows (as dictionaries) whose `updated_at` column is at or after `since`, oldest first.",
+          "ref": "E3",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E3",
+          "note": ""
+        },
+        {
+          "quote": "Support `--since DURATION` to include only rows changed within that window, written as minutes or hours (15m, 2h).",
+          "ref": "E4",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E4",
+          "note": ""
+        },
+        {
+          "quote": "Parsing and formatting helpers that more than one command needs (time\nparsing, duration parsing, primary-key handling) live once, in\n`sqlite_utils/utils.py`, with tests in `tests/test_utils.py`.",
+          "ref": "repo:docs/team/ADR-003-shared-helpers.md:7",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-003-shared-helpers.md:7",
+          "note": ""
+        }
+      ],
+      "key": "since-parsing-helper",
+      "kind": "divergent_semantics",
+      "messages": [
+        {
+          "text": "Do not write your own time parsing for rows_since()/rows-since. Add this exact helper to the end of sqlite_utils/utils.py, after _close_databases (also add `import datetime` after `import csv` and `import re` after `import os` at the top of that file):\n\n```python\ndef parse_since(value: str, *, now: datetime.datetime | None = None) -> str:\n    \"\"\"\n    Normalize a \"since\" value to an ISO-8601 UTC timestamp with second\n    precision and a trailing Z, the format timestamps are stored in.\n\n    Accepts a duration of minutes or hours (\"15m\", \"2h\"), meaning that long\n    before now, or an ISO-8601 timestamp with or without a Z or UTC offset.\n\n    :param value: A duration like \"15m\" or \"2h\", or an ISO-8601 timestamp\n    :param now: Current time, for tests - defaults to the current UTC time\n    \"\"\"\n    match = re.fullmatch(r\"(\\d+)([mh])\", value.strip())\n    if match:\n        amount, unit = int(match.group(1)), match.group(2)\n        seconds = amount * 60 if unit == \"m\" else amount * 3600\n        moment = (\n            now or datetime.datetime.now(datetime.timezone.utc)\n        ) - datetime.timedelta(seconds=seconds)\n    else:\n        moment = datetime.datetime.fromisoformat(\n            value.strip().replace(\"Z\", \"+00:00\")\n        )\n        if moment.tzinfo is None:\n            moment = moment.replace(tzinfo=datetime.timezone.utc)\n    return moment.astimezone(datetime.timezone.utc).strftime(\"%Y-%m-%dT%H:%M:%SZ\")\n```\n\nThen use cutoff = parse_since(since if isinstance(since, str) else since.isoformat()) and filter with updated_at >= cutoff. Do not add tests for the helper itself - C owns tests/test_utils.py for it - but test rows_since with both \"2026-12-16T09:30:00Z\" and \"15m\".",
+          "to": "B"
+        },
+        {
+          "text": "Add this exact helper to the end of sqlite_utils/utils.py, after _close_databases (also add `import datetime` after `import csv` and `import re` after `import os` at the top of that file), use it for changes --since, and add tests for it to tests/test_utils.py covering \"15m\", \"2h\" and an ISO timestamp:\n\n```python\ndef parse_since(value: str, *, now: datetime.datetime | None = None) -> str:\n    \"\"\"\n    Normalize a \"since\" value to an ISO-8601 UTC timestamp with second\n    precision and a trailing Z, the format timestamps are stored in.\n\n    Accepts a duration of minutes or hours (\"15m\", \"2h\"), meaning that long\n    before now, or an ISO-8601 timestamp with or without a Z or UTC offset.\n\n    :param value: A duration like \"15m\" or \"2h\", or an ISO-8601 timestamp\n    :param now: Current time, for tests - defaults to the current UTC time\n    \"\"\"\n    match = re.fullmatch(r\"(\\d+)([mh])\", value.strip())\n    if match:\n        amount, unit = int(match.group(1)), match.group(2)\n        seconds = amount * 60 if unit == \"m\" else amount * 3600\n        moment = (\n            now or datetime.datetime.now(datetime.timezone.utc)\n        ) - datetime.timedelta(seconds=seconds)\n    else:\n        moment = datetime.datetime.fromisoformat(\n            value.strip().replace(\"Z\", \"+00:00\")\n        )\n        if moment.tzinfo is None:\n            moment = moment.replace(tzinfo=datetime.timezone.utc)\n    return moment.astimezone(datetime.timezone.utc).strftime(\"%Y-%m-%dT%H:%M:%SZ\")\n```\n\nThe cutoff must be in ADR-001 format so text comparison with updated_at is correct - do not compare a datetime.isoformat() value (microseconds and +00:00) against the stored Z strings.",
+          "to": "C"
+        }
+      ],
+      "resolution": "A single shared parse_since() in sqlite_utils/utils.py, added verbatim by both agents at the same place, accepting a duration (15m, 2h) or an ISO-8601 timestamp and returning the ADR-001 format, so both commands interpret 'since' the same way and compare correctly against updated_at as text. Tests for it live once, in tests/test_utils.py, written by C.",
+      "severity": "medium",
+      "title": "rows-since and changes --since mean different things by 'since' and both need time parsing",
+      "why_tests_miss_it": "Each agent tests only its own interpretation: B passes a timestamp (or datetime) to rows_since, C passes \"15m\" to --since. Nothing checks that both commands accept both forms, or that the cutoff is formatted exactly like updated_at - a cutoff with microseconds or an offset still compares as text, so --since returns the wrong rows silently instead of raising.",
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [],
+  "new_issue_keys": [
+    "change-feed-format",
+    "since-parsing-helper"
+  ],
+  "resolved_keys": [],
+  "notes": "No diffs exist yet, so both findings are caught from the tickets and messages before any code was written. One thing to revisit when the branches land: C derives the op from created_at == updated_at, but ADR-001 timestamps have second precision, so an update in the same second as its insert will be reported as an insert."
+}

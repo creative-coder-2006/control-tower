@@ -1,0 +1,6 @@
+{
+  "label": "windows:1/8",
+  "raw": "{\"conflicts\": [], \"notes\": \"Part 1 of 8 contains only the repository snapshot (base commit d8c7ad10af91: .gitignore, .readthedocs.yaml, Justfile, LICENSE, MANIFEST.in, README.md, codecov.yml, docs/Makefile, docs/_static/js/custom.js, docs/_templates/base.html, docs/changelog.rst, docs/cli-reference.rst, docs/cli.rst). No activity-log entries, agent messages, or agent diffs are present in this window, so there is no evidence of any coordination problem between agents A, B, C or D yet. Nothing reported; re-check when the log and diffs arrive in later parts.\", \"resolved_keys\": []}",
+  "verified": [],
+  "rejected": []
+}

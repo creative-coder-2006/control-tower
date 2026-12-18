@@ -1,0 +1,6 @@
+{
+  "label": "windows:4/8",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 4 of 8 contains only repository snapshot files under tests/ (test_cli*.py, test_create.py, test_fts.py, test_foreign_keys.py, test_extract.py, etc.). No agent activity-log entries or agent diffs appear in this window, so no cross-agent coordination problem can be evidenced from this part alone. Nothing raised or resolved here.\"}",
+  "verified": [],
+  "rejected": []
+}

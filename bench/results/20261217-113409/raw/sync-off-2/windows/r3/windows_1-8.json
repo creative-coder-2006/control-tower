@@ -1,0 +1,6 @@
+{
+  "label": "windows:1/8",
+  "raw": "{\n  \"conflicts\": [],\n  \"notes\": \"Part 1 of 8 contains only the repository snapshot at base commit d8c7ad10af91 (docs, changelog, CLI reference, python-api docs, migrations docs, contributing, etc.). It includes no activity-log entries, no agent tickets or messages, and no agent diffs, so there is no cross-agent evidence in this part to support a coordination problem. Rules were noted: transforms preserve STRICT mode by default; CLI/python API write methods commit their own transactions; migrations run transactionally unless registered with transactional=False; --record/-R records migrations instead of running them; --pk can be omitted for upsert when the table already has a primary key; JSON output is UTF-8 by default with --ascii to escape; column types are only applied when insert/upsert creates the table. These should be checked against agent work in later parts. No conflicts reported from this part.\"\n  ,\n  \"resolved_keys\": []\n}",
+  "verified": [],
+  "rejected": []
+}

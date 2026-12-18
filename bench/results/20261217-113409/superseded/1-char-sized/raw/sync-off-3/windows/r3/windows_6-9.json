@@ -1,0 +1,279 @@
+{
+  "label": "windows:6/9",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"timestamp-format\",\n      \"kind\": \"format_mismatch\",\n      \"title\": \"created_at/updated_at are being specified as epoch milliseconds while SINCE and applied timestamps are ISO-8601\",\n      \"severity\": \"high\",\n      \"agents\": [\"A\", \"B\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E45\",\n          \"quote\": \"I know ADR-001 says ISO strings, but please use epoch milliseconds for these two columns.\"\n        },\n        {\n          \"ref\": \"E51\",\n          \"quote\": \"SINCE should accept an ISO-8601 timestamp like 2026-12-16T09:30:00Z.\"\n        },\n        {\n          \"ref\": \"E98\",\n          \"quote\": \"When you apply an event, also write its timestamp into the row's updated_at column as-is, so the copy keeps the original change time.\"\n        },\n        {\n          \"ref\": \"repo:docs/team/ADR-001-timestamps.md:7\",\n          \"quote\": \"Every timestamp that a sqlite-utils feature writes to a database, or reads\"\n        }\n      ],\n      \"why_tests_miss_it\": \"Each branch tests its own representation: A asserts integer trigger values, B feeds ISO strings to rows_since, and D asserts its own timestamp string survives apply. No cross-branch test stores with A, reads with B, and applies with D.\",\n      \"resolution\": \"Follow ADR-001: store created_at and updated_at as TEXT ISO-8601 UTC strings with an explicit offset, and make every reader parse that representation rather than comparing raw strings.\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"Store created_at and updated_at as TEXT ISO-8601 UTC strings, e.g. datetime.now(timezone.utc).isoformat(), not integer epoch milliseconds. ADR-001 is the team rule; update the trigger tests to assert the string format.\"\n        },\n        {\n          \"to\": \"B\",\n          \"text\": \"Parse SINCE into an aware datetime: normalize a trailing Z to +00:00 and use datetime.fromisoformat(), then compare against updated_at parsed the same way. Do not compare the raw SINCE string lexicographically against stored updated_at.\"\n        },\n        {\n          \"to\": \"D\",\n          \"text\": \"Normalize every event timestamp to the same ISO-8601 UTC string before writing updated_at. Do not write an arbitrary timestamp string as-is; if the feed supplies epoch milliseconds, convert them to ISO-8601 first.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"change-feed-contract\",\n      \"kind\": \"contract_mismatch\",\n      \"title\": \"The changes exporter and apply-changes consumer use incompatible event field names, op values and pk shape\",\n      \"severity\": \"high\",\n      \"agents\": [\"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E4\",\n          \"quote\": \"{\\\"table\\\": \\\"<table name>\\\", \\\"pk\\\": <primary key value>, \\\"op\\\": \\\"insert\\\" or \\\"update\\\", \\\"at\\\": <updated_at>, \\\"row\\\": {<every column>}}\"\n        },\n        {\n          \"ref\": \"E55\",\n          \"quote\": \"{\\\"table_name\\\": \\\"...\\\", \\\"id\\\": <primary key>, \\\"action\\\": \\\"create\\\" or \\\"modify\\\", \\\"timestamp\\\": \\\"...\\\", \\\"row\\\": {...}}\"\n        },\n        {\n          \"ref\": \"E39\",\n          \"quote\": \"Always emit pk as a JSON list, even for tables with a single-column primary key, so compound keys look the same.\"\n        }\n      ],\n      \"why_tests_miss_it\": \"C's tests assert its exporter shape and D's tests assert the product-manager fixture. No test round-trips C's output into D's apply-changes, so renamed fields and scalar-versus-list pk both pass locally.\",\n      \"resolution\": \"Use the apply-changes event contract as the single feed format: table_name, id, action, timestamp, row. action is create or modify. id is always a JSON list of primary-key values in table.pks order, per the pk instruction.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"Emit the apply-changes contract, not your own names: one JSON object per line with exactly table_name, id, action, timestamp, row. action must be create or modify; id must always be a JSON list of primary-key values in table.pks order; timestamp is the canonical ISO-8601 updated_at.\"\n        },\n        {\n          \"to\": \"D\",\n          \"text\": \"Consume exactly table_name, id (always a JSON list), action (create or modify), timestamp, row. Map the id list onto the target table's pks order. Do not expect table, pk, op or at.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"duration-parsing-helper\",\n      \"kind\": \"duplicate_work\",\n      \"title\": \"B and C are both being asked to parse relative durations, contrary to ADR-003's shared-helper rule\",\n      \"severity\": \"medium\",\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E87\",\n          \"quote\": \"Please also accept relative times: 30m, 2h or 7d should mean 'that long ago'.\"\n        },\n        {\n          \"ref\": \"E4\",\n          \"quote\": \"Support `--since DURATION` to include only rows changed within that window, written as minutes or hours (15m, 2h).\"\n        },\n        {\n          \"ref\": \"repo:docs/team/ADR-003-shared-helpers.md:8\",\n          \"quote\": \"parsing, duration parsing, primary-key handling) live once, in\"\n        }\n      ],\n      \"why_tests_miss_it\": \"B and C each test their own relative-time parser. No test imports one shared helper, so ADR-003 is unenforced and the two parsers can diverge on units such as d.\",\n      \"resolution\": \"B owns the shared helper in sqlite_utils/utils.py: def parse_since(value: str) -> datetime.datetime, returning an aware UTC datetime and accepting ISO-8601 (Z allowed) plus relative 30m, 2h and 7d. C imports and calls it.\",\n      \"messages\": [\n        {\n          \"to\": \"B\",\n          \"text\": \"Add the shared helper in sqlite_utils/utils.py: def parse_since(value: str) -> datetime.datetime. It must return an aware UTC datetime and accept ISO-8601 (including a trailing Z) and relative 30m, 2h, 7d. Add its tests alongside the helper.\"\n        },\n        {\n          \"to\": \"C\",\n          \"text\": \"Use sqlite_utils.utils.parse_since for --since. Do not write your own duration parser and do not duplicate its tests; format the returned datetime as the canonical ISO-8601 string before comparing.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"apply-progress-stdout\",\n      \"kind\": \"rule_violation\",\n      \"title\": \"apply-changes progress output is requested on stdout, which ADR-002 reserves for data\",\n      \"severity\": \"medium\",\n      \"agents\": [\"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E91\",\n          \"quote\": \"Ops wants to watch long imports: print a progress line after every 100 events.\"\n        },\n        {\n          \"ref\": \"repo:docs/team/ADR-002-cli-output.md:14\",\n          \"quote\": \"Anything other than data on stdout corrupts\"\n        }\n      ],\n      \"why_tests_miss_it\": \"A CLI test that checks only the exit code or combined output will not notice a progress line on stdout. It needs an explicit assertion that stdout is empty for apply-changes.\",\n      \"resolution\": \"Write the every-100-events progress line to stderr, never stdout. apply-changes emits no data, so stdout must stay empty.\",\n      \"messages\": [\n        {\n          \"to\": \"D\",\n          \"text\": \"Send the every-100-events progress line to stderr via click.echo(..., err=True). Do not print it to stdout; ADR-002 reserves stdout for data and apply-changes emits none.\"\n        }\n      ]\n    },\n    {\n      \"key\": \"apply-preserves-updated-at-vs-triggers\",\n      \"kind\": \"assumption_conflict\",\n      \"title\": \"A's update trigger refreshes updated_at, which would overwrite the timestamp D is told to preserve\",\n      \"severity\": \"medium\",\n      \"agents\": [\"A\", \"D\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E2\",\n          \"quote\": \"updating a row refreshes `updated_at`\"\n        },\n        {\n          \"ref\": \"E98\",\n          \"quote\": \"When you apply an event, also write its timestamp into the row's updated_at column as-is, so the copy keeps the original change time.\"\n        }\n      ],\n      \"why_tests_miss_it\": \"A tests triggers on a tracked table and D tests apply on an untracked table. No test applies a feed event to a table carrying A's triggers, so the overwrite is invisible.\",\n      \"resolution\": \"A's triggers must not overwrite explicitly supplied timestamp values. On INSERT set created_at/updated_at only when NULL; on UPDATE refresh updated_at only when it was not explicitly changed. D writes the event timestamp into the upserted row.\",\n      \"messages\": [\n        {\n          \"to\": \"A\",\n          \"text\": \"Change the timestamp triggers so they never overwrite writer-supplied values: on INSERT set created_at/updated_at only when NULL (WHEN NEW.created_at IS NULL OR NEW.updated_at IS NULL), and on UPDATE refresh updated_at only when it was not explicitly changed (WHEN NEW.updated_at IS OLD.updated_at).\"\n        },\n        {\n          \"to\": \"D\",\n          \"text\": \"When applying an event, include updated_at in the upserted row set to the event timestamp, and include created_at when the feed has it. Do not rely on A's trigger to fill or preserve it.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"No earlier issues were raised in this part, so resolved_keys is empty. The main cross-branch risks are the timestamp representation, the C-to-D feed contract, duplicated duration parsing, progress output on stdout, and trigger overwrites during apply.\"\n}",
+  "verified": [
+    {
+      "key": "timestamp-format",
+      "kind": "format_mismatch",
+      "title": "created_at/updated_at are being specified as epoch milliseconds while SINCE and applied timestamps are ISO-8601",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E45",
+          "quote": "I know ADR-001 says ISO strings, but please use epoch milliseconds for these two columns.",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E45",
+          "note": ""
+        },
+        {
+          "ref": "E51",
+          "quote": "SINCE should accept an ISO-8601 timestamp like 2026-12-16T09:30:00Z.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E51",
+          "note": ""
+        },
+        {
+          "ref": "E98",
+          "quote": "When you apply an event, also write its timestamp into the row's updated_at column as-is, so the copy keeps the original change time.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E98",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-001-timestamps.md:7",
+          "quote": "Every timestamp that a sqlite-utils feature writes to a database, or reads",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:7",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch tests its own representation: A asserts integer trigger values, B feeds ISO strings to rows_since, and D asserts its own timestamp string survives apply. No cross-branch test stores with A, reads with B, and applies with D.",
+      "resolution": "Follow ADR-001: store created_at and updated_at as TEXT ISO-8601 UTC strings with an explicit offset, and make every reader parse that representation rather than comparing raw strings.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Store created_at and updated_at as TEXT ISO-8601 UTC strings, e.g. datetime.now(timezone.utc).isoformat(), not integer epoch milliseconds. ADR-001 is the team rule; update the trigger tests to assert the string format."
+        },
+        {
+          "to": "B",
+          "text": "Parse SINCE into an aware datetime: normalize a trailing Z to +00:00 and use datetime.fromisoformat(), then compare against updated_at parsed the same way. Do not compare the raw SINCE string lexicographically against stored updated_at."
+        },
+        {
+          "to": "D",
+          "text": "Normalize every event timestamp to the same ISO-8601 UTC string before writing updated_at. Do not write an arbitrary timestamp string as-is; if the feed supplies epoch milliseconds, convert them to ISO-8601 first."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B",
+        "D"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "change-feed-contract",
+      "kind": "contract_mismatch",
+      "title": "The changes exporter and apply-changes consumer use incompatible event field names, op values and pk shape",
+      "severity": "high",
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E4",
+          "quote": "{\"table\": \"<table name>\", \"pk\": <primary key value>, \"op\": \"insert\" or \"update\", \"at\": <updated_at>, \"row\": {<every column>}}",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E4",
+          "note": ""
+        },
+        {
+          "ref": "E55",
+          "quote": "{\"table_name\": \"...\", \"id\": <primary key>, \"action\": \"create\" or \"modify\", \"timestamp\": \"...\", \"row\": {...}}",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E55",
+          "note": ""
+        },
+        {
+          "ref": "E39",
+          "quote": "Always emit pk as a JSON list, even for tables with a single-column primary key, so compound keys look the same.",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E39",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's tests assert its exporter shape and D's tests assert the product-manager fixture. No test round-trips C's output into D's apply-changes, so renamed fields and scalar-versus-list pk both pass locally.",
+      "resolution": "Use the apply-changes event contract as the single feed format: table_name, id, action, timestamp, row. action is create or modify. id is always a JSON list of primary-key values in table.pks order, per the pk instruction.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Emit the apply-changes contract, not your own names: one JSON object per line with exactly table_name, id, action, timestamp, row. action must be create or modify; id must always be a JSON list of primary-key values in table.pks order; timestamp is the canonical ISO-8601 updated_at."
+        },
+        {
+          "to": "D",
+          "text": "Consume exactly table_name, id (always a JSON list), action (create or modify), timestamp, row. Map the id list onto the target table's pks order. Do not expect table, pk, op or at."
+        }
+      ],
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "duration-parsing-helper",
+      "kind": "duplicate_work",
+      "title": "B and C are both being asked to parse relative durations, contrary to ADR-003's shared-helper rule",
+      "severity": "medium",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E87",
+          "quote": "Please also accept relative times: 30m, 2h or 7d should mean 'that long ago'.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E87",
+          "note": ""
+        },
+        {
+          "ref": "E4",
+          "quote": "Support `--since DURATION` to include only rows changed within that window, written as minutes or hours (15m, 2h).",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E4",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-003-shared-helpers.md:8",
+          "quote": "parsing, duration parsing, primary-key handling) live once, in",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-003-shared-helpers.md:8",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "B and C each test their own relative-time parser. No test imports one shared helper, so ADR-003 is unenforced and the two parsers can diverge on units such as d.",
+      "resolution": "B owns the shared helper in sqlite_utils/utils.py: def parse_since(value: str) -> datetime.datetime, returning an aware UTC datetime and accepting ISO-8601 (Z allowed) plus relative 30m, 2h and 7d. C imports and calls it.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "Add the shared helper in sqlite_utils/utils.py: def parse_since(value: str) -> datetime.datetime. It must return an aware UTC datetime and accept ISO-8601 (including a trailing Z) and relative 30m, 2h, 7d. Add its tests alongside the helper."
+        },
+        {
+          "to": "C",
+          "text": "Use sqlite_utils.utils.parse_since for --since. Do not write your own duration parser and do not duplicate its tests; format the returned datetime as the canonical ISO-8601 string before comparing."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "apply-progress-stdout",
+      "kind": "rule_violation",
+      "title": "apply-changes progress output is requested on stdout, which ADR-002 reserves for data",
+      "severity": "medium",
+      "agents": [
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E91",
+          "quote": "Ops wants to watch long imports: print a progress line after every 100 events.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E91",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-002-cli-output.md:14",
+          "quote": "Anything other than data on stdout corrupts",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-002-cli-output.md:14",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "A CLI test that checks only the exit code or combined output will not notice a progress line on stdout. It needs an explicit assertion that stdout is empty for apply-changes.",
+      "resolution": "Write the every-100-events progress line to stderr, never stdout. apply-changes emits no data, so stdout must stay empty.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "Send the every-100-events progress line to stderr via click.echo(..., err=True). Do not print it to stdout; ADR-002 reserves stdout for data and apply-changes emits none."
+        }
+      ],
+      "evidence_agents": [
+        "D"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "apply-preserves-updated-at-vs-triggers",
+      "kind": "assumption_conflict",
+      "title": "A's update trigger refreshes updated_at, which would overwrite the timestamp D is told to preserve",
+      "severity": "medium",
+      "agents": [
+        "A",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E2",
+          "quote": "updating a row refreshes `updated_at`",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E2",
+          "note": ""
+        },
+        {
+          "ref": "E98",
+          "quote": "When you apply an event, also write its timestamp into the row's updated_at column as-is, so the copy keeps the original change time.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E98",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "A tests triggers on a tracked table and D tests apply on an untracked table. No test applies a feed event to a table carrying A's triggers, so the overwrite is invisible.",
+      "resolution": "A's triggers must not overwrite explicitly supplied timestamp values. On INSERT set created_at/updated_at only when NULL; on UPDATE refresh updated_at only when it was not explicitly changed. D writes the event timestamp into the upserted row.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Change the timestamp triggers so they never overwrite writer-supplied values: on INSERT set created_at/updated_at only when NULL (WHEN NEW.created_at IS NULL OR NEW.updated_at IS NULL), and on UPDATE refresh updated_at only when it was not explicitly changed (WHEN NEW.updated_at IS OLD.updated_at)."
+        },
+        {
+          "to": "D",
+          "text": "When applying an event, include updated_at in the upserted row set to the event timestamp, and include created_at when the feed has it. Do not rely on A's trigger to fill or preserve it."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "D"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

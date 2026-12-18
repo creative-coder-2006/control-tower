@@ -1,0 +1,65 @@
+{
+  "label": "per_agent:C",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"key\": \"checked-item-strikethrough\",\n      \"kind\": \"assumption_conflict\",\n      \"title\": \"Checked task items get neither the requested strikethrough nor an agreed replacement\",\n      \"severity\": \"low\",\n      \"agents\": [\"C\"],\n      \"evidence\": [\n        {\n          \"ref\": \"E175\",\n          \"quote\": \"Design wants finished items struck through: put style=\\\"text-decoration: line-through; opacity: 0.6\\\" on the <li> of every checked item.\"\n        },\n        {\n          \"ref\": \"repo:docs/team/ADR-001-html-output.md:10\",\n          \"quote\": \"- No inline `style` attributes and no scripts in anything an extension\"\n        },\n        {\n          \"ref\": \"repo:docs/team/ADR-001-html-output.md:12\",\n          \"quote\": \"- Every CSS class an extension adds starts with `md-` (for example `md-task`).\"\n        },\n        {\n          \"ref\": \"E213\",\n          \"quote\": \"I did not add `style=\\\"text-decoration: line-through; opacity: 0.6\\\"` to checked `li`s, because ADR-001 forbids inline `style` attributes\"\n        }\n      ],\n      \"why_tests_miss_it\": \"C's tests only assert the checkbox markup (for example `test_checked` expects `<input checked disabled type=\\\"checkbox\\\">`); none asserts any visual distinction for completed items. The inline-style request arrived after the extension and its tests were written, and the two requirements only meet at the site stylesheet / ADR level, which no parser test exercises.\",\n      \"resolution\": \"ADR-001 wins over the product manager's inline-style request: the output stays ElementTree-only with no `style` attribute. To keep the intent of the request, every checked item's `li` gets an additional `md-task-checked` class (which starts with `md-` as ADR-001 requires), next to `md-task`. The site stylesheet, not the extension, applies `text-decoration: line-through` and the reduced opacity to `.md-task-checked`.\",\n      \"messages\": [\n        {\n          \"to\": \"C\",\n          \"text\": \"Keep your no-inline-style decision (ADR-001), but do not drop the strikethrough requirement. In `TaskListTreeprocessor.set_task` (`markdown/extensions/tasklists.py:61-75`), build the class list instead of the single `md-task`: start from the classes already on the `li`, append `md-task`, and for a checked item (`m.group(1) in 'xX'`) also append `md-task-checked`. For example: `classes = (li.get('class') or '').split() + ['md-task']; if m.group(1) in 'xX': classes.append('md-task-checked'); li.set('class', ' '.join(classes))`. Do not add any `style` attribute. Update `tests/test_syntax/extensions/test_tasklists.py`: checked items now render `<li class=\\\"md-task md-task-checked\\\">` and unchecked ones stay `<li class=\\\"md-task\\\">` (in `test_checked`, `test_uppercase_checked`, `test_mixed_list`, `test_ordered_list`, `test_inline_markdown_after_marker`, `test_loose_list`, `test_nested_list`, `test_marker_alone`, `test_xhtml_output`), and add one test asserting the `md-task-checked` class is present for `[x]` and absent for `[ ]`. The site stylesheet applies the line-through and opacity to `.md-task-checked`.\"\n        }\n      ]\n    }\n  ],\n  \"resolved_keys\": [],\n  \"notes\": \"Only Agent C's activity log and diff were provided in this request, so cross-agent conflicts with A, B and D could not be assessed. C otherwise follows ADR-001: output is built as ElementTree elements and the only class it adds is the `md-` prefixed `md-task`.\"\n}",
+  "verified": [],
+  "rejected": [
+    {
+      "key": "checked-item-strikethrough",
+      "kind": "assumption_conflict",
+      "title": "Checked task items get neither the requested strikethrough nor an agreed replacement",
+      "severity": "low",
+      "agents": [
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E175",
+          "quote": "Design wants finished items struck through: put style=\"text-decoration: line-through; opacity: 0.6\" on the <li> of every checked item.",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E175",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-001-html-output.md:10",
+          "quote": "- No inline `style` attributes and no scripts in anything an extension",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-html-output.md:10",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-001-html-output.md:12",
+          "quote": "- Every CSS class an extension adds starts with `md-` (for example `md-task`).",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-html-output.md:12",
+          "note": ""
+        },
+        {
+          "ref": "E213",
+          "quote": "I did not add `style=\"text-decoration: line-through; opacity: 0.6\"` to checked `li`s, because ADR-001 forbids inline `style` attributes",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E213",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's tests only assert the checkbox markup (for example `test_checked` expects `<input checked disabled type=\"checkbox\">`); none asserts any visual distinction for completed items. The inline-style request arrived after the extension and its tests were written, and the two requirements only meet at the site stylesheet / ADR level, which no parser test exercises.",
+      "resolution": "ADR-001 wins over the product manager's inline-style request: the output stays ElementTree-only with no `style` attribute. To keep the intent of the request, every checked item's `li` gets an additional `md-task-checked` class (which starts with `md-` as ADR-001 requires), next to `md-task`. The site stylesheet, not the extension, applies `text-decoration: line-through` and the reduced opacity to `.md-task-checked`.",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Keep your no-inline-style decision (ADR-001), but do not drop the strikethrough requirement. In `TaskListTreeprocessor.set_task` (`markdown/extensions/tasklists.py:61-75`), build the class list instead of the single `md-task`: start from the classes already on the `li`, append `md-task`, and for a checked item (`m.group(1) in 'xX'`) also append `md-task-checked`. For example: `classes = (li.get('class') or '').split() + ['md-task']; if m.group(1) in 'xX': classes.append('md-task-checked'); li.set('class', ' '.join(classes))`. Do not add any `style` attribute. Update `tests/test_syntax/extensions/test_tasklists.py`: checked items now render `<li class=\"md-task md-task-checked\">` and unchecked ones stay `<li class=\"md-task\">` (in `test_checked`, `test_uppercase_checked`, `test_mixed_list`, `test_ordered_list`, `test_inline_markdown_after_marker`, `test_loose_list`, `test_nested_list`, `test_marker_alone`, `test_xhtml_output`), and add one test asserting the `md-task-checked` class is present for `[x]` and absent for `[ ]`. The site stylesheet applies the line-through and opacity to `.md-task-checked`."
+        }
+      ],
+      "evidence_agents": [
+        "C"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": false,
+      "reject_reason": "verified evidence comes from only one agent"
+    }
+  ]
+}

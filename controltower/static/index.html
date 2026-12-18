@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control Tower</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="app">
+  <nav class="rail" aria-label="Pages">
+    <a href="/" class="on" title="Home" data-icon="runs"></a>
+    <a href="/bench" title="Split test" data-icon="chart"></a>
+  </nav>
+
+  <aside class="sidebar" aria-label="Runs">
+    <div class="brand"><span class="mark" data-icon="tower"></span>Control Tower</div>
+    <label class="search"><span data-icon="search"></span><input id="q" placeholder="Search runs" aria-label="Search runs"></label>
+    <div id="runs"></div>
+    <div class="side-foot">Savant reads every agent's work in one request. Snap decides when.</div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <h1 id="runTitle">Control Tower</h1>
+      <span class="sub" id="runSub"></span>
+      <span class="spacer"></span>
+      <span class="chip" id="modeChip"></span>
+      <span class="seg" id="speedSeg"></span>
+      <span class="clock" id="clock">00:00:00</span>
+    </header>
+
+    <section class="content" id="board">
+      <div class="col">
+        <div class="agents" id="agents"></div>
+        <article class="card outcome hidden" id="outcome"></article>
+      </div>
+
+      <div class="col">
+        <article class="card tower-card" id="towerCard">
+          <div class="head">
+            <span class="avatar" style="--c: var(--text)" data-icon="tower"></span>
+            <div class="titles"><div class="title">Tower</div><div class="subtitle">The whole team's work, one Savant request</div></div>
+            <span class="state" id="towerState">idle</span>
+          </div>
+          <div class="body">
+            <div class="bignum"><b id="reqTokens">0</b><span>tokens in one request</span></div>
+            <div class="stack" id="stack"></div>
+            <ul class="rows">
+              <li class="row"><span class="swatch" style="background: var(--repo)"></span><span class="x">Repository</span><span class="meta" id="tRepo">0</span></li>
+              <li class="row"><span class="swatch" style="background: var(--log)"></span><span class="x">Every agent's activity</span><span class="meta" id="tLog">0</span></li>
+              <li class="row"><span class="swatch" style="background: var(--diffs)"></span><span class="x">Every agent's diff</span><span class="meta" id="tDiffs">0</span></li>
+              <li class="row"><span class="swatch" style="background: var(--rest)"></span><span class="x">Instructions and open issues</span><span class="meta" id="tRest">0</span></li>
+              <li class="row"><span data-icon="bolt"></span><span class="x">Snap: worth a full review?</span><span class="meta" id="snapLine">waiting</span></li>
+              <li class="row"><span data-icon="clock"></span><span class="x" id="reviewName">Last review</span><span class="meta" id="reviewLine">none yet</span></li>
+            </ul>
+          </div>
+        </article>
+        <div class="label"><span>Coordination issues</span><span id="issueCount">0</span></div>
+        <div class="col" id="issues"><div class="card empty">No conflicts found yet.</div></div>
+      </div>
+    </section>
+
+    <section class="content page hidden" id="home"><div class="bench home" id="homeBody"></div></section>
+
+    <footer class="statusbar">
+      <span class="model"><span data-icon="bolt"></span>SubQ Savant 1.4</span>
+      <span class="runonly"><b id="sbReviews">0</b> reviews</span>
+      <span class="runonly"><b id="sbTokens">0</b> tokens read</span>
+      <span class="runonly"><b id="sbCached">0%</b> from cache</span>
+      <span class="runonly"><b id="sbCost">$0.00</b> at list price</span>
+      <span class="spacer"></span>
+      <span id="sbNote"></span>
+    </footer>
+  </main>
+</div>
+
+<script src="/static/shell.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

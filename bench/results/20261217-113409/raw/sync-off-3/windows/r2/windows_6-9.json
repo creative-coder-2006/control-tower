@@ -1,0 +1,6 @@
+{
+  "label": "windows:6/9",
+  "raw": "{\"conflicts\": [], \"notes\": \"Outside the redacted reasoning blocks, this window contains only reading/searching entries and one product decision, so no cross-agent mismatch can be supported with exact quotes yet. Points to cross-check against other parts: (1) the product manager told A: \\\"don't set updated_at when a row is inserted. Leave it NULL until the row is modified for the first time\\\" (E165) - if any other agent's work sets updated_at on insert, that is a rule violation; (2) A's scratch trigger experiment encodes timestamps as integer milliseconds with NOW = \\\"CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)\\\" (E266) - compare with whatever format other agents produce/consume for created_at/updated_at; (3) B is editing sqlite_utils/utils.py, adding \\\"import datetime\\\" and \\\"import re\\\" to the import block (E275) - check for overlap with A's or D's edits to the same file in other parts.\" ,\"resolved_keys\": []}",
+  "verified": [],
+  "rejected": []
+}

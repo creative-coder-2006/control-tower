@@ -1,0 +1,6 @@
+{
+  "label": "windows:1/8",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 1 of 8 contains only the repository snapshot (base commit d8c7ad10af91) - no activity log entries, agent diffs or messages are present yet, so there is no cross-agent evidence to assess. Nothing to report from this part; coordination problems can only be judged once the agent work appears in later parts.\"}",
+  "verified": [],
+  "rejected": []
+}

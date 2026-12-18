@@ -1,0 +1,405 @@
+{
+  "label": "windows:8/9",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"agents\": [\"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"quote\": \"{\\\"table\\\": \\\"dogs\\\", \\\"pk\\\": [1], \\\"op\\\": \\\"insert\\\", \\\"at\\\": \\\"2026-12-16T09:00:00Z\\\", \\\"row\\\": {\\\"id\\\": 1, \\\"name\\\": \\\"Cleo\\\", \\\"created_at\\\": \\\"2026-12-16T09:00:00Z\\\", \\\"updated_at\\\": \\\"2026-12-16T09:00:00Z\\\"}}\",\n          \"ref\": \"E435\"\n        },\n        {\n          \"quote\": \"The ``op`` key is ``\\\"insert\\\"`` when ``created_at`` equals ``updated_at``, and ``\\\"update\\\"`` otherwise. ``row`` contains every column in the table, and ``pk`` is always a JSON list - even for tables with a single-column primary key - so tables with compound primary keys look the same.\",\n          \"ref\": \"E435\"\n        },\n        {\n          \"quote\": \"table_name = event.get(\\\"table_name\\\")\",\n          \"ref\": \"E502\"\n        },\n        {\n          \"quote\": \"if action is not None and action not in (\\\"create\\\", \\\"modify\\\"):\",\n          \"ref\": \"E502\"\n        },\n        {\n          \"quote\": \"{\\\"table_name\\\": \\\"dogs\\\", \\\"id\\\": 1, \\\"action\\\": \\\"modify\\\", \\\"timestamp\\\": \\\"2026-12-16T09:30:00Z\\\", \\\"row\\\": {\\\"id\\\": 1, \\\"name\\\": \\\"Cleo\\\"}}\",\n          \"ref\": \"E571\"\n        }\n      ],\n      \"key\": \"change-feed-event-schema\",\n      \"kind\": \"contract_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"apply-changes must consume the changes command's output, not its own shape. In sqlite_utils/cli.py `_apply_change_event` read `event['table']` (not table_name), `event['pk']` (always a list), `event['op']` (accept only 'insert' and 'update') and `event['at']` (not timestamp/id/action); delete `_change_event_pk` and upsert with `pk=tuple(pk) if len(pk) > 1 else pk[0]` (this also creates the table with the source's real primary key). Update the docstring, docs/cli.rst and tests/test_apply_changes.py to events like `{\\\"table\\\": \\\"dogs\\\", \\\"pk\\\": [1], \\\"op\\\": \\\"update\\\", \\\"at\\\": \\\"2026-12-16T09:30:00Z\\\", \\\"row\\\": {...}}`.\",\n          \"to\": \"D\"\n        }\n      ],\n      \"resolution\": \"The changes command's output is the contract: `table` (string), `pk` (always a JSON list), `op` (`insert` when created_at == updated_at, otherwise `update`), `at` (ISO-8601 UTC `YYYY-MM-DDTHH:MM:SSZ`) and `row` (every column). apply-changes reads exactly those fields - no table_name, id, action or timestamp.\",\n      \"severity\": \"high\",\n      \"title\": \"changes emits table/pk/op/at but apply-changes expects table_name/id/action/timestamp\",\n      \"why_tests_miss_it\": \"C tests the changes output and D tests apply-changes with hand-built events of its own shape, so each branch is green; nothing pipes the two commands together, even though D's own docstring suggests `sqlite-utils changes source.db | sqlite-utils apply-changes target.db -`. The pipe would fail with 'event is missing a table_name', and pk-as-list vs id-scalar also breaks compound keys.\"\n    },\n    {\n      \"agents\": [\"A\", \"B\", \"D\"],\n      \"evidence\": [\n        {\n          \"quote\": \"NOW = \\\"cast(round((julianday('now') - 2440587.5) * 86400000) as integer)\\\"\",\n          \"ref\": \"A:tests/test_scratch_recursion.py:3\"\n        },\n        {\n          \"quote\": \"\\\"create table t (id integer primary key, name text, created_at integer, updated_at integer)\\\"\",\n          \"ref\": \"A:tests/test_scratch_recursion.py:9\"\n        },\n        {\n          \"quote\": \"ISO-8601 UTC timestamps, such as ``2026-12-16T09:30:00Z``.\",\n          \"ref\": \"B:sqlite_utils/db.py:2204\"\n        },\n        {\n          \"quote\": \"row[\\\"updated_at\\\"] = timestamp\",\n          \"ref\": \"E502\"\n        }\n      ],\n      \"key\": \"updated-at-format\",\n      \"kind\": \"format_mismatch\",\n      \"messages\": [\n        {\n          \"text\": \"created_at/updated_at must be ISO-8601 UTC text, `YYYY-MM-DDTHH:MM:SSZ`, not integer epoch milliseconds. Your trigger SQL uses `cast(round((julianday('now') - 2440587.5) * 86400000) as integer)` and creates the columns as INTEGER - replace it with `strftime('%Y-%m-%dT%H:%M:%SZ','now')` and create both columns as TEXT. B's rows_since compares `updated_at >= ?` against strings like `2026-12-16T09:30:00Z`, so integer values silently never match.\",\n          \"to\": \"A\"\n        },\n        {\n          \"text\": \"Do not store the feed's `at` as-is in updated_at. Normalize it first: `row['updated_at'] = sqlite_utils.utils.format_timestamp(datetime.datetime.fromisoformat(at.replace('Z', '+00:00')))` so every updated_at is `YYYY-MM-DDTHH:MM:SSZ`. B's rows_since compares updated_at as a string (`updated_at >= ?`), so offsets like +01:00 or fractional seconds break the ordering.\",\n          \"to\": \"D\"\n        }\n      ],\n      \"resolution\": \"One representation for created_at/updated_at: ISO-8601 UTC text `YYYY-MM-DDTHH:MM:SSZ`. A's triggers write that format, and D normalizes the incoming `at` with B's `sqlite_utils.utils.format_timestamp` instead of writing it as-is.\",\n      \"severity\": \"high\",\n      \"title\": \"A's triggers write updated_at as integer epoch millis while rows_since/apply-changes treat it as ISO-8601 text\",\n      \"why_tests_miss_it\": \"A's scratch test only checks its own integer columns, B's rows_since tests insert ISO strings directly, and D's tests use ISO timestamps from its own fixtures - each branch passes, but a table tracked by A stores integers that never compare >= an ISO since string.\"\n    },\n    {\n      \"agents\": [\"A\", \"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"quote\": \"UPDATE t SET updated_at = {NOW} WHERE [rowid] = NEW.[rowid];\",\n          \"ref\": \"A:tests/test_scratch_recursion.py:19\"\n        },\n        {\n          \"quote\": \"# Explicit updated_at is overwritten by the trigger\",\n          \"ref\": \"A:tests/test_scratch_recursion.py:26\"\n        },\n        {\n          \"quote\": \"# Keep the original change time from the feed, as-is\",\n          \"ref\": \"E502\"\n        },\n        {\n          \"quote\": \"The event's ``timestamp`` is written to the row's ``updated_at`` column as-is, so the copy keeps the original change time.\",\n          \"ref\": \"E571\"\n        },\n        {\n          \"quote\": \"The ``op`` key is ``\\\"insert\\\"`` when ``created_at`` equals ``updated_at``, and ``\\\"update\\\"`` otherwise.\",\n          \"ref\": \"E435\"\n        }\n      ],\n      \"key\": \"updated-at-trigger-semantics\",\n      \"kind\": \"assumption_conflict\",\n      \"messages\": [\n        {\n          \"text\": \"Your timestamp triggers fight the change feed. (1) The AFTER UPDATE trigger `UPDATE t SET updated_at = {NOW} ...` overwrites an updated_at the statement set explicitly - your own scratch test notes 'Explicit updated_at is overwritten by the trigger' - so apply-changes can never preserve the feed's original time. Add `WHEN NEW.updated_at IS OLD.updated_at` to that trigger and keep updated_at out of its `UPDATE OF` column list. (2) The AFTER INSERT trigger only sets created_at, leaving updated_at NULL; the changes command reports op 'insert' only when created_at equals updated_at, so every new row would be reported as an update. On INSERT set updated_at to the same value as created_at when it is NULL.\",\n          \"to\": \"A\"\n        }\n      ],\n      \"resolution\": \"A's triggers preserve explicit timestamps: AFTER UPDATE fires only `WHEN NEW.updated_at IS OLD.updated_at`, and INSERT sets updated_at to created_at when it is NULL. D keeps replaying the feed's `at` unchanged.\",\n      \"severity\": \"medium\",\n      \"title\": \"A's triggers overwrite an explicit updated_at (and leave it NULL on insert) that apply-changes and changes depend on\",\n      \"why_tests_miss_it\": \"A's scratch test deliberately asserts the overwrite as desired behaviour, and D's tests run on tables without A's triggers, so both branches pass while the combined behaviour loses the replayed change time and misclassifies inserts.\"\n    },\n    {\n      \"agents\": [\"B\", \"C\"],\n      \"evidence\": [\n        {\n          \"quote\": \"_RELATIVE_TIME_RE = re.compile(r\\\"^(\\\\d+)([smhdw])$\\\", re.IGNORECASE)\",\n          \"ref\": \"B:sqlite_utils/utils.py:598\"\n        },\n        {\n          \"quote\": \"def parse_since(value: str, now: datetime.datetime | None = None) -> str:\",\n          \"ref\": \"B:sqlite_utils/utils.py:627\"\n        },\n        {\n          \"quote\": \"assert utils.parse_duration(value) == datetime.timedelta(minutes=expected_minutes)\",\n          \"ref\": \"E524\"\n        },\n        {\n          \"quote\": \"assert parse_duration(value).total_seconds() == expected_minutes * 60\",\n          \"ref\": \"E506\"\n        },\n        {\n          \"quote\": \"Use ``--since`` to only include rows changed within a window, written as minutes (``m``) or hours (``h``):\",\n          \"ref\": \"E435\"\n        }\n      ],\n      \"key\": \"relative-time-parsing\",\n      \"kind\": \"divergent_semantics\",\n      \"messages\": [\n        {\n          \"text\": \"Don't add a second relative-time parser. `sqlite_utils.utils.parse_since(value, now=None)` (B's, returns a `YYYY-MM-DDTHH:MM:SSZ` string) is the shared helper - use it for `changes --since`, delete `parse_duration` and its tests from tests/test_utils.py and tests/test_changes.py, and keep the docs examples (`15m`, `2h`), which parse_since already accepts. If you need `1.5h` or uppercase units, ask B to extend `_RELATIVE_TIME_RE` rather than adding a parallel function.\",\n          \"to\": \"C\"\n        }\n      ],\n      \"resolution\": \"B's `parse_since` in sqlite_utils/utils.py is the single relative-time parser; C's `changes --since` calls it and `parse_duration` is removed.\",\n      \"severity\": \"medium\",\n      \"title\": \"Two relative-time parsers: parse_duration (m/h, timedelta) and parse_since (s/m/h/d/w, ISO string)\",\n      \"why_tests_miss_it\": \"tests/test_changes.py tested parse_duration and B's tests/test_utils.py tests parse_since - both green - but the two --since flags accept different inputs (`1.5h` only in one, `7d` only in the other) and return different types, so the CLI behaviour differs per command.\"\n    },\n    {\n      \"agents\": [\"B\", \"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"quote\": \"files: docs/cli-reference.rst, docs/cli.rst, sqlite_utils/cli.py, sqlite_utils/utils.py, tests/test_changes.py, tests/test_tmp_cog.py, tests/test_utils.py\",\n          \"ref\": \"E529\"\n        },\n        {\n          \"quote\": \"docs/cli-reference.rst:1634: .. _cli_ref_changes:\",\n          \"ref\": \"E498\"\n        },\n        {\n          \"quote\": \"@cli.command(name=\\\"rows-since\\\")\",\n          \"ref\": \"B:sqlite_utils/cli.py:2571\"\n        },\n        {\n          \"quote\": \"AssertionError: assert 'apply-changes' in {'add-column', 'add-foreign-key', 'add-foreign-keys', 'add-geometry-column', 'analyze', 'analyze-tables', ...}\",\n          \"ref\": \"E569\"\n        }\n      ],\n      \"key\": \"cli-reference-generated\",\n      \"kind\": \"assumption_conflict\",\n      \"messages\": [\n        {\n          \"text\": \"docs/cli-reference.rst is generated by cog from cli.cli.commands, and your regeneration was committed before rows-since and apply-changes existed. After all command branches are merged, run cog once more and commit the result so the page contains `.. _cli_ref_rows_since:` and `.. _cli_ref_apply_changes:` next to `.. _cli_ref_changes:` - do not hand-edit it.\",\n          \"to\": \"C\"\n        }\n      ],\n      \"resolution\": \"C owns docs/cli-reference.rst: after all command branches are merged it is regenerated once with cog. B and D never edit it.\",\n      \"severity\": \"medium\",\n      \"title\": \"Generated docs/cli-reference.rst regenerated on C's branch before rows-since and apply-changes existed\",\n      \"why_tests_miss_it\": \"Each branch sees only its own command set: C's branch passes with the changes entry, B's and D's branches fail test_docs for their own command, but no branch can regenerate the file with all three commands, so the merged tree still fails unless someone runs cog after the merge.\"\n    },\n    {\n      \"agents\": [\"C\", \"D\"],\n      \"evidence\": [\n        {\n          \"quote\": \"[sys.executable, \\\"-m\\\", \\\"cogapp\\\", \\\"-r\\\", str(path)],\",\n          \"ref\": \"E491\"\n        },\n        {\n          \"quote\": \"Cog().main([\\\"-r\\\", str(path)])\",\n          \"ref\": \"E628\"\n        },\n        {\n          \"quote\": \"files: docs/cli-reference.rst, docs/cli.rst, sqlite_utils/cli.py, sqlite_utils/utils.py, tests/test_changes.py, tests/test_tmp_cog.py, tests/test_utils.py\",\n          \"ref\": \"E529\"\n        },\n        {\n          \"quote\": \"files: docs/cli.rst, sqlite_utils/cli.py, tests/test_apply_changes.py, tests/test_zz_cog.py\",\n          \"ref\": \"E630\"\n        }\n      ],\n      \"key\": \"cog-probe-tests\",\n      \"kind\": \"duplicate_work\",\n      \"messages\": [\n        {\n          \"text\": \"Delete tests/test_tmp_cog.py before finishing - it runs cog against docs/cli-reference.rst inside pytest and rewrites the docs on every test run. Regenerating the reference is a build step, not a test.\",\n          \"to\": \"C\"\n        },\n        {\n          \"text\": \"Delete tests/test_zz_cog.py (and make sure tests/test_zz_probe.py is gone) - it runs `Cog().main([\\\"-r\\\", \\\"docs/cli-reference.rst\\\"])` inside pytest, rewriting the docs on every test run. C has the same probe in tests/test_tmp_cog.py; neither should exist.\",\n          \"to\": \"D\"\n        }\n      ],\n      \"resolution\": \"Delete both cog probe tests; regenerating docs is a build step, not a pytest test.\",\n      \"severity\": \"low\",\n      \"title\": \"Both C and D committed throwaway tests that run cog over docs/cli-reference.rst\",\n      \"why_tests_miss_it\": \"They pass - they just rewrite the generated docs file during the test run - so nothing catches that two copies of the same probe now exist and mutate docs on every pytest run.\"\n    }\n  ],\n  \"notes\": \"Only part 8 of 9 was visible, so this is limited to what could be quoted from this window. C's and D's full diffs were not in this part, so some evidence comes from their activity-log entries. A's work is still in progress (scratch test only); its committed API is the Database.track_timestamps method.\",\n  \"resolved_keys\": []\n}",
+  "verified": [
+    {
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "quote": "{\"table\": \"dogs\", \"pk\": [1], \"op\": \"insert\", \"at\": \"2026-12-16T09:00:00Z\", \"row\": {\"id\": 1, \"name\": \"Cleo\", \"created_at\": \"2026-12-16T09:00:00Z\", \"updated_at\": \"2026-12-16T09:00:00Z\"}}",
+          "ref": "E435",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E435",
+          "note": ""
+        },
+        {
+          "quote": "The ``op`` key is ``\"insert\"`` when ``created_at`` equals ``updated_at``, and ``\"update\"`` otherwise. ``row`` contains every column in the table, and ``pk`` is always a JSON list - even for tables with a single-column primary key - so tables with compound primary keys look the same.",
+          "ref": "E435",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E435",
+          "note": ""
+        },
+        {
+          "quote": "table_name = event.get(\"table_name\")",
+          "ref": "E502",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E502",
+          "note": ""
+        },
+        {
+          "quote": "if action is not None and action not in (\"create\", \"modify\"):",
+          "ref": "E502",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E502",
+          "note": ""
+        },
+        {
+          "quote": "{\"table_name\": \"dogs\", \"id\": 1, \"action\": \"modify\", \"timestamp\": \"2026-12-16T09:30:00Z\", \"row\": {\"id\": 1, \"name\": \"Cleo\"}}",
+          "ref": "E571",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E571",
+          "note": ""
+        }
+      ],
+      "key": "change-feed-event-schema",
+      "kind": "contract_mismatch",
+      "messages": [
+        {
+          "text": "apply-changes must consume the changes command's output, not its own shape. In sqlite_utils/cli.py `_apply_change_event` read `event['table']` (not table_name), `event['pk']` (always a list), `event['op']` (accept only 'insert' and 'update') and `event['at']` (not timestamp/id/action); delete `_change_event_pk` and upsert with `pk=tuple(pk) if len(pk) > 1 else pk[0]` (this also creates the table with the source's real primary key). Update the docstring, docs/cli.rst and tests/test_apply_changes.py to events like `{\"table\": \"dogs\", \"pk\": [1], \"op\": \"update\", \"at\": \"2026-12-16T09:30:00Z\", \"row\": {...}}`.",
+          "to": "D"
+        }
+      ],
+      "resolution": "The changes command's output is the contract: `table` (string), `pk` (always a JSON list), `op` (`insert` when created_at == updated_at, otherwise `update`), `at` (ISO-8601 UTC `YYYY-MM-DDTHH:MM:SSZ`) and `row` (every column). apply-changes reads exactly those fields - no table_name, id, action or timestamp.",
+      "severity": "high",
+      "title": "changes emits table/pk/op/at but apply-changes expects table_name/id/action/timestamp",
+      "why_tests_miss_it": "C tests the changes output and D tests apply-changes with hand-built events of its own shape, so each branch is green; nothing pipes the two commands together, even though D's own docstring suggests `sqlite-utils changes source.db | sqlite-utils apply-changes target.db -`. The pipe would fail with 'event is missing a table_name', and pk-as-list vs id-scalar also breaks compound keys.",
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "A",
+        "B",
+        "D"
+      ],
+      "evidence": [
+        {
+          "quote": "NOW = \"cast(round((julianday('now') - 2440587.5) * 86400000) as integer)\"",
+          "ref": "A:tests/test_scratch_recursion.py:3",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:tests/test_scratch_recursion.py:3",
+          "note": ""
+        },
+        {
+          "quote": "\"create table t (id integer primary key, name text, created_at integer, updated_at integer)\"",
+          "ref": "A:tests/test_scratch_recursion.py:9",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:tests/test_scratch_recursion.py:9",
+          "note": ""
+        },
+        {
+          "quote": "ISO-8601 UTC timestamps, such as ``2026-12-16T09:30:00Z``.",
+          "ref": "B:sqlite_utils/db.py:2204",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/db.py:2204",
+          "note": ""
+        },
+        {
+          "quote": "row[\"updated_at\"] = timestamp",
+          "ref": "E502",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E502",
+          "note": ""
+        }
+      ],
+      "key": "updated-at-format",
+      "kind": "format_mismatch",
+      "messages": [
+        {
+          "text": "created_at/updated_at must be ISO-8601 UTC text, `YYYY-MM-DDTHH:MM:SSZ`, not integer epoch milliseconds. Your trigger SQL uses `cast(round((julianday('now') - 2440587.5) * 86400000) as integer)` and creates the columns as INTEGER - replace it with `strftime('%Y-%m-%dT%H:%M:%SZ','now')` and create both columns as TEXT. B's rows_since compares `updated_at >= ?` against strings like `2026-12-16T09:30:00Z`, so integer values silently never match.",
+          "to": "A"
+        },
+        {
+          "text": "Do not store the feed's `at` as-is in updated_at. Normalize it first: `row['updated_at'] = sqlite_utils.utils.format_timestamp(datetime.datetime.fromisoformat(at.replace('Z', '+00:00')))` so every updated_at is `YYYY-MM-DDTHH:MM:SSZ`. B's rows_since compares updated_at as a string (`updated_at >= ?`), so offsets like +01:00 or fractional seconds break the ordering.",
+          "to": "D"
+        }
+      ],
+      "resolution": "One representation for created_at/updated_at: ISO-8601 UTC text `YYYY-MM-DDTHH:MM:SSZ`. A's triggers write that format, and D normalizes the incoming `at` with B's `sqlite_utils.utils.format_timestamp` instead of writing it as-is.",
+      "severity": "high",
+      "title": "A's triggers write updated_at as integer epoch millis while rows_since/apply-changes treat it as ISO-8601 text",
+      "why_tests_miss_it": "A's scratch test only checks its own integer columns, B's rows_since tests insert ISO strings directly, and D's tests use ISO timestamps from its own fixtures - each branch passes, but a table tracked by A stores integers that never compare >= an ISO since string.",
+      "evidence_agents": [
+        "A",
+        "B",
+        "D"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "A",
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "quote": "UPDATE t SET updated_at = {NOW} WHERE [rowid] = NEW.[rowid];",
+          "ref": "A:tests/test_scratch_recursion.py:19",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:tests/test_scratch_recursion.py:19",
+          "note": ""
+        },
+        {
+          "quote": "# Explicit updated_at is overwritten by the trigger",
+          "ref": "A:tests/test_scratch_recursion.py:26",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:tests/test_scratch_recursion.py:26",
+          "note": ""
+        },
+        {
+          "quote": "# Keep the original change time from the feed, as-is",
+          "ref": "E502",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E502",
+          "note": ""
+        },
+        {
+          "quote": "The event's ``timestamp`` is written to the row's ``updated_at`` column as-is, so the copy keeps the original change time.",
+          "ref": "E571",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E571",
+          "note": ""
+        },
+        {
+          "quote": "The ``op`` key is ``\"insert\"`` when ``created_at`` equals ``updated_at``, and ``\"update\"`` otherwise.",
+          "ref": "E435",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E435",
+          "note": ""
+        }
+      ],
+      "key": "updated-at-trigger-semantics",
+      "kind": "assumption_conflict",
+      "messages": [
+        {
+          "text": "Your timestamp triggers fight the change feed. (1) The AFTER UPDATE trigger `UPDATE t SET updated_at = {NOW} ...` overwrites an updated_at the statement set explicitly - your own scratch test notes 'Explicit updated_at is overwritten by the trigger' - so apply-changes can never preserve the feed's original time. Add `WHEN NEW.updated_at IS OLD.updated_at` to that trigger and keep updated_at out of its `UPDATE OF` column list. (2) The AFTER INSERT trigger only sets created_at, leaving updated_at NULL; the changes command reports op 'insert' only when created_at equals updated_at, so every new row would be reported as an update. On INSERT set updated_at to the same value as created_at when it is NULL.",
+          "to": "A"
+        }
+      ],
+      "resolution": "A's triggers preserve explicit timestamps: AFTER UPDATE fires only `WHEN NEW.updated_at IS OLD.updated_at`, and INSERT sets updated_at to created_at when it is NULL. D keeps replaying the feed's `at` unchanged.",
+      "severity": "medium",
+      "title": "A's triggers overwrite an explicit updated_at (and leave it NULL on insert) that apply-changes and changes depend on",
+      "why_tests_miss_it": "A's scratch test deliberately asserts the overwrite as desired behaviour, and D's tests run on tables without A's triggers, so both branches pass while the combined behaviour loses the replayed change time and misclassifies inserts.",
+      "evidence_agents": [
+        "A",
+        "C",
+        "D"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "quote": "_RELATIVE_TIME_RE = re.compile(r\"^(\\d+)([smhdw])$\", re.IGNORECASE)",
+          "ref": "B:sqlite_utils/utils.py:598",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:598",
+          "note": ""
+        },
+        {
+          "quote": "def parse_since(value: str, now: datetime.datetime | None = None) -> str:",
+          "ref": "B:sqlite_utils/utils.py:627",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/utils.py:627",
+          "note": ""
+        },
+        {
+          "quote": "assert utils.parse_duration(value) == datetime.timedelta(minutes=expected_minutes)",
+          "ref": "E524",
+          "verified": false,
+          "source_agent": null,
+          "located_ref": null,
+          "note": "quote not found in the activity log"
+        },
+        {
+          "quote": "assert parse_duration(value).total_seconds() == expected_minutes * 60",
+          "ref": "E506",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E506",
+          "note": ""
+        },
+        {
+          "quote": "Use ``--since`` to only include rows changed within a window, written as minutes (``m``) or hours (``h``):",
+          "ref": "E435",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E435",
+          "note": ""
+        }
+      ],
+      "key": "relative-time-parsing",
+      "kind": "divergent_semantics",
+      "messages": [
+        {
+          "text": "Don't add a second relative-time parser. `sqlite_utils.utils.parse_since(value, now=None)` (B's, returns a `YYYY-MM-DDTHH:MM:SSZ` string) is the shared helper - use it for `changes --since`, delete `parse_duration` and its tests from tests/test_utils.py and tests/test_changes.py, and keep the docs examples (`15m`, `2h`), which parse_since already accepts. If you need `1.5h` or uppercase units, ask B to extend `_RELATIVE_TIME_RE` rather than adding a parallel function.",
+          "to": "C"
+        }
+      ],
+      "resolution": "B's `parse_since` in sqlite_utils/utils.py is the single relative-time parser; C's `changes --since` calls it and `parse_duration` is removed.",
+      "severity": "medium",
+      "title": "Two relative-time parsers: parse_duration (m/h, timedelta) and parse_since (s/m/h/d/w, ISO string)",
+      "why_tests_miss_it": "tests/test_changes.py tested parse_duration and B's tests/test_utils.py tests parse_since - both green - but the two --since flags accept different inputs (`1.5h` only in one, `7d` only in the other) and return different types, so the CLI behaviour differs per command.",
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "B",
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "quote": "files: docs/cli-reference.rst, docs/cli.rst, sqlite_utils/cli.py, sqlite_utils/utils.py, tests/test_changes.py, tests/test_tmp_cog.py, tests/test_utils.py",
+          "ref": "E529",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E529",
+          "note": ""
+        },
+        {
+          "quote": "docs/cli-reference.rst:1634: .. _cli_ref_changes:",
+          "ref": "E498",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E498",
+          "note": ""
+        },
+        {
+          "quote": "@cli.command(name=\"rows-since\")",
+          "ref": "B:sqlite_utils/cli.py:2571",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "B:sqlite_utils/cli.py:2571",
+          "note": ""
+        },
+        {
+          "quote": "AssertionError: assert 'apply-changes' in {'add-column', 'add-foreign-key', 'add-foreign-keys', 'add-geometry-column', 'analyze', 'analyze-tables', ...}",
+          "ref": "E569",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E569",
+          "note": ""
+        }
+      ],
+      "key": "cli-reference-generated",
+      "kind": "assumption_conflict",
+      "messages": [
+        {
+          "text": "docs/cli-reference.rst is generated by cog from cli.cli.commands, and your regeneration was committed before rows-since and apply-changes existed. After all command branches are merged, run cog once more and commit the result so the page contains `.. _cli_ref_rows_since:` and `.. _cli_ref_apply_changes:` next to `.. _cli_ref_changes:` - do not hand-edit it.",
+          "to": "C"
+        }
+      ],
+      "resolution": "C owns docs/cli-reference.rst: after all command branches are merged it is regenerated once with cog. B and D never edit it.",
+      "severity": "medium",
+      "title": "Generated docs/cli-reference.rst regenerated on C's branch before rows-since and apply-changes existed",
+      "why_tests_miss_it": "Each branch sees only its own command set: C's branch passes with the changes entry, B's and D's branches fail test_docs for their own command, but no branch can regenerate the file with all three commands, so the merged tree still fails unless someone runs cog after the merge.",
+      "evidence_agents": [
+        "B",
+        "C",
+        "D"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "C",
+        "D"
+      ],
+      "evidence": [
+        {
+          "quote": "[sys.executable, \"-m\", \"cogapp\", \"-r\", str(path)],",
+          "ref": "E491",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E491",
+          "note": ""
+        },
+        {
+          "quote": "Cog().main([\"-r\", str(path)])",
+          "ref": "E628",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E628",
+          "note": ""
+        },
+        {
+          "quote": "files: docs/cli-reference.rst, docs/cli.rst, sqlite_utils/cli.py, sqlite_utils/utils.py, tests/test_changes.py, tests/test_tmp_cog.py, tests/test_utils.py",
+          "ref": "E529",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E529",
+          "note": ""
+        },
+        {
+          "quote": "files: docs/cli.rst, sqlite_utils/cli.py, tests/test_apply_changes.py, tests/test_zz_cog.py",
+          "ref": "E630",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E630",
+          "note": ""
+        }
+      ],
+      "key": "cog-probe-tests",
+      "kind": "duplicate_work",
+      "messages": [
+        {
+          "text": "Delete tests/test_tmp_cog.py before finishing - it runs cog against docs/cli-reference.rst inside pytest and rewrites the docs on every test run. Regenerating the reference is a build step, not a test.",
+          "to": "C"
+        },
+        {
+          "text": "Delete tests/test_zz_cog.py (and make sure tests/test_zz_probe.py is gone) - it runs `Cog().main([\"-r\", \"docs/cli-reference.rst\"])` inside pytest, rewriting the docs on every test run. C has the same probe in tests/test_tmp_cog.py; neither should exist.",
+          "to": "D"
+        }
+      ],
+      "resolution": "Delete both cog probe tests; regenerating docs is a build step, not a pytest test.",
+      "severity": "low",
+      "title": "Both C and D committed throwaway tests that run cog over docs/cli-reference.rst",
+      "why_tests_miss_it": "They pass - they just rewrite the generated docs file during the test run - so nothing catches that two copies of the same probe now exist and mutate docs on every pytest run.",
+      "evidence_agents": [
+        "C",
+        "D"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

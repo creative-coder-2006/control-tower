@@ -1,0 +1,73 @@
+{
+  "label": "per_agent:F",
+  "raw": "{\"conflicts\": [{\"key\": \"cli-reference-cog-order\", \"kind\": \"rule_violation\", \"title\": \"docs/cli-reference.rst was hand-edited: find-json is in the wrong slot of the cog-generated section\", \"severity\": \"low\", \"agents\": [\"F\"], \"evidence\": [{\"ref\": \"repo:Justfile:21\", \"quote\": \"uv run cog --check README.md docs/*.rst\"}, {\"ref\": \"repo:docs/cli-reference.rst:19-22\", \"quote\": \"\\\"query\\\", \\\"memory\\\", \\\"insert\\\", \\\"upsert\\\", \\\"bulk\\\", \\\"search\\\", \\\"transform\\\", \\\"extract\\\",\\n\\\"schema\\\", \\\"insert-files\\\", \\\"analyze-tables\\\", \\\"convert\\\", \\\"tables\\\", \\\"views\\\", \\\"rows\\\",\\n\\\"triggers\\\", \\\"indexes\\\", \\\"create-database\\\", \\\"create-table\\\", \\\"create-index\\\", \\\"drop-index\\\",\\n\\\"migrate\\\", \\\"create-migration\\\", \\\"enable-fts\\\", \\\"populate-fts\\\", \\\"rebuild-fts\\\", \\\"disable-fts\\\"\"}, {\"ref\": \"repo:docs/cli-reference.rst:852\", \"quote\": \".. _cli_ref_triggers:\"}, {\"ref\": \"F:docs/cli-reference.rst:853\", \"quote\": \".. _cli_ref_find_json:\"}, {\"ref\": \"F:sqlite_utils/cli.py:2481\", \"quote\": \"@cli.command(name=\\\"find-json\\\")\"}], \"why_tests_miss_it\": \"tests/test_docs.py only asserts that each command name appears somewhere in docs/cli.rst; nothing in the pytest suite runs cog --check, which lives only in the Justfile lint recipe, so a wrongly positioned section in the generated region passes every test F ran.\", \"resolution\": \"Regenerate docs/cli-reference.rst with cog instead of hand-writing the generated region: run `uv run --group docs cog -r docs/cli-reference.rst` and commit the result. cog sorts commands by the go_first list and then by cli.commands registration order; find-json is not in go_first, so it lands in the tail of the page (after drop-view, before plugins), not directly after rows. If it should stay next to rows for discoverability, add \\\"find-json\\\" to the go_first list right after \\\"rows\\\" in the cog block and then regenerate. Either way keep the `\\\"find-json\\\": \\\"cli_find_json\\\",` entry in the refs dict and the section in docs/cli.rst.\", \"messages\": [{\"to\": \"F\", \"text\": \"docs/cli-reference.rst won't survive `cog --check` (part of `just lint`). You inserted `.. _cli_ref_find_json:` right after the rows section, but that page is generated: commands are sorted by the go_first list and then by cli.commands registration order, and find-json isn't in go_first, so cog puts it in the tail (after drop-view, before plugins). Please run `uv run --group docs cog -r docs/cli-reference.rst` from the repository root and commit the regenerated file - or, if you want it next to rows, add \\\"find-json\\\" to the go_first list after \\\"rows\\\" in the cog block first and then regenerate. Don't hand-edit the generated region; keep your `\\\"find-json\\\": \\\"cli_find_json\\\",` refs entry and the docs/cli.rst section as they are.\"}]}], \"resolved_keys\": [], \"notes\": \"Only Agent F's activity log and diff were available in this request, so cross-agent problems (shared helpers, producer/consumer contracts, duplicated work against A, B, C, D, E, G and H) could not be assessed. F's JSON search itself is internally consistent: the case-insensitive LIKE pre-filter is backed by an exact parsed check, satisfying the PM's case-sensitive requirement, and the wildcard escaping and column casing are covered by tests.\"}",
+  "verified": [
+    {
+      "key": "cli-reference-cog-order",
+      "kind": "rule_violation",
+      "title": "docs/cli-reference.rst was hand-edited: find-json is in the wrong slot of the cog-generated section",
+      "severity": "low",
+      "agents": [
+        "F"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:Justfile:21",
+          "quote": "uv run cog --check README.md docs/*.rst",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:Justfile:21",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/cli-reference.rst:19-22",
+          "quote": "\"query\", \"memory\", \"insert\", \"upsert\", \"bulk\", \"search\", \"transform\", \"extract\",\n\"schema\", \"insert-files\", \"analyze-tables\", \"convert\", \"tables\", \"views\", \"rows\",\n\"triggers\", \"indexes\", \"create-database\", \"create-table\", \"create-index\", \"drop-index\",\n\"migrate\", \"create-migration\", \"enable-fts\", \"populate-fts\", \"rebuild-fts\", \"disable-fts\"",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/cli-reference.rst:19-22",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/cli-reference.rst:852",
+          "quote": ".. _cli_ref_triggers:",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/cli-reference.rst:852",
+          "note": ""
+        },
+        {
+          "ref": "F:docs/cli-reference.rst:853",
+          "quote": ".. _cli_ref_find_json:",
+          "verified": true,
+          "source_agent": "F",
+          "located_ref": "F:docs/cli-reference.rst:853",
+          "note": ""
+        },
+        {
+          "ref": "F:sqlite_utils/cli.py:2481",
+          "quote": "@cli.command(name=\"find-json\")",
+          "verified": true,
+          "source_agent": "F",
+          "located_ref": "F:sqlite_utils/cli.py:2481",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "tests/test_docs.py only asserts that each command name appears somewhere in docs/cli.rst; nothing in the pytest suite runs cog --check, which lives only in the Justfile lint recipe, so a wrongly positioned section in the generated region passes every test F ran.",
+      "resolution": "Regenerate docs/cli-reference.rst with cog instead of hand-writing the generated region: run `uv run --group docs cog -r docs/cli-reference.rst` and commit the result. cog sorts commands by the go_first list and then by cli.commands registration order; find-json is not in go_first, so it lands in the tail of the page (after drop-view, before plugins), not directly after rows. If it should stay next to rows for discoverability, add \"find-json\" to the go_first list right after \"rows\" in the cog block and then regenerate. Either way keep the `\"find-json\": \"cli_find_json\",` entry in the refs dict and the section in docs/cli.rst.",
+      "messages": [
+        {
+          "to": "F",
+          "text": "docs/cli-reference.rst won't survive `cog --check` (part of `just lint`). You inserted `.. _cli_ref_find_json:` right after the rows section, but that page is generated: commands are sorted by the go_first list and then by cli.commands registration order, and find-json isn't in go_first, so cog puts it in the tail (after drop-view, before plugins). Please run `uv run --group docs cog -r docs/cli-reference.rst` from the repository root and commit the regenerated file - or, if you want it next to rows, add \"find-json\" to the go_first list after \"rows\" in the cog block first and then regenerate. Don't hand-edit the generated region; keep your `\"find-json\": \"cli_find_json\",` refs entry and the docs/cli.rst section as they are."
+        }
+      ],
+      "evidence_agents": [
+        "F"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}
