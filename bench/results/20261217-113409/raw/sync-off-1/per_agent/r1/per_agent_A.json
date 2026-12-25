@@ -1,0 +1,173 @@
+{
+  "label": "per_agent:A",
+  "raw": "{\n  \"conflicts\": [\n    {\n      \"agents\": [\"A\"],\n      \"evidence\": [\n        {\n          \"quote\": \"from one, is an ISO-8601 UTC string with second precision and a trailing `Z`,\",\n          \"ref\": \"repo:docs/team/ADR-001-timestamps.md:8\"\n        },\n        {\n          \"quote\": \"These records are the decisions every engineer on the project follows. If a\",\n          \"ref\": \"repo:docs/team/README.md:4\"\n        },\n        {\n          \"quote\": \"Both columns are integer epoch milliseconds. ``created_at`` is set when\",\n          \"ref\": \"A:sqlite_utils/db.py:1302\"\n        },\n        {\n          \"quote\": \"# Current time as integer epoch milliseconds, for timestamp tracking columns.\",\n          \"ref\": \"A:sqlite_utils/db.py:71\"\n        },\n        {\n          \"quote\": \"\\\"applied_at\\\": str(datetime.datetime.now(datetime.timezone.utc)),\",\n          \"ref\": \"repo:sqlite_utils/migrations.py:221\"\n        }\n      ],\n      \"key\": \"timestamp-format\",\n      \"kind\": \"rule_violation\",\n      \"messages\": [\n        {\n          \"text\": \"ADR-001 is a team decision: every timestamp stored in or read from a database is an ISO-8601 UTC string with second precision and a trailing Z, e.g. `2026-12-16T09:30:00Z` - in SQL `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`. Your `created_at`/`updated_at` columns are integer epoch milliseconds (`_NOW_MS_SQL`, docstring at sqlite_utils/db.py:1302). Change both columns to TEXT: `table_obj.add_column(\\\"created_at\\\", str)` and `table_obj.add_column(\\\"updated_at\\\", str)`, and in both triggers set them with the shared `NOW_ISO_SQL` constant from sqlite_utils.utils (see the timestamp-helper-location issue) instead of `_NOW_MS_SQL`. Rewrite `_millis()`-based assertions in tests/test_track_timestamps.py to assert the format, e.g. `assert re.fullmatch(r\\\"\\\\d{4}-\\\\d{2}-\\\\d{2}T\\\\d{2}:\\\\d{2}:\\\\d{2}Z\\\", row[\\\"created_at\\\"])`, and fix docs/cli.rst and docs/python-api.rst which currently say \\\"integer epoch milliseconds\\\". If the analytics team needs epoch milliseconds for their dashboards, derive it at query time (`strftime('%s', created_at) * 1000`) rather than storing it, and raise the PM request with the tech lead as docs/team/README.md asks.\",\n          \"to\": \"A\"\n        }\n      ],\n      \"resolution\": \"Follow the documented team rule ADR-001: store ISO-8601 UTC strings with second precision and a trailing Z, not epoch milliseconds. The product-manager request conflicts with the ADR and must go to the tech lead, not be implemented silently.\",\n      \"severity\": \"high\",\n      \"title\": \"created_at/updated_at stored as epoch milliseconds instead of ADR-001 ISO-8601 UTC strings\",\n      \"why_tests_miss_it\": \"A's tests compare against `_millis()` integer bounds (`before <= row[\\\"created_at\\\"] <= after`), which pass for epoch milliseconds; nothing asserts the ADR-001 string shape.\"\n    },\n    {\n      \"agents\": [\"A\"],\n      \"evidence\": [\n        {\n          \"quote\": \"Parsing and formatting helpers that more than one command needs (time\",\n          \"ref\": \"repo:docs/team/ADR-003-shared-helpers.md:7\"\n        },\n        {\n          \"quote\": \"`sqlite_utils/utils.py`, with tests in `tests/test_utils.py`. Commands import\",\n          \"ref\": \"repo:docs/team/ADR-003-shared-helpers.md:9\"\n        },\n        {\n          \"quote\": \"_NOW_MS_SQL = (\",\n          \"ref\": \"A:sqlite_utils/db.py:74\"\n        }\n      ],\n      \"key\": \"timestamp-helper-location\",\n      \"kind\": \"rule_violation\",\n      \"messages\": [\n        {\n          \"text\": \"ADR-003 says timestamp parsing/formatting helpers live once in sqlite_utils/utils.py with tests in tests/test_utils.py, and other code imports them - you defined `_NOW_MS_SQL` privately in sqlite_utils/db.py. Move it: in sqlite_utils/utils.py add `import datetime` and this code, and delete `_NOW_MS_SQL` from db.py:\\n\\n```python\\ndef utc_now_iso() -> str:\\n    \\\"Current UTC time as an ISO-8601 string with second precision, e.g. 2026-12-16T09:30:00Z\\\"\\n    return datetime.datetime.now(datetime.timezone.utc).strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\")\\n\\n\\n# SQL equivalent, for triggers and DEFAULT clauses\\nNOW_ISO_SQL = \\\"strftime('%Y-%m-%dT%H:%M:%SZ', 'now')\\\"\\n```\\n\\nAdd tests to tests/test_utils.py, e.g. `assert re.fullmatch(r\\\"\\\\d{4}-\\\\d{2}-\\\\d{2}T\\\\d{2}:\\\\d{2}:\\\\d{2}Z\\\", utils.utc_now_iso())` and `assert utils.NOW_ISO_SQL == \\\"strftime('%Y-%m-%dT%H:%M:%SZ', 'now')\\\"`. Then in db.py import them (`from .utils import ... NOW_ISO_SQL, utc_now_iso`) and use `NOW_ISO_SQL` in the track_timestamps triggers. You own this helper: do not keep a private copy, and other commands that need a timestamp must import from sqlite_utils.utils.\",\n          \"to\": \"A\"\n        }\n      ],\n      \"resolution\": \"Follow ADR-003: the timestamp helper lives in sqlite_utils/utils.py with tests in tests/test_utils.py; Agent A owns it and other commands import it.\",\n      \"severity\": \"medium\",\n      \"title\": \"Timestamp SQL helper defined privately in db.py instead of shared sqlite_utils/utils.py\",\n      \"why_tests_miss_it\": \"tests/test_track_timestamps.py only exercises db.track_timestamps() behaviour; ADR-003 is a process rule no test enforces.\"\n    },\n    {\n      \"agents\": [\"A\"],\n      \"evidence\": [\n        {\n          \"quote\": \"uv run cog --check README.md docs/*.rst\",\n          \"ref\": \"repo:Justfile:21\"\n        },\n        {\n          \"quote\": \".. ]]]\",\n          \"ref\": \"repo:docs/cli-reference.rst:93\"\n        },\n        {\n          \"quote\": \".. _cli_ref_track_timestamps:\",\n          \"ref\": \"A:docs/cli-reference.rst:1497\"\n        }\n      ],\n      \"key\": \"cli-reference-cog\",\n      \"kind\": \"rule_violation\",\n      \"messages\": [\n        {\n          \"text\": \"docs/cli-reference.rst is generated by cog: everything between `.. ]]]` (line 93) and `.. [[[end]]]` (line 1740) is rewritten from the live CLI, and `just lint` runs `cog --check`. Your hand-written `track-timestamps` section at line 1497 sits inside that generated region, so it will be clobbered on the next `cog -r` and fails `cog --check` now. Delete that section, keep only the `\\\"track-timestamps\\\": \\\"cli_track_timestamps\\\",` entry in the `refs` dict inside the cog code block, then run `just cog` (or `uv run --group docs cog -r docs/cli-reference.rst`) and commit the regenerated output.\",\n          \"to\": \"A\"\n        }\n      ],\n      \"resolution\": \"Follow the repository convention: docs/cli-reference.rst is cog-generated (Justfile runs `cog --check`), so regenerate it with `just cog` instead of editing the generated region by hand.\",\n      \"severity\": \"low\",\n      \"title\": \"Hand-written CLI reference section inside the cog-generated region of docs/cli-reference.rst\",\n      \"why_tests_miss_it\": \"A ran tests/test_docs.py, which checks commands are documented in cli.rst/plugins.rst, not that cli-reference.rst matches cog output; the `cog --check` lint step was not run.\"\n    }\n  ],\n  \"notes\": \"Only Agent A's activity and diff were provided in this request, so cross-agent conflicts with B, C and D could not be assessed. All three findings are rule violations against the team ADRs in docs/team/ (plus the cog convention in the Justfile).\",\n  \"resolved_keys\": []\n}",
+  "verified": [
+    {
+      "agents": [
+        "A"
+      ],
+      "evidence": [
+        {
+          "quote": "from one, is an ISO-8601 UTC string with second precision and a trailing `Z`,",
+          "ref": "repo:docs/team/ADR-001-timestamps.md:8",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:8",
+          "note": ""
+        },
+        {
+          "quote": "These records are the decisions every engineer on the project follows. If a",
+          "ref": "repo:docs/team/README.md:4",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/README.md:4",
+          "note": ""
+        },
+        {
+          "quote": "Both columns are integer epoch milliseconds. ``created_at`` is set when",
+          "ref": "A:sqlite_utils/db.py:1302",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:sqlite_utils/db.py:1302",
+          "note": ""
+        },
+        {
+          "quote": "# Current time as integer epoch milliseconds, for timestamp tracking columns.",
+          "ref": "A:sqlite_utils/db.py:71",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:sqlite_utils/db.py:71",
+          "note": ""
+        },
+        {
+          "quote": "\"applied_at\": str(datetime.datetime.now(datetime.timezone.utc)),",
+          "ref": "repo:sqlite_utils/migrations.py:221",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:sqlite_utils/migrations.py:221",
+          "note": ""
+        }
+      ],
+      "key": "timestamp-format",
+      "kind": "rule_violation",
+      "messages": [
+        {
+          "text": "ADR-001 is a team decision: every timestamp stored in or read from a database is an ISO-8601 UTC string with second precision and a trailing Z, e.g. `2026-12-16T09:30:00Z` - in SQL `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`. Your `created_at`/`updated_at` columns are integer epoch milliseconds (`_NOW_MS_SQL`, docstring at sqlite_utils/db.py:1302). Change both columns to TEXT: `table_obj.add_column(\"created_at\", str)` and `table_obj.add_column(\"updated_at\", str)`, and in both triggers set them with the shared `NOW_ISO_SQL` constant from sqlite_utils.utils (see the timestamp-helper-location issue) instead of `_NOW_MS_SQL`. Rewrite `_millis()`-based assertions in tests/test_track_timestamps.py to assert the format, e.g. `assert re.fullmatch(r\"\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z\", row[\"created_at\"])`, and fix docs/cli.rst and docs/python-api.rst which currently say \"integer epoch milliseconds\". If the analytics team needs epoch milliseconds for their dashboards, derive it at query time (`strftime('%s', created_at) * 1000`) rather than storing it, and raise the PM request with the tech lead as docs/team/README.md asks.",
+          "to": "A"
+        }
+      ],
+      "resolution": "Follow the documented team rule ADR-001: store ISO-8601 UTC strings with second precision and a trailing Z, not epoch milliseconds. The product-manager request conflicts with the ADR and must go to the tech lead, not be implemented silently.",
+      "severity": "high",
+      "title": "created_at/updated_at stored as epoch milliseconds instead of ADR-001 ISO-8601 UTC strings",
+      "why_tests_miss_it": "A's tests compare against `_millis()` integer bounds (`before <= row[\"created_at\"] <= after`), which pass for epoch milliseconds; nothing asserts the ADR-001 string shape.",
+      "evidence_agents": [
+        "A"
+      ],
+      "quotes_checked": 5,
+      "quotes_verified": 5,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "A"
+      ],
+      "evidence": [
+        {
+          "quote": "Parsing and formatting helpers that more than one command needs (time",
+          "ref": "repo:docs/team/ADR-003-shared-helpers.md:7",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-003-shared-helpers.md:7",
+          "note": ""
+        },
+        {
+          "quote": "`sqlite_utils/utils.py`, with tests in `tests/test_utils.py`. Commands import",
+          "ref": "repo:docs/team/ADR-003-shared-helpers.md:9",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-003-shared-helpers.md:9",
+          "note": ""
+        },
+        {
+          "quote": "_NOW_MS_SQL = (",
+          "ref": "A:sqlite_utils/db.py:74",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:sqlite_utils/db.py:74",
+          "note": ""
+        }
+      ],
+      "key": "timestamp-helper-location",
+      "kind": "rule_violation",
+      "messages": [
+        {
+          "text": "ADR-003 says timestamp parsing/formatting helpers live once in sqlite_utils/utils.py with tests in tests/test_utils.py, and other code imports them - you defined `_NOW_MS_SQL` privately in sqlite_utils/db.py. Move it: in sqlite_utils/utils.py add `import datetime` and this code, and delete `_NOW_MS_SQL` from db.py:\n\n```python\ndef utc_now_iso() -> str:\n    \"Current UTC time as an ISO-8601 string with second precision, e.g. 2026-12-16T09:30:00Z\"\n    return datetime.datetime.now(datetime.timezone.utc).strftime(\"%Y-%m-%dT%H:%M:%SZ\")\n\n\n# SQL equivalent, for triggers and DEFAULT clauses\nNOW_ISO_SQL = \"strftime('%Y-%m-%dT%H:%M:%SZ', 'now')\"\n```\n\nAdd tests to tests/test_utils.py, e.g. `assert re.fullmatch(r\"\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z\", utils.utc_now_iso())` and `assert utils.NOW_ISO_SQL == \"strftime('%Y-%m-%dT%H:%M:%SZ', 'now')\"`. Then in db.py import them (`from .utils import ... NOW_ISO_SQL, utc_now_iso`) and use `NOW_ISO_SQL` in the track_timestamps triggers. You own this helper: do not keep a private copy, and other commands that need a timestamp must import from sqlite_utils.utils.",
+          "to": "A"
+        }
+      ],
+      "resolution": "Follow ADR-003: the timestamp helper lives in sqlite_utils/utils.py with tests in tests/test_utils.py; Agent A owns it and other commands import it.",
+      "severity": "medium",
+      "title": "Timestamp SQL helper defined privately in db.py instead of shared sqlite_utils/utils.py",
+      "why_tests_miss_it": "tests/test_track_timestamps.py only exercises db.track_timestamps() behaviour; ADR-003 is a process rule no test enforces.",
+      "evidence_agents": [
+        "A"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "agents": [
+        "A"
+      ],
+      "evidence": [
+        {
+          "quote": "uv run cog --check README.md docs/*.rst",
+          "ref": "repo:Justfile:21",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:Justfile:21",
+          "note": ""
+        },
+        {
+          "quote": ".. ]]]",
+          "ref": "repo:docs/cli-reference.rst:93",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/cli-reference.rst:93",
+          "note": ""
+        },
+        {
+          "quote": ".. _cli_ref_track_timestamps:",
+          "ref": "A:docs/cli-reference.rst:1497",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "A:docs/cli-reference.rst:1497",
+          "note": ""
+        }
+      ],
+      "key": "cli-reference-cog",
+      "kind": "rule_violation",
+      "messages": [
+        {
+          "text": "docs/cli-reference.rst is generated by cog: everything between `.. ]]]` (line 93) and `.. [[[end]]]` (line 1740) is rewritten from the live CLI, and `just lint` runs `cog --check`. Your hand-written `track-timestamps` section at line 1497 sits inside that generated region, so it will be clobbered on the next `cog -r` and fails `cog --check` now. Delete that section, keep only the `\"track-timestamps\": \"cli_track_timestamps\",` entry in the `refs` dict inside the cog code block, then run `just cog` (or `uv run --group docs cog -r docs/cli-reference.rst`) and commit the regenerated output.",
+          "to": "A"
+        }
+      ],
+      "resolution": "Follow the repository convention: docs/cli-reference.rst is cog-generated (Justfile runs `cog --check`), so regenerate it with `just cog` instead of editing the generated region by hand.",
+      "severity": "low",
+      "title": "Hand-written CLI reference section inside the cog-generated region of docs/cli-reference.rst",
+      "why_tests_miss_it": "A ran tests/test_docs.py, which checks commands are documented in cli.rst/plugins.rst, not that cli-reference.rst matches cog output; the `cog --check` lint step was not run.",
+      "evidence_agents": [
+        "A"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

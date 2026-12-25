@@ -1,0 +1,6 @@
+{
+  "label": "windows:4/8",
+  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 4 of 8 contains only repository snapshot files (tests under repo:tests/ - test_cli_*.py, test_create*.py, test_fts.py, test_foreign_keys.py, test_extract*.py, test_gis.py etc.) with no activity-log entries and no agent diffs. Nothing in this window shows work by agents A, B, C or D, so no coordination problem can be evidenced from it. The last file shown (repo:tests/test_introspect.py) is cut off at line 68 by the window boundary, which is expected and not a problem.\"}",
+  "verified": [],
+  "rejected": []
+}

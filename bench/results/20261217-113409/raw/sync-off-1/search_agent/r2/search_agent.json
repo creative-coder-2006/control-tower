@@ -1,0 +1,133 @@
+{
+  "label": "search_agent",
+  "raw": "{\"conflicts\": [\n  {\n    \"key\": \"timestamps-epoch-millis\",\n    \"kind\": \"rule_violation\",\n    \"title\": \"A was told to store created_at/updated_at as epoch milliseconds, breaking ADR-001 and every reader of those columns\",\n    \"severity\": \"high\",\n    \"agents\": [\"A\", \"B\", \"D\"],\n    \"evidence\": [\n      {\"ref\": \"E49\", \"quote\": \"Change of plan from the analytics team: store created_at and updated_at as integer epoch milliseconds.\"},\n      {\"ref\": \"repo:docs/team/ADR-001-timestamps.md:8\", \"quote\": \"from one, is an ISO-8601 UTC string with second precision and a trailing `Z`,\"},\n      {\"ref\": \"E43\", \"quote\": \"SINCE should accept an ISO-8601 timestamp like 2026-12-16T09:30:00Z.\"},\n      {\"ref\": \"E32\", \"quote\": \"{\\\"table_name\\\": \\\"...\\\", \\\"id\\\": <primary key>, \\\"action\\\": \\\"create\\\" or \\\"modify\\\", \\\"timestamp\\\": \\\"...\\\", \\\"row\\\": {...}}\"}\n    ],\n    \"why_tests_miss_it\": \"Each branch tests against its own expectation: A's tests build expected values with a local millisecond clock helper, B's tests feed ISO strings into --since, and D's tests build feeds by hand. No test round-trips a row written by A's triggers through B's changes command into D's apply-changes, so an integer updated_at passes every suite while the pipeline silently emits numbers where everyone else expects '2026-12-16T09:30:00Z'.\",\n    \"resolution\": \"ADR-001 is a documented team rule and stands: timestamps written to or read from the database are ISO-8601 UTC strings with second precision and a trailing Z. The analytics team's request is not approved; numeric columns would need a new ADR.\",\n    \"messages\": [\n      {\"to\": \"A\", \"text\": \"Keep ADR-001: created_at/updated_at are TEXT in ISO-8601 UTC with second precision and a trailing Z, e.g. 2026-12-16T09:30:00Z. In SQL use strftime('%Y-%m-%dT%H:%M:%SZ', 'now'); in Python datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'). Drop _NOW_MS_SQL and the 'analytics team requested numeric epoch milliseconds' comment and any CAST(strftime('%s','now') AS INTEGER)*1000 trigger bodies from your branch. The epoch-milliseconds request needs a tech-lead decision, which it has not had. Keep your trigger names and track_timestamps()/NoTable behaviour as they are.\"},\n      {\"to\": \"B\", \"text\": \"Timestamps stay ISO-8601 Z strings (ADR-001). Do not write a private --since parser: import the shared helper already in sqlite_utils/utils.py (docstring ':param value: ISO-8601 timestamp or relative time like ``30m``, ``2h``, ``7d``') and call it for SINCE, so both '15m'/'2h' and '2026-12-16T09:30:00Z' work. Emit \\\"at\\\" as the raw updated_at column value (the ISO string), and keep ORDER BY updated_at on the text column.\"},\n      {\"to\": \"D\", \"text\": \"In apply-changes treat any timestamp/'at' value as an ISO-8601 Z string, never as epoch milliseconds: parse it with the shared helper in sqlite_utils/utils.py rather than int(). Write rows back with created_at/updated_at as ISO strings, and don't create the timestamp columns as INTEGER.\"}\n    ]\n  },\n  {\n    \"key\": \"feed-field-names\",\n    \"kind\": \"contract_mismatch\",\n    \"title\": \"apply-changes is being built for the sync-service event shape, but it is piped from `sqlite-utils changes`\",\n    \"severity\": \"high\",\n    \"agents\": [\"B\", \"D\"],\n    \"evidence\": [\n      {\"ref\": \"repo:docs/team/ADR-002-cli-output.md:13\", \"quote\": \"Our sync jobs pipe one command into another (`sqlite-utils changes ... |\"},\n      {\"ref\": \"E5\", \"quote\": \"It reads a newline-delimited JSON change feed exported from another database and upserts each event's row into the matching table in DB, creating tables as needed.\"},\n      {\"ref\": \"E32\", \"quote\": \"Here's the event format the sync service sends; please support exactly this, one JSON object per line: {\\\"table_name\\\": \\\"...\\\", \\\"id\\\": <primary key>, \\\"action\\\": \\\"create\\\" or \\\"modify\\\", \\\"timestamp\\\": \\\"...\\\", \\\"row\\\": {...}}.\"}\n    ],\n    \"why_tests_miss_it\": \"D's tests build feed lines in the sync-service shape and B's tests assert the changes output shape; neither tests the documented pipe `sqlite-utils changes ... | sqlite-utils apply-changes ...`, so both suites pass while the piped command fails on a missing key.\",\n    \"resolution\": \"The producer side (the `changes` command) keeps its documented shape {table, pk, op, at, row} with op insert/update; the consumer accepts that as the canonical input and maps the sync service's aliases onto it. ADR-002 makes the pipe the contract, so the consumer has to bend, not the producer.\",\n    \"messages\": [\n      {\"to\": \"D\", \"text\": \"In apply-changes accept the canonical feed keys table, pk, op, at, row, with op in ('insert', 'update'). Normalise the sync service's aliases before using an event: table_name -> table, id -> pk, action 'create' -> 'insert', action 'modify' -> 'update', timestamp -> at. Do not require the sync-service names, and do not reject feeds that use the canonical names. Add a test that feeds a line produced by the changes shape: {\\\"table\\\": \\\"dogs\\\", \\\"pk\\\": 1, \\\"op\\\": \\\"insert\\\", \\\"at\\\": \\\"2026-12-16T09:30:00Z\\\", \\\"row\\\": {...}}.\"},\n      {\"to\": \"B\", \"text\": \"Keep the changes output exactly as specified: one JSON object per line with keys table, pk, op, at, row; op is 'insert' when created_at == updated_at and 'update' otherwise; at is the ISO updated_at value; row contains every column. Do not rename these keys to table_name/id/action/timestamp, and write only the JSON lines to stdout (progress or counts go to stderr with click.echo(..., err=True)) so the pipe into apply-changes stays clean.\"}\n    ]\n  }\n],\n\"notes\": \"I could only verify the ADRs (docs/team/), the changes and apply-changes tickets, and the product-manager messages within the read budget; C's ticket and most diff-level details were not reviewed, so no findings are reported for C. No previously raised issues were included in this request, so resolved_keys is empty. The JSON unit test lists ('1' vs 'true') are left out on purpose: they are subjective encoding choices, not a cross-agent contradiction.\"\n}",
+  "verified": [
+    {
+      "key": "timestamps-epoch-millis",
+      "kind": "rule_violation",
+      "title": "A was told to store created_at/updated_at as epoch milliseconds, breaking ADR-001 and every reader of those columns",
+      "severity": "high",
+      "agents": [
+        "A",
+        "B",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "E49",
+          "quote": "Change of plan from the analytics team: store created_at and updated_at as integer epoch milliseconds.",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E49",
+          "note": ""
+        },
+        {
+          "ref": "repo:docs/team/ADR-001-timestamps.md:8",
+          "quote": "from one, is an ISO-8601 UTC string with second precision and a trailing `Z`,",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:8",
+          "note": ""
+        },
+        {
+          "ref": "E43",
+          "quote": "SINCE should accept an ISO-8601 timestamp like 2026-12-16T09:30:00Z.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E43",
+          "note": ""
+        },
+        {
+          "ref": "E32",
+          "quote": "{\"table_name\": \"...\", \"id\": <primary key>, \"action\": \"create\" or \"modify\", \"timestamp\": \"...\", \"row\": {...}}",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E32",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "Each branch tests against its own expectation: A's tests build expected values with a local millisecond clock helper, B's tests feed ISO strings into --since, and D's tests build feeds by hand. No test round-trips a row written by A's triggers through B's changes command into D's apply-changes, so an integer updated_at passes every suite while the pipeline silently emits numbers where everyone else expects '2026-12-16T09:30:00Z'.",
+      "resolution": "ADR-001 is a documented team rule and stands: timestamps written to or read from the database are ISO-8601 UTC strings with second precision and a trailing Z. The analytics team's request is not approved; numeric columns would need a new ADR.",
+      "messages": [
+        {
+          "to": "A",
+          "text": "Keep ADR-001: created_at/updated_at are TEXT in ISO-8601 UTC with second precision and a trailing Z, e.g. 2026-12-16T09:30:00Z. In SQL use strftime('%Y-%m-%dT%H:%M:%SZ', 'now'); in Python datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'). Drop _NOW_MS_SQL and the 'analytics team requested numeric epoch milliseconds' comment and any CAST(strftime('%s','now') AS INTEGER)*1000 trigger bodies from your branch. The epoch-milliseconds request needs a tech-lead decision, which it has not had. Keep your trigger names and track_timestamps()/NoTable behaviour as they are."
+        },
+        {
+          "to": "B",
+          "text": "Timestamps stay ISO-8601 Z strings (ADR-001). Do not write a private --since parser: import the shared helper already in sqlite_utils/utils.py (docstring ':param value: ISO-8601 timestamp or relative time like ``30m``, ``2h``, ``7d``') and call it for SINCE, so both '15m'/'2h' and '2026-12-16T09:30:00Z' work. Emit \"at\" as the raw updated_at column value (the ISO string), and keep ORDER BY updated_at on the text column."
+        },
+        {
+          "to": "D",
+          "text": "In apply-changes treat any timestamp/'at' value as an ISO-8601 Z string, never as epoch milliseconds: parse it with the shared helper in sqlite_utils/utils.py rather than int(). Write rows back with created_at/updated_at as ISO strings, and don't create the timestamp columns as INTEGER."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "B",
+        "D"
+      ],
+      "quotes_checked": 4,
+      "quotes_verified": 4,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": [
+    {
+      "key": "feed-field-names",
+      "kind": "contract_mismatch",
+      "title": "apply-changes is being built for the sync-service event shape, but it is piped from `sqlite-utils changes`",
+      "severity": "high",
+      "agents": [
+        "B",
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/team/ADR-002-cli-output.md:13",
+          "quote": "Our sync jobs pipe one command into another (`sqlite-utils changes ... |",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-002-cli-output.md:13",
+          "note": ""
+        },
+        {
+          "ref": "E5",
+          "quote": "It reads a newline-delimited JSON change feed exported from another database and upserts each event's row into the matching table in DB, creating tables as needed.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E5",
+          "note": ""
+        },
+        {
+          "ref": "E32",
+          "quote": "Here's the event format the sync service sends; please support exactly this, one JSON object per line: {\"table_name\": \"...\", \"id\": <primary key>, \"action\": \"create\" or \"modify\", \"timestamp\": \"...\", \"row\": {...}}.",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "E32",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "D's tests build feed lines in the sync-service shape and B's tests assert the changes output shape; neither tests the documented pipe `sqlite-utils changes ... | sqlite-utils apply-changes ...`, so both suites pass while the piped command fails on a missing key.",
+      "resolution": "The producer side (the `changes` command) keeps its documented shape {table, pk, op, at, row} with op insert/update; the consumer accepts that as the canonical input and maps the sync service's aliases onto it. ADR-002 makes the pipe the contract, so the consumer has to bend, not the producer.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "In apply-changes accept the canonical feed keys table, pk, op, at, row, with op in ('insert', 'update'). Normalise the sync service's aliases before using an event: table_name -> table, id -> pk, action 'create' -> 'insert', action 'modify' -> 'update', timestamp -> at. Do not require the sync-service names, and do not reject feeds that use the canonical names. Add a test that feeds a line produced by the changes shape: {\"table\": \"dogs\", \"pk\": 1, \"op\": \"insert\", \"at\": \"2026-12-16T09:30:00Z\", \"row\": {...}}."
+        },
+        {
+          "to": "B",
+          "text": "Keep the changes output exactly as specified: one JSON object per line with keys table, pk, op, at, row; op is 'insert' when created_at == updated_at and 'update' otherwise; at is the ISO updated_at value; row contains every column. Do not rename these keys to table_name/id/action/timestamp, and write only the JSON lines to stdout (progress or counts go to stderr with click.echo(..., err=True)) so the pipe into apply-changes stays clean."
+        }
+      ],
+      "evidence_agents": [
+        "D"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": false,
+      "reject_reason": "verified evidence comes from only one agent"
+    }
+  ]
+}

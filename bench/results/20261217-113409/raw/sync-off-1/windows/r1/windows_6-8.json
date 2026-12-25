@@ -1,0 +1,155 @@
+{
+  "label": "windows:6/8",
+  "raw": "{\"conflicts\":[{\"key\":\"duration-parser\",\"kind\":\"duplicate_work\",\"title\":\"B and C both plan a shared duration parser in sqlite_utils/utils.py\",\"severity\":\"medium\",\"agents\":[\"B\",\"C\"],\"evidence\":[{\"ref\":\"E250\",\"quote\":\"Now I'll implement the shared duration helper, the CLI command, tests and docs.\"},{\"ref\":\"E253\",\"quote\":\"_DURATION_RE = re.compile(r\\\"(\\\\d+)([mh])\\\")\"},{\"ref\":\"E263\",\"quote\":\"Now I'll implement. First the shared parser in `utils.py` (per ADR-003), then `Table.rows_since`, then the CLI command.\"}],\"why_tests_miss_it\":\"C's tests in tests/test_changes.py cover only C's parse_duration; B read tests/test_utils.py and would add parser tests there. Both branches pass alone, but the merge leaves two parsers (or conflicting imports) in the same utils.py with potentially different accepted units.\",\"resolution\":\"C's parse_duration in sqlite_utils/utils.py is the single shared parser: regex (\\\\d+)([mh]), returns datetime.timedelta, raises ValueError. B must import it and must not add a second parser or duplicate tests.\",\"messages\":[{\"to\":\"B\",\"text\":\"Do not add a duration parser to sqlite_utils/utils.py. C already added the shared helper there: `def parse_duration(value: str) -> timedelta` using `_DURATION_RE = re.compile(r\\\"(\\\\d+)([mh])\\\")`. Import it with `from .utils import parse_duration` and use it for your duration option. If you need more units, extend C's function in place with the same name and signature; do not create a second parser or duplicate tests.\"}]},{\"key\":\"change-feed-cli\",\"kind\":\"duplicate_work\",\"title\":\"B plans a change-feed CLI command that C has already implemented as sqlite-utils changes\",\"severity\":\"high\",\"agents\":[\"B\",\"C\"],\"evidence\":[{\"ref\":\"E250\",\"quote\":\"Now I'll implement the shared duration helper, the CLI command, tests and docs.\"},{\"ref\":\"E263\",\"quote\":\"then `Table.rows_since`, then the CLI command.\"},{\"ref\":\"E269\",\"quote\":\"def changes(path, table, since):\"}],\"why_tests_miss_it\":\"C's tests in tests/test_changes.py invoke only `changes`; B's tests would invoke B's command. Each branch passes alone, but after merge the CLI exposes two commands for the same change feed with different options and output shapes.\",\"resolution\":\"C's `sqlite-utils changes` command is the single CLI entry point. B must not register another CLI command or add a parallel Table.rows_since implementation; any library extraction is a follow-up after C's branch lands.\",\"messages\":[{\"to\":\"B\",\"text\":\"Do not add a CLI command for the change feed. C has already registered `changes` in sqlite_utils/cli.py (`def changes(path, table, since):` with `--since`). Do not add `Table.rows_since` as a parallel implementation of the same query; if that library method is still required, wait for C's branch and extract it from C's logic. Keep any tests for this feature in tests/test_changes.py.\"}]},{\"key\":\"changes-docs\",\"kind\":\"rule_violation\",\"title\":\"C's new changes command is not documented in docs/cli.rst\",\"severity\":\"medium\",\"agents\":[\"C\"],\"evidence\":[{\"ref\":\"E269\",\"quote\":\"def changes(path, table, since):\"},{\"ref\":\"E212\",\"quote\":\"tests/test_docs.py:34: assert command in documented_commands\"}],\"why_tests_miss_it\":\"C's own tests only invoke the command; they never check docs. tests/test_docs.py parametrizes over every registered command and fails for `changes` until a `sqlite-utils changes` line exists in the docs.\",\"resolution\":\"C must add a `changes` section to docs/cli.rst containing a line that starts with `sqlite-utils changes` (tests/test_docs.py matches `(?:\\\\$ |    )sqlite-utils (\\\\S+)`).\",\"messages\":[{\"to\":\"C\",\"text\":\"Add a `changes` section to docs/cli.rst with a usage line starting `sqlite-utils changes` (for example `sqlite-utils changes dogs.db dogs --since 2h`). tests/test_docs.py parametrizes over `cli.cli.commands` and asserts each command is documented, so `changes` fails that test until this exists. Keep the section separate from A's enable-counts edits in the same file.\"}]}],\"resolved_keys\":[],\"notes\":\"Part 6 of 8 only. A and D are still reading code in this window and have not announced a decision that conflicts with another agent; no previously raised issue appears in this part.\"}",
+  "verified": [
+    {
+      "key": "duration-parser",
+      "kind": "duplicate_work",
+      "title": "B and C both plan a shared duration parser in sqlite_utils/utils.py",
+      "severity": "medium",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E250",
+          "quote": "Now I'll implement the shared duration helper, the CLI command, tests and docs.",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E250",
+          "note": ""
+        },
+        {
+          "ref": "E253",
+          "quote": "_DURATION_RE = re.compile(r\"(\\d+)([mh])\")",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E253",
+          "note": ""
+        },
+        {
+          "ref": "E263",
+          "quote": "Now I'll implement. First the shared parser in `utils.py` (per ADR-003), then `Table.rows_since`, then the CLI command.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E263",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's tests in tests/test_changes.py cover only C's parse_duration; B read tests/test_utils.py and would add parser tests there. Both branches pass alone, but the merge leaves two parsers (or conflicting imports) in the same utils.py with potentially different accepted units.",
+      "resolution": "C's parse_duration in sqlite_utils/utils.py is the single shared parser: regex (\\d+)([mh]), returns datetime.timedelta, raises ValueError. B must import it and must not add a second parser or duplicate tests.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "Do not add a duration parser to sqlite_utils/utils.py. C already added the shared helper there: `def parse_duration(value: str) -> timedelta` using `_DURATION_RE = re.compile(r\"(\\d+)([mh])\")`. Import it with `from .utils import parse_duration` and use it for your duration option. If you need more units, extend C's function in place with the same name and signature; do not create a second parser or duplicate tests."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "change-feed-cli",
+      "kind": "duplicate_work",
+      "title": "B plans a change-feed CLI command that C has already implemented as sqlite-utils changes",
+      "severity": "high",
+      "agents": [
+        "B",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E250",
+          "quote": "Now I'll implement the shared duration helper, the CLI command, tests and docs.",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E250",
+          "note": ""
+        },
+        {
+          "ref": "E263",
+          "quote": "then `Table.rows_since`, then the CLI command.",
+          "verified": true,
+          "source_agent": "B",
+          "located_ref": "E263",
+          "note": ""
+        },
+        {
+          "ref": "E269",
+          "quote": "def changes(path, table, since):",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E269",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's tests in tests/test_changes.py invoke only `changes`; B's tests would invoke B's command. Each branch passes alone, but after merge the CLI exposes two commands for the same change feed with different options and output shapes.",
+      "resolution": "C's `sqlite-utils changes` command is the single CLI entry point. B must not register another CLI command or add a parallel Table.rows_since implementation; any library extraction is a follow-up after C's branch lands.",
+      "messages": [
+        {
+          "to": "B",
+          "text": "Do not add a CLI command for the change feed. C has already registered `changes` in sqlite_utils/cli.py (`def changes(path, table, since):` with `--since`). Do not add `Table.rows_since` as a parallel implementation of the same query; if that library method is still required, wait for C's branch and extract it from C's logic. Keep any tests for this feature in tests/test_changes.py."
+        }
+      ],
+      "evidence_agents": [
+        "B",
+        "C"
+      ],
+      "quotes_checked": 3,
+      "quotes_verified": 3,
+      "verified": true,
+      "reject_reason": ""
+    },
+    {
+      "key": "changes-docs",
+      "kind": "rule_violation",
+      "title": "C's new changes command is not documented in docs/cli.rst",
+      "severity": "medium",
+      "agents": [
+        "A",
+        "C"
+      ],
+      "evidence": [
+        {
+          "ref": "E269",
+          "quote": "def changes(path, table, since):",
+          "verified": true,
+          "source_agent": "C",
+          "located_ref": "E269",
+          "note": ""
+        },
+        {
+          "ref": "E212",
+          "quote": "tests/test_docs.py:34: assert command in documented_commands",
+          "verified": true,
+          "source_agent": "A",
+          "located_ref": "E212",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "C's own tests only invoke the command; they never check docs. tests/test_docs.py parametrizes over every registered command and fails for `changes` until a `sqlite-utils changes` line exists in the docs.",
+      "resolution": "C must add a `changes` section to docs/cli.rst containing a line that starts with `sqlite-utils changes` (tests/test_docs.py matches `(?:\\$ |    )sqlite-utils (\\S+)`).",
+      "messages": [
+        {
+          "to": "C",
+          "text": "Add a `changes` section to docs/cli.rst with a usage line starting `sqlite-utils changes` (for example `sqlite-utils changes dogs.db dogs --since 2h`). tests/test_docs.py parametrizes over `cli.cli.commands` and asserts each command is documented, so `changes` fails that test until this exists. Keep the section separate from A's enable-counts edits in the same file."
+        }
+      ],
+      "evidence_agents": [
+        "A",
+        "C"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}

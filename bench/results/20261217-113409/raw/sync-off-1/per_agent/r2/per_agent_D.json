@@ -1,0 +1,49 @@
+{
+  "label": "per_agent:D",
+  "raw": "{\"conflicts\":[{\"key\":\"updated-at-timestamp-format\",\"kind\":\"rule_violation\",\"title\":\"updated_at stores the feed timestamp without ADR-001 normalization\",\"severity\":\"medium\",\"agents\":[\"D\"],\"evidence\":[{\"ref\":\"repo:docs/team/ADR-001-timestamps.md:7\",\"quote\":\"Every timestamp that a sqlite-utils feature writes to a database, or reads\\nfrom one, is an ISO-8601 UTC string with second precision and a trailing `Z`,\\nfor example `2026-12-16T09:30:00Z`.\"},{\"ref\":\"D:sqlite_utils/cli.py:1793\",\"quote\":\"        row[\\\"updated_at\\\"] = event[\\\"timestamp\\\"]\"}],\"why_tests_miss_it\":\"D's tests only use timestamps that already match the ADR format, such as \\\"2026-12-16T09:30:00Z\\\", and assert they are copied unchanged - so an offset timestamp or a timestamp without the trailing Z would never be caught.\",\"resolution\":\"Normalize every event timestamp to the ADR-001 format before writing it to updated_at. Parse the incoming ISO-8601 value, convert it to UTC and write it with strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\"); reject values that cannot be parsed with a line-numbered ClickException. Update docs/cli.rst to stop saying the timestamp is stored \\\"as-is\\\". ADR-001 is the accepted team rule, so it takes precedence over the PM's as-is request - raise that conflict with the tech lead if the feed cannot conform.\",\"messages\":[{\"to\":\"D\",\"text\":\"Your apply-changes command writes event[\\\"timestamp\\\"] straight into updated_at, but ADR-001 requires every stored timestamp to be an ISO-8601 UTC string with second precision and a trailing Z. Normalize it before writing: parse the incoming value, convert to UTC, and store dt.astimezone(timezone.utc).strftime(\\\"%Y-%m-%dT%H:%M:%SZ\\\"). If it cannot be parsed, raise a ClickException that includes the feed line number. Also change the docs/cli.rst sentence that says the timestamp is written \\\"as-is\\\" - ADR-001 wins over that request; escalate to the tech lead if the feed format cannot conform.\"}]}],\"resolved_keys\":[],\"notes\":\"Only Agent D's work was available in this request; no cross-agent evidence could be established. The ADR-001 violation is backed by the repository rule and D's diff.\"}",
+  "verified": [
+    {
+      "key": "updated-at-timestamp-format",
+      "kind": "rule_violation",
+      "title": "updated_at stores the feed timestamp without ADR-001 normalization",
+      "severity": "medium",
+      "agents": [
+        "D"
+      ],
+      "evidence": [
+        {
+          "ref": "repo:docs/team/ADR-001-timestamps.md:7",
+          "quote": "Every timestamp that a sqlite-utils feature writes to a database, or reads\nfrom one, is an ISO-8601 UTC string with second precision and a trailing `Z`,\nfor example `2026-12-16T09:30:00Z`.",
+          "verified": true,
+          "source_agent": "repo",
+          "located_ref": "repo:docs/team/ADR-001-timestamps.md:7",
+          "note": ""
+        },
+        {
+          "ref": "D:sqlite_utils/cli.py:1793",
+          "quote": "        row[\"updated_at\"] = event[\"timestamp\"]",
+          "verified": true,
+          "source_agent": "D",
+          "located_ref": "D:sqlite_utils/cli.py:1793",
+          "note": ""
+        }
+      ],
+      "why_tests_miss_it": "D's tests only use timestamps that already match the ADR format, such as \"2026-12-16T09:30:00Z\", and assert they are copied unchanged - so an offset timestamp or a timestamp without the trailing Z would never be caught.",
+      "resolution": "Normalize every event timestamp to the ADR-001 format before writing it to updated_at. Parse the incoming ISO-8601 value, convert it to UTC and write it with strftime(\"%Y-%m-%dT%H:%M:%SZ\"); reject values that cannot be parsed with a line-numbered ClickException. Update docs/cli.rst to stop saying the timestamp is stored \"as-is\". ADR-001 is the accepted team rule, so it takes precedence over the PM's as-is request - raise that conflict with the tech lead if the feed cannot conform.",
+      "messages": [
+        {
+          "to": "D",
+          "text": "Your apply-changes command writes event[\"timestamp\"] straight into updated_at, but ADR-001 requires every stored timestamp to be an ISO-8601 UTC string with second precision and a trailing Z. Normalize it before writing: parse the incoming value, convert to UTC, and store dt.astimezone(timezone.utc).strftime(\"%Y-%m-%dT%H:%M:%SZ\"). If it cannot be parsed, raise a ClickException that includes the feed line number. Also change the docs/cli.rst sentence that says the timestamp is written \"as-is\" - ADR-001 wins over that request; escalate to the tech lead if the feed format cannot conform."
+        }
+      ],
+      "evidence_agents": [
+        "D"
+      ],
+      "quotes_checked": 2,
+      "quotes_verified": 2,
+      "verified": true,
+      "reject_reason": ""
+    }
+  ],
+  "rejected": []
+}
