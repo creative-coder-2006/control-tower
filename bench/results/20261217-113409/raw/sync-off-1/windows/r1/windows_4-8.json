@@ -1,6 +1,0 @@
-{
-  "label": "windows:4/8",
-  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"Part 4 contains only repository test files (tests/test_cli_*.py, tests/test_create.py, tests/test_fts.py, etc.) - no activity-log entries, agent diffs or prior issues, so no cross-agent coordination problem can be evidenced from this part.\"}",
-  "verified": [],
-  "rejected": []
-}

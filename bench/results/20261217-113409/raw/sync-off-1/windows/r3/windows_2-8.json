@@ -1,6 +1,0 @@
-{
-  "label": "windows:2/8",
-  "raw": "{\"conflicts\": [], \"resolved_keys\": [], \"notes\": \"This part (2 of 8) contains only repository material - docs/*, the team ADRs (ADR-001 timestamps, ADR-002 CLI output, ADR-003 shared helpers), pyproject.toml, mypy.ini, sqlite_utils/cli.py, sqlite_utils/cli_migrations.py, sqlite_utils/create_table_parser.py and the first part of sqlite_utils/db.py. No activity-log entries or agent diffs for A, B, C or D appear in this window, so there is no agent work I can quote as evidence for a coordination problem. I did note the standing rules to check against later parts: ADR-001 requires ISO-8601 UTC timestamps with a trailing Z at second precision ('strftime('%Y-%m-%dT%H:%M:%SZ', 'now')'), ADR-002 requires data on stdout and progress/warnings via click.echo(..., err=True), and ADR-003 requires shared parsing/formatting helpers to live once in sqlite_utils/utils.py with tests in tests/test_utils.py rather than private per-command copies.\"}",
-  "verified": [],
-  "rejected": []
-}

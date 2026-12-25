@@ -1,6 +1,0 @@
-{
-  "label": "per_agent:B",
-  "raw": "{\"conflicts\": [], \"notes\": \"Only Agent B's work is available in this request, and it follows the team decision records: parse_timestamp normalizes to the ADR-001 canonical ISO-8601 UTC second-precision format with a trailing Z, the shared parser lives in sqlite_utils/utils.py with tests in tests/test_utils.py per ADR-003, and the rows-since command emits data on stdout with errors raised as ClickException per ADR-002. No cross-agent evidence is available to establish a conflict.\", \"resolved_keys\": []}",
-  "verified": [],
-  "rejected": []
-}

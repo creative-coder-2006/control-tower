@@ -1,6 +1,0 @@
-{
-  "label": "per_agent:B",
-  "raw": "{\"conflicts\": [], \"notes\": \"Only Agent B's activity and diff were included in this request, so no cross-agent conflict can be evidenced. B's work (parse_timestamp in sqlite_utils/utils.py with tests in tests/test_utils.py, canonical ISO-8601 UTC timestamps, data-only CLI output on stdout) is consistent with ADR-001, ADR-002 and ADR-003.\", \"resolved_keys\": []}",
-  "verified": [],
-  "rejected": []
-}

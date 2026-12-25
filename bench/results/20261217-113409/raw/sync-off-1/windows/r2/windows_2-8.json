@@ -1,6 +1,0 @@
-{
-  "label": "windows:2/8",
-  "raw": "{\"conflicts\":[],\"resolved_keys\":[],\"notes\":\"This window contains only repository files (docs, ADRs, pyproject.toml, cli.py, cli_migrations.py, create_table_parser.py and part of db.py) - no agent activity log entries or diffs - so no cross-agent conflict can be supported by the required two-source evidence here. One repo-internal inconsistency worth checking against later parts: repo:pyproject.toml:10 says 'requires-python = \\\">=3.11\\\"' while repo:docs/upgrading.rst:19 says '- Python 3.10 or higher is required.' Also note the existing mtime_iso/ctime_iso helpers in cli.py (repo:sqlite_utils/cli.py:3562-3567) emit naive isoformat() timestamps without a trailing 'Z', which does not match ADR-001's required format - relevant if an agent is implementing timestamp writing or reading.\"}",
-  "verified": [],
-  "rejected": []
-}
