@@ -4,6 +4,8 @@
 
 Run several coding agents in parallel and each one passes its own tests, but the merged code is wrong: one agent stores a timestamp as epoch milliseconds, another compares it as an ISO string; one exports a feed with `op`, the other imports `action`. No single agent can see the problem, because it lives *between* their work.
 
+**In our split tests, reviewing the whole team together caught planted conflicts 69 times out of 81. Reviewing each agent on its own caught 1 out of 81.** [The split test](#the-split-test-what-does-one-request-buy) lists every baseline, including the short-context ones that did as well.
+
 Control Tower sends [SubQ Savant](https://subq.ai) the whole picture in **one request**: the repository, every agent's full transcript (tickets, messages, thinking, tool calls, results) and every diff, over a million tokens on a real codebase. Savant finds where the work doesn't fit together. A deterministic checker verifies every quote it relies on. Then the tower messages the agents involved, or blocks their commit until it's fixed. [SubQ Snap](https://subq.ai/snap) decides when a full review is worth running.
 
 ![Control Tower watching four agents on sqlite-utils: every agent's live activity, the tower's one-request review (1,117,688 tokens), verified coordination issues, and the outcome after the merge](docs/img/dashboard.png)
@@ -133,7 +135,7 @@ Each scenario gives agents tickets that quietly collide, the way product request
 
 The tower's rules were refined on sqlite-utils, run after run, then frozen and tested on Python-Markdown. Each row is one run per mode: evidence that the approach works and carries over to new code, not a success rate.
 
-**Does it need one long request?** We tested that directly (the split test below: three scenarios, every raw output kept). Seeing every agent's work is what matters: on sqlite-utils, reviewing each agent on its own found 0 of 45 planted conflicts and a search agent 17 of 45, against 42 of 45 for one request. One request needs no queries, no index and no idea in advance of what might break, and re-reads everything every few minutes.
+**Does it need one long request?** Not for accuracy, on these tests (the split test below: three scenarios, every raw output kept). Reviewing the whole team together is what matters: one request caught 69 of 81, against 1 of 81 when each agent is reviewed on its own. Two methods that cover the whole team within 128K tokens per request did as well, at 72 of 81 each: retrieval with the agents' tickets as queries, and reading everything in consecutive windows. What one request buys is simplicity: no queries, no index and no partial reports to combine, and it re-reads everything every few minutes.
 
 ## What the tower changes
 
@@ -198,25 +200,32 @@ Re-reading everything is affordable because almost all of it comes from cache. T
 
 ## The split test: what does one request buy?
 
-`bench/` replays recorded tower-off teams to reviewers that see different amounts at once. Same model (Savant), same instructions, same verifier; only how much the reviewer reads at once changes. Three trials per recording and condition.
+> **Correction, December 26, 2026 (after entries closed).** This table previously left out three baselines we had run: consecutive 128K-token windows, and BM25 retrieval into 128K tokens with two kinds of queries. They are back below. The windows and ticket-guided retrieval each caught 72 of 81, against 69 of 81 for one request. The demo video, launch thread and images still show the shorter comparison. [Full correction](docs/BENCHMARK_CORRECTION.md).
+
+`bench/` replays recorded tower-off teams to reviewers that see different amounts at once. Same model (Savant), same instructions, same verifier; only how much the reviewer reads at once changes. Three trials per recording and condition. Window and retrieval requests are fitted to 128K tokens by measuring them with Savant's own count.
 
 | Condition | sqlite-utils (45 chances) | Python-Markdown, held out (18) | 8 agents, 1.4M tokens (18) |
 |---|---|---|---|
 | Each agent reviewed on its own, with the whole repository | 0/45 | 1/18 | 0/18 |
 | Search agent (BM25 search and reads, up to 128K tokens) | 17/45 | 9/18 | 5/18 |
+| BM25 retrieval into 128K tokens, generic queries | 39/45 | 16/18 | 11/18 |
 | **Whole picture, one request (Control Tower)** | **42/45** | **14/18** | **13/18** |
+| BM25 retrieval into 128K tokens, the tickets as queries | 42/45 | 17/18 | 13/18 |
+| Same material in consecutive 128K-token windows | 45/45 | 12/18 | 15/18 |
 
 ![The split-test page of the dashboard: planted conflicts found per condition, per-trial details and which conflict each condition found](docs/img/split-test.png)
 
 What it shows:
 
 - **Cross-agent conflicts are invisible one agent at a time.** Reviewing each agent on its own, with the whole repository, found 1 of 81 planted conflicts across the three scenarios (and that one was a single agent breaking a team rule). That is how most agent harnesses check work, and it is the main thing the tower changes.
+- **Targeted search and ticket-guided retrieval are different baselines.** The search agent found 17/45, 9/18 and 5/18. BM25 retrieval using the agents' tickets as queries tied the one-request result on sqlite-utils (42/45), beat it on held-out Python-Markdown (17/18 vs. 14/18), and tied it on the eight-agent scale test (13/18). Generic BM25 queries scored 39/45, 16/18 and 11/18.
+- **Windowed full-material reads varied by repo.** Consecutive windows found 45/45 on sqlite-utils, 12/18 on Python-Markdown, and 15/18 at scale.
 
-What one request buys is a review path with no query or index to tune and no partial reports to combine. The verifier, agent messages and commit gate work whichever reviewer supplies the findings.
+These results do not show that long context is the only way to find cross-agent conflicts, or that one request is more accurate than retrieval. Ticket-guided retrieval tied or beat it in all three scenarios. What one request buys is a review path with no query or index to tune and no partial reports to combine. The verifier, agent messages and commit gate work whichever reviewer supplies the findings.
 
-**The scale test** (`scenarios/sqlite-platform`) tests eight agents and 1.4M tokens of material, with four "incidental" conflicts, where a mid-sprint side request changes a shared internal that another agent's feature depends on without naming it, plus two direct controls. The one-request condition scored 13/18 overall; the search agent scored 5/18. On the incidental conflicts the one request found 7 of 12 (6 of 9 excluding the unmaterialized datetime conflict) and all 6 direct ones, compared to 2 of 12 incidental and 3 of 6 direct for the search agent. Even at 1.4M tokens, the quotes behind a finding sat a median of about 5,500 tokens apart (`bench/evidence_span.py`): the agents' conflicting code ends up side by side in their diffs, which every reviewer that reads the diffs gets to see. One planted conflict never happened (the agent asked to change how datetimes are stored declined, calling it backwards-incompatible); the table counts it as the sealed rules say.
+**The scale test** (`scenarios/sqlite-platform`) tests eight agents and 1.4M tokens of material, with four "incidental" conflicts, where a mid-sprint side request changes a shared internal that another agent's feature depends on without naming it, plus two direct controls. The one-request and ticket-guided retrieval conditions each scored 13/18 overall, the windows 15/18 and the search agent 5/18. On the incidental conflicts the one request found 7 of 12 (6 of 9 excluding the unmaterialized datetime conflict) and all 6 direct ones, compared to 2 of 12 incidental and 3 of 6 direct for the search agent. Ticket-guided retrieval found 7 of 12 incidental and the windows 9 of 12; both found all 6 direct ones. Even at 1.4M tokens, the quotes behind a finding sat a median of about 5,500 tokens apart (`bench/evidence_span.py`): the agents' conflicting code ends up side by side in their diffs, which every reviewer that reads the diffs gets to see. One planted conflict never happened (the agent asked to change how datetimes are stored declined, calling it backwards-incompatible); the table counts it as the sealed rules say.
 
-Per-conflict breakdowns, extra findings, request sizes and timings are on the dashboard's split-test page. The recorded run artifacts and tracked raw model outputs are in `bench/results/`. See the [benchmark reporting correction](docs/BENCHMARK_CORRECTION.md) for the artifact restoration and pre-registration history.
+Per-conflict breakdowns, extra findings, request sizes and timings for one request, the search agent and per-agent review are on the dashboard's split-test page. The recorded run artifacts and tracked raw model outputs are in `bench/results/`. See the [benchmark reporting correction](docs/BENCHMARK_CORRECTION.md) for the artifact restoration and pre-registration history.
 
 ## How it works
 
