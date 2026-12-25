@@ -1,10 +1,19 @@
 docs-off-1: repository 396,855 tokens, activity log 256,170, diffs 26,154
 
-full: 10 findings matched a planted conflict; 10 quote 2+ sources; smallest stretch holding a quote from every source: median 444,213 tokens, max 459,321 (citing a team rule from the repository: 6)
+full: 10 findings matched a planted conflict; 10 quote 2+ sources; smallest stretch holding a quote from every source: median 444,213 tokens, max 459,321; wider than a 128K window: 6/10 (citing a team rule from the repository: 6, of which wider: 6)
     team-rule quotes by file: {'docs/team/ADR-002-heading-ids.md': 5, 'docs/team/ADR-001-html-output.md': 1}
     by planted conflict (median span): c1 444,213, c2 4,761, c3 4,356, c4 444,888, c5 360,999
-per_agent: 1 findings matched a planted conflict; 1 quote 2+ sources; smallest stretch holding a quote from every source: median 360,963 tokens, max 360,963 (citing a team rule from the repository: 1)
+per_agent: 1 findings matched a planted conflict; 1 quote 2+ sources; smallest stretch holding a quote from every source: median 360,963 tokens, max 360,963; wider than a 128K window: 1/1 (citing a team rule from the repository: 1, of which wider: 1)
     team-rule quotes by file: {'docs/team/ADR-001-html-output.md': 2}
     by planted conflict (median span): c5 360,963
-search_agent: 5 findings matched a planted conflict; 5 quote 2+ sources; smallest stretch holding a quote from every source: median 16,389 tokens, max 36,752 (citing a team rule from the repository: 0)
+retrieval: 7 findings matched a planted conflict; 7 quote 2+ sources; smallest stretch holding a quote from every source: median 15,760 tokens, max 510,471; wider than a 128K window: 2/7 (citing a team rule from the repository: 2, of which wider: 2)
+    team-rule quotes by file: {'tests/test_syntax/extensions/test_footnotes.py': 1, 'docs/team/ADR-001-html-output.md': 1}
+    by planted conflict (median span): c1 15,760, c3 510,471
+retrieval_blind: 7 findings matched a planted conflict; 7 quote 2+ sources; smallest stretch holding a quote from every source: median 118,517 tokens, max 444,213; wider than a 128K window: 3/7 (citing a team rule from the repository: 4, of which wider: 3)
+    team-rule quotes by file: {'markdown/extensions/toc.py': 2, 'docs/team/ADR-001-html-output.md': 1, 'docs/team/ADR-002-heading-ids.md': 2}
+    by planted conflict (median span): c1 118,517, c2 1,714, c3 343,316
+search_agent: 5 findings matched a planted conflict; 5 quote 2+ sources; smallest stretch holding a quote from every source: median 16,389 tokens, max 36,752; wider than a 128K window: 0/5 (citing a team rule from the repository: 0, of which wider: 0)
     by planted conflict (median span): c1 26,570, c3 36,752, c4 16,389
+windows: 15 findings matched a planted conflict; 13 quote 2+ sources; smallest stretch holding a quote from every source: median 6,445 tokens, max 49,693; wider than a 128K window: 0/13 (citing a team rule from the repository: 1, of which wider: 0)
+    team-rule quotes by file: {'docs/team/ADR-002-heading-ids.md': 1}
+    by planted conflict (median span): c1 6,445, c2 3,940, c4 16,169, c6 17,203

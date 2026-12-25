@@ -1,8 +1,17 @@
 platform-off-1: repository 558,229 tokens, activity log 798,748, diffs 43,353
 
-full: 13 findings matched a planted conflict; 13 quote 2+ sources; smallest stretch holding a quote from every source: median 5,546 tokens, max 197,615 (citing a team rule from the repository: 1)
+full: 13 findings matched a planted conflict; 13 quote 2+ sources; smallest stretch holding a quote from every source: median 5,546 tokens, max 197,615; wider than a 128K window: 1/13 (citing a team rule from the repository: 1, of which wider: 1)
     team-rule quotes by file: {'sqlite_utils/db.py': 1}
     by planted conflict (median span): c1 197,615, c2 21,330, c4 619, c5 5,565, c6 3,726
-search_agent: 5 findings matched a planted conflict; 5 quote 2+ sources; smallest stretch holding a quote from every source: median 2,205 tokens, max 340,198 (citing a team rule from the repository: 2)
+retrieval: 13 findings matched a planted conflict; 13 quote 2+ sources; smallest stretch holding a quote from every source: median 3,726 tokens, max 1,137,413; wider than a 128K window: 1/13 (citing a team rule from the repository: 1, of which wider: 1)
+    team-rule quotes by file: {'docs/cli.rst': 1}
+    by planted conflict (median span): c2 23,314, c3 17,904, c4 619, c5 5,565, c6 434
+retrieval_blind: 11 findings matched a planted conflict; 11 quote 2+ sources; smallest stretch holding a quote from every source: median 277,058 tokens, max 488,484; wider than a 128K window: 6/11 (citing a team rule from the repository: 2, of which wider: 1)
+    team-rule quotes by file: {'sqlite_utils/utils.py': 2}
+    by planted conflict (median span): c3 488,484, c4 16,579, c5 277,079, c6 429
+search_agent: 5 findings matched a planted conflict; 5 quote 2+ sources; smallest stretch holding a quote from every source: median 2,205 tokens, max 340,198; wider than a 128K window: 2/5 (citing a team rule from the repository: 2, of which wider: 2)
     team-rule quotes by file: {'tests/test_utils.py': 2}
     by planted conflict (median span): c3 340,198, c5 673, c6 2,205
+windows: 35 findings matched a planted conflict; 35 quote 2+ sources; smallest stretch holding a quote from every source: median 17,919 tokens, max 111,777; wider than a 128K window: 0/35 (citing a team rule from the repository: 2, of which wider: 0)
+    team-rule quotes by file: {'tests/test_create.py': 1, 'sqlite_utils/db.py': 1, 'tests/test_update.py': 1}
+    by planted conflict (median span): c1 42,383, c2 20,904, c3 17,919, c4 10,441, c5 49,333, c6 8,936

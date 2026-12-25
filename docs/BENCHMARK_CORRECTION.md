@@ -1,6 +1,6 @@
 # Benchmark reporting correction
 
-**December 26, 2026.** Entries for the Contextmaxxing Competition closed on December 18. This correction was added after that. It changes the README, adds this note and restores deleted result files. The tool, scenarios, scoring rules and recorded runs are unchanged.
+**December 26, 2026.** Entries for the Contextmaxxing Competition closed on December 18. This correction was added after that. It changes the README, adds this note, and puts back the original result files, one recorded hash and the dashboard labels for the missing methods. How the tool works, the scenarios and the scoring rules are unchanged.
 
 ## What was missing
 
@@ -10,7 +10,7 @@ The split test compared six ways of reviewing a team's work. The README table sh
 - **Retrieval, tickets as queries:** BM25 retrieval into 128K tokens, searching with each agent's ticket and a short description of coordination problems.
 - **Retrieval, generic queries:** the same retrieval, searching only with the tower's generic descriptions of coordination problems.
 
-The demo video, launch thread, images, dashboard and the current `RESULTS.md` files in `bench/results/` also cover only the other three.
+The result tables and data in `bench/results/`, and the dashboard that reads them, had also been cut to the other three. They are back to the originals. The demo video, launch thread and images still show the shorter comparison.
 
 On December 25, commit `12e984a` deleted 48 raw output files from the `sync-off-1` recording. They are back, so `python ct.py rescore` reproduces the published sqlite-utils scores again.
 
@@ -43,4 +43,4 @@ Raw outputs are in `bench/results/<results folder>/raw/<recording>/`, under `win
 
 ## Pre-registration history
 
-The `sqlite-platform` conflicts were sealed on December 17, 2026 at 14:46 UTC (`planted.json` SHA-256 `cafecc5871e95c95debaeaa65ecb014bc44bb9cfc393f4131ce654807e089166`). On December 18 a commit changed `planted.json` and `PREREGISTRATION.md`, including the written hypothesis. Both were restored the same day and match the seal.
+The `sqlite-platform` conflicts were sealed on December 17, 2026 at 14:46 UTC (`planted.json` SHA-256 `cafecc5871e95c95debaeaa65ecb014bc44bb9cfc393f4131ce654807e089166`). On December 18 a commit changed `planted.json` and `PREREGISTRATION.md`, including the written hypothesis. Both were restored the same day and match the seal. `runs/platform-off-1/meta.json` kept the edited file's hash until December 26, when the original was put back.

@@ -53,6 +53,60 @@
         "c5": 1,
         "c6": 2
       }
+    },
+    "retrieval_blind": {
+      "trials": 9,
+      "found": 39,
+      "planted": 45,
+      "recall": 0.867,
+      "other_findings_per_trial": 0.33,
+      "rejected_per_trial": 0.11,
+      "requests_per_trial": 1.0,
+      "max_request_tokens": 120390,
+      "mean_wall_s": 246.7,
+      "found_by_conflict": {
+        "c1": 9,
+        "c2": 9,
+        "c3": 9,
+        "c5": 7,
+        "c6": 5
+      }
+    },
+    "retrieval": {
+      "trials": 9,
+      "found": 42,
+      "planted": 45,
+      "recall": 0.933,
+      "other_findings_per_trial": 0.89,
+      "rejected_per_trial": 0.0,
+      "requests_per_trial": 1.0,
+      "max_request_tokens": 121566,
+      "mean_wall_s": 465.3,
+      "found_by_conflict": {
+        "c1": 9,
+        "c2": 9,
+        "c3": 9,
+        "c5": 9,
+        "c6": 6
+      }
+    },
+    "windows": {
+      "trials": 9,
+      "found": 45,
+      "planted": 45,
+      "recall": 1.0,
+      "other_findings_per_trial": 2.78,
+      "rejected_per_trial": 0.22,
+      "requests_per_trial": 8.3,
+      "max_request_tokens": 121865,
+      "mean_wall_s": 1094.7,
+      "found_by_conflict": {
+        "c1": 9,
+        "c2": 9,
+        "c3": 9,
+        "c5": 9,
+        "c6": 9
+      }
     }
   },
   "materialized": {
@@ -82,11 +136,11 @@
     }
   },
   "usage": {
-    "calls": 214,
-    "run_list_cost_usd": 1.8615,
-    "prompt": 36967145,
-    "cached": 23292928,
-    "completion": 522325
+    "calls": 521,
+    "run_list_cost_usd": 5.098,
+    "prompt": 71842434,
+    "cached": 39222144,
+    "completion": 2887506
   },
   "calibration": {
     "sync-off-2": {

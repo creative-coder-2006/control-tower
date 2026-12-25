@@ -1,10 +1,19 @@
 sync-off-1: repository 559,155 tokens, activity log 314,177, diffs 29,114
-sync-off-2: repository 559,305 tokens, activity log 320,230, diffs 27,960
+sync-off-2: repository 559,305 tokens, activity log 320,299, diffs 27,960
 sync-off-3: repository 560,600 tokens, activity log 363,364, diffs 73,161
 
-full: 36 findings matched a planted conflict; 36 quote 2+ sources; smallest stretch holding a quote from every source: median 16,241 tokens, max 709,675 (citing a team rule from the repository: 13)
+full: 36 findings matched a planted conflict; 36 quote 2+ sources; smallest stretch holding a quote from every source: median 16,241 tokens, max 709,675; wider than a 128K window: 13/36 (citing a team rule from the repository: 13, of which wider: 11)
     team-rule quotes by file: {'docs/team/ADR-001-timestamps.md': 7, 'docs/team/ADR-002-cli-output.md': 3, 'docs/team/ADR-003-shared-helpers.md': 3, 'docs/team/README.md': 1}
     by planted conflict (median span): c1 590,777, c2 4,642, c3 10,901, c5 11,995
-search_agent: 15 findings matched a planted conflict; 15 quote 2+ sources; smallest stretch holding a quote from every source: median 5,802 tokens, max 413,797 (citing a team rule from the repository: 1)
+retrieval: 35 findings matched a planted conflict; 35 quote 2+ sources; smallest stretch holding a quote from every source: median 13,704 tokens, max 699,130; wider than a 128K window: 12/35 (citing a team rule from the repository: 11, of which wider: 11)
+    team-rule quotes by file: {'docs/team/ADR-001-timestamps.md': 6, 'docs/team/ADR-002-cli-output.md': 3, 'docs/team/ADR-003-shared-helpers.md': 5}
+    by planted conflict (median span): c1 122,599, c2 4,642, c3 12,907, c5 13,704, c6 19,182
+retrieval_blind: 33 findings matched a planted conflict; 33 quote 2+ sources; smallest stretch holding a quote from every source: median 33,480 tokens, max 643,140; wider than a 128K window: 13/33 (citing a team rule from the repository: 12, of which wider: 10)
+    team-rule quotes by file: {'docs/team/ADR-001-timestamps.md': 5, 'docs/team/ADR-002-cli-output.md': 3, 'docs/team/ADR-003-shared-helpers.md': 6}
+    by planted conflict (median span): c1 279,580, c2 6,348, c3 54,266, c5 33,466
+search_agent: 15 findings matched a planted conflict; 15 quote 2+ sources; smallest stretch holding a quote from every source: median 5,802 tokens, max 413,797; wider than a 128K window: 2/15 (citing a team rule from the repository: 1, of which wider: 1)
     team-rule quotes by file: {'docs/team/ADR-001-timestamps.md': 1}
     by planted conflict (median span): c1 22,812, c2 7,686, c3 1,592
+windows: 98 findings matched a planted conflict; 93 quote 2+ sources; smallest stretch holding a quote from every source: median 7,197 tokens, max 68,757; wider than a 128K window: 0/93 (citing a team rule from the repository: 6, of which wider: 0)
+    team-rule quotes by file: {'docs/team/ADR-001-timestamps.md': 2, 'docs/team/ADR-003-shared-helpers.md': 2, 'docs/team/ADR-002-cli-output.md': 2}
+    by planted conflict (median span): c1 20,640, c2 4,642, c3 7,687, c4 17,034, c5 43,989, c6 34,034

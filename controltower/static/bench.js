@@ -1,10 +1,13 @@
 // Split-test results page.
 const LABELS = {
   full: "Whole picture, one request (Control Tower)",
-  search_agent: "Search agent (targeted search and reads)",
+  search_agent: "Search agent, reads up to 128K tokens",
+  windows: "Same material in consecutive 128K-token windows",
+  retrieval: "BM25 retrieval into 128K tokens",
   per_agent: "Each agent reviewed on its own",
+  retrieval_blind: "BM25 retrieval, generic queries only (added later)",
 };
-const ORDER = ["full", "search_agent", "per_agent"];
+const ORDER = ["full", "search_agent", "windows", "retrieval", "retrieval_blind", "per_agent"];
 
 fillIcons();
 loadSidebar(null);
@@ -25,7 +28,7 @@ fetch("/api/bench" + (wanted ? `?id=${encodeURIComponent(wanted)}` : "")).then((
   const cal = Object.values(s.calibration || {});
   document.getElementById("lead").textContent =
     `${runs.length} recorded team${runs.length === 1 ? "" : "s"}, ${trials} trial${trials === 1 ? "" : "s"} per condition, the same model, instructions and checker. ` +
-    (cal.length ? `The whole-picture request was ${cal.map((c) => Number(c.full_request_tokens).toLocaleString("en-US")).join(", ")} tokens. ` : "") +
+    (cal.length ? `The whole-picture request was ${cal.map((c) => Number(c.full_request_tokens).toLocaleString("en-US")).join(", ")} tokens; window and retrieval requests were fitted to 128K tokens with Savant's own count. ` : "") +
     `Results ${data.id}.`;
   document.getElementById("sealChip").textContent = "Planted list sealed before the first request";
   const max = Math.max(...keys.map((k) => conds[k].planted || 1));
